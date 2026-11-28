@@ -202,15 +202,41 @@ trap 'exit 143' TERM
 # .env access
 #
 # Read, never source: this file is the deployment's whole secret store and its
-# values may contain #, spaces or shell metacharacters. Strips one layer of
-# surrounding quotes, which Compose also does. Also used on .env.example files,
-# which follow the same format.
+# values may contain #, spaces or shell metacharacters. Reads a value the way
+# Compose's env-file parser does (Issue #485), so a check here sees what the
+# containers will get: the last NAME= line wins; a trailing CR and leading
+# blanks go; a quoted value is what lies between one matching pair of quotes,
+# inner # included, and anything after the closing quote goes; an unquoted value
+# ends before a space followed by # (a tab before # doesn't start a comment),
+# and loses its trailing blanks. An unterminated quote reads as empty: Compose
+# rejects the whole file, so no check here may pass on it. Not covered:
+# Compose's $VAR interpolation and its backslash escapes in double quotes, and
+# `export NAME=x`, `NAME = x` or an indented line, which every reader here
+# (env_has, template_active, pin_version) matches only as `^NAME=`; no file this
+# script reads is written that way. scripts/test-env-file-get.sh checks each
+# rule against Compose itself. Also used on .env.example files, which follow the
+# same format.
 # ------------------------------------------------------------
 env_file_get() {
-    local file="$1" name="$2" value
-    value="$(grep -E "^${name}=" "$file" 2>/dev/null | tail -n1 | cut -d= -f2- || true)"
-    value="${value%\"}"; value="${value#\"}"
-    value="${value%\'}"; value="${value#\'}"
+    local file="$1" name="$2" value quote
+    value="$(grep -E "^${name}=" "$file" 2>/dev/null | tail -n1 || true)"
+    value="${value#*=}"
+    value="${value%$'\r'}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    case "$value" in
+        \"* | \'*)
+            quote="${value:0:1}"
+            value="${value:1}"
+            case "$value" in
+                *"$quote"*) value="${value%%"$quote"*}" ;;
+                *) value="" ;;
+            esac
+            ;;
+        *)
+            value="${value%% #*}"
+            value="${value%"${value##*[![:space:]]}"}"
+            ;;
+    esac
     printf '%s' "$value"
 }
 

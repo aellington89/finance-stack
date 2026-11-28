@@ -35,6 +35,8 @@ on:
       - 'scripts/pack-bundle.sh'
       # And again (#291). This one runs in ci.yml's image job, not here.
       - 'scripts/check-trivy-suppressions.sh'
+      # And again (#485). It runs in deploy-smoke.yml.
+      - 'scripts/test-env-file-get.sh'
       - 'app/scripts/*.sh'
       # The image these scripts now ship in (#224). This job exercises them from
       # the checkout rather than the image, so it does not prove the image is
@@ -93,6 +95,7 @@ jobs:
           shellcheck scripts/backup.sh scripts/restore.sh scripts/verify-db-roles.sh \
                      scripts/build.sh scripts/check-deploy-parity.sh \
                      scripts/check-trivy-suppressions.sh scripts/pack-bundle.sh \
+                     scripts/test-env-file-get.sh \
                      deploy/deploy.sh \
                      app/scripts/migrate-and-seed.sh app/scripts/preflight-superuser.sh
 

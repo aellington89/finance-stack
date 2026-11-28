@@ -26,8 +26,10 @@ with the shared dev process (Dev process, below).
 ## Conventions
 
 - A shell check that reads an `.env` or `.env.example` value reads it as Compose does: the last
-  `NAME=` line, with one pair of quotes stripped (`env_file_get` in `deploy/deploy.sh`, and the
-  template check in `release.yml`'s boot step, Issue #260). Grep for an existing reader first.
+  `NAME=` line, without a trailing CR or an inline ` #` comment and its blanks, and with one
+  matching pair of quotes stripped (`env_file_get` in `deploy/deploy.sh`, checked against Compose
+  by `scripts/test-env-file-get.sh`, Issue #485; and the template check in `release.yml`'s boot
+  step, Issue #260). Grep for an existing reader first.
 
 - A write that changes several accounts rebuilds them with `rebuildAccountBalances`, which
   locks them in ascending id order; a hand-rolled loop over `rebuildAccountBalance` can

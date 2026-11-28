@@ -55,6 +55,7 @@ on:
       # carries the Caddyfile (#347).
       - 'scripts/pack-bundle.sh'
       - 'caddy/Caddyfile'
+      - 'scripts/test-env-file-get.sh'
       - '.github/workflows/deploy-smoke.yml'
 
 jobs:
@@ -76,6 +77,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Every check deploy.sh makes on .env reads its values through
+      # env_file_get, so it must read what Compose hands the containers (#485).
+      # First because it needs no images and fails in seconds.
+      - name: env_file_get reads values as Compose does
+        working-directory: .
+        run: scripts/test-env-file-get.sh
 
       # Same invocation as ci.yml's image job: `docker compose build`, not a bare
       # `docker build`, because the runner and migrate stages both COPY --from=repo.

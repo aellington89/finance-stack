@@ -293,6 +293,7 @@ finance-stack/
     ├── restore.sh                           # Restore a dump into a clean database (#122) — baked at /scripts
     ├── check-deploy-parity.sh               # CI gate: deploy/compose.yml still matches docker-compose.yml (#227)
     ├── pack-bundle.sh                       # Packs + stamps finance-stack-X.Y.Z.tar.gz — release.yml and deploy-smoke.yml (#347)
+    ├── test-env-file-get.sh                 # deploy-smoke.yml: deploy.sh reads .env values the way Compose does (#485)
     ├── check-trivy-suppressions.sh          # CI report: .trivyignore entries that no longer match a finding (#291) — never fails the build
     ├── verify-db-roles.sh                   # Grant matrix + behavioural privilege check per role (#130) — baked into finance-migrate
     └── dev-process/                         # Synced from the shared dev process: check-pr.mjs, check-process.mjs, and release.mjs, the version calculator
