@@ -107,6 +107,7 @@ check 'quote never closed'      ''      "${PROBE}=\"a\nb\nOTHER=1\n" rejected
 check 'escaped double quote'    'a"b'   "${PROBE}=\"a\\\\\"b\"\n"
 check 'escaped single quote'    "a'b"   "${PROBE}='a\\\\'b' # c\n"
 check 'single quotes keep backslashes' 'a\\b\n' "${PROBE}='a\\\\\\\\b\\\\n'\n"
+# shellcheck disable=SC2016 # the $ is a literal character of the value
 check 'double-quote escapes'    "$(printf 'a\\b\tc$d"')" "${PROBE}=\"a\\\\\\\\b\\\\tc\\\\\$d\\\\\"\"\n"
 check 'escaped quote not closing' '' "${PROBE}=\"ab\\\\\"\n" rejected
 check 'inner blanks kept'       'a b'   "${PROBE}=a b\n"
@@ -121,7 +122,8 @@ quotes_ok() {
     local label="$1" want="$2" got=pass
     # shellcheck disable=SC2059 # the contents are a printf format on purpose
     printf "$3" > "${WORK}/case.env"
-    ( die() { exit 1; }; ENV_FILE="${WORK}/case.env"; require_env_quotes ) || got=stop
+    # shellcheck disable=SC2329 # require_env_quotes, loaded by eval, calls die
+    ( die() { exit 1; }; require_env_quotes "${WORK}/case.env" ) || got=stop
     if [ "$got" = "$want" ]; then
         printf 'ok    %-30s %s\n' "$label" "$got"
     else
@@ -138,6 +140,7 @@ quotes_ok 'quotes: blanks, CR, comment' pass "A=\"x\" \t# c\r\nB='y'\r\n"
 
 # Every upgrade runs require_env_quotes on the release's own template, so a
 # template it stops on must never ship.
+# shellcheck disable=SC2329 # require_env_quotes, loaded by eval, calls die
 if ( die() { echo "$*" >&2; exit 1; }; require_env_quotes "${REPO_ROOT}/deploy/.env.example" ); then
     printf 'ok    %-30s %s\n' 'quotes: deploy/.env.example' pass
 else
