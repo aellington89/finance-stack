@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`deploy.sh` reads a `.env` value the way Compose does.** ([Issue #485](https://github.com/aellington89/finance-stack/issues/485)) It used to keep an inline ` # comment`, trailing blanks, and a Windows line ending as part of a value, so with `FINANCE_APP_DB=Finances  # app database` its pre-upgrade backup gate looked for a `Finances  # app database_*.dump` file, found none, and stopped the upgrade although the backup had worked. It now drops all three, takes the value between one matching pair of quotes (keeping a `#` inside them), reads an unterminated quote as empty (Compose rejects that file), and still lets the last line for a name win. A CI test compares it with `docker compose config --environment` on each of these cases.
+- **`deploy.sh` reads a `.env` value the way Compose does.** ([Issue #485](https://github.com/aellington89/finance-stack/issues/485)) It used to keep an inline ` # comment`, trailing blanks, and a Windows line ending as part of a value, so with `FINANCE_APP_DB=Finances  # app database` its pre-upgrade backup gate looked for a `Finances  # app database_*.dump` file, found none, and stopped the upgrade although the backup had worked. It now drops all three, takes the value between one matching pair of quotes (keeping a `#` inside them, and reading backslash escapes as Compose does), reads a quoted value that runs over several lines in full, reads a quote that no later line closes as empty (Compose rejects that file), and still lets the last line for a name win. A CI test compares it with `docker compose config --environment` on each of these cases.
 
 ## [1.7.0] - 2026-11-25
 

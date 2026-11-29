@@ -250,8 +250,9 @@ asserts each guarantee the script advertises
 - malformed bundles, which must change nothing;
 - edit conflicts, and an interrupted run.
 
-The job runs weekly and on PRs touching the script, its `.env` reader test, either compose file input,
-the pack script, the Caddyfile, or the backup and restore scripts it invokes.
+The job runs weekly and on PRs touching the script, its `.env` reader test,
+either compose file input, the pack script, the Caddyfile, or the backup and
+restore scripts it invokes.
 
 **The host is a packed bundle, not `deploy/`.** Every step runs in `host/`,
 unpacked from what `scripts/pack-bundle.sh` produces, because that is what an

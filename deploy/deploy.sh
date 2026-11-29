@@ -204,40 +204,73 @@ trap 'exit 143' TERM
 # Read, never source: this file is the deployment's whole secret store and its
 # values may contain #, spaces or shell metacharacters. Reads a value the way
 # Compose's env-file parser does (Issue #485), so a check here sees what the
-# containers will get: the last NAME= line wins; a trailing CR and leading
-# blanks go; a quoted value is what lies between one matching pair of quotes,
-# inner # included, and anything after the closing quote goes; an unquoted value
-# ends before a space followed by # (a tab before # doesn't start a comment),
-# and loses its trailing blanks. An unterminated quote reads as empty: Compose
-# rejects the whole file, so no check here may pass on it. Not covered:
-# Compose's $VAR interpolation and its backslash escapes in double quotes, and
-# `export NAME=x`, `NAME = x` or an indented line, which every reader here
-# (env_has, template_active, pin_version) matches only as `^NAME=`; no file this
-# script reads is written that way. scripts/test-env-file-get.sh checks each
-# rule against Compose itself. Also used on .env.example files, which follow the
-# same format.
+# containers will get: the last NAME= line wins; leading blanks go. A quoted
+# value is what lies between one matching pair of quotes, # and CRs included,
+# and anything after the closing quote goes. Inside the quotes a backslash
+# escapes the next character, so \" or \' doesn't close them; single quotes keep
+# every backslash but the one in \', and double quotes expand \\, \", \$, \n,
+# \t, \r, \a, \b, \f and \v. A quote that doesn't close on its line runs on over
+# the next lines to the one that closes it. An unquoted value loses a trailing
+# CR, ends before a space followed by # (a tab before # doesn't start a
+# comment), and loses its trailing blanks. A quote that no later line closes
+# makes Compose reject the whole file: env_file_read then fails, and
+# env_file_get reads it as empty, so no check here may pass on it. Not covered:
+# Compose's $VAR interpolation and its octal escapes in double quotes; a NAME=
+# line inside another name's multi-line value, which Compose reads as part of
+# that value; and `export NAME=x`, `NAME = x` or an indented line, which every
+# reader here (env_has, template_active, pin_version) matches only as `^NAME=`.
+# No file this script reads is written that way. scripts/test-env-file-get.sh
+# checks each rule against Compose itself, and release.yml's template check
+# loads both functions from here. Also used on .env.example files, which follow
+# the same format.
 # ------------------------------------------------------------
-env_file_get() {
-    local file="$1" name="$2" value quote
-    value="$(grep -E "^${name}=" "$file" 2>/dev/null | tail -n1 || true)"
+env_file_read() {
+    local file="$1" name="$2" line value
+    line="$(grep -nE "^${name}=" "$file" 2>/dev/null | tail -n1 || true)"
+    value="${line#*:}"
     value="${value#*=}"
-    value="${value%$'\r'}"
     value="${value#"${value%%[![:space:]]*}"}"
     case "$value" in
         \"* | \'*)
-            quote="${value:0:1}"
-            value="${value:1}"
-            case "$value" in
-                *"$quote"*) value="${value%%"$quote"*}" ;;
-                *) value="" ;;
-            esac
+            # From the opening quote to the first one no backslash escapes,
+            # across lines; awk fails when none closes it.
+            awk -v from="${line%%:*}" -v q="${value:0:1}" '
+                BEGIN {
+                    if (q == "\"") {
+                        esc["\\"] = "\\"; esc["\""] = "\""; esc["$"] = "$"
+                        esc["n"] = "\n"; esc["t"] = "\t"; esc["r"] = "\r"
+                        esc["a"] = "\a"; esc["b"] = "\b"; esc["f"] = "\f"; esc["v"] = "\v"
+                    }
+                }
+                NR < from { next }
+                NR == from { $0 = substr($0, index($0, q) + 1) }
+                {
+                    n = length($0)
+                    for (i = 1; i <= n; i++) {
+                        c = substr($0, i, 1)
+                        if (c == q) { printf "%s", out; found = 1; exit }
+                        if (c == "\\" && i < n) {
+                            c = substr($0, ++i, 1)
+                            if (c in esc) c = esc[c]
+                            else if (c != q) c = "\\" c
+                        }
+                        out = out c
+                    }
+                    out = out "\n"
+                }
+                END { exit !found }' "$file"
             ;;
         *)
+            value="${value%$'\r'}"
             value="${value%% #*}"
             value="${value%"${value##*[![:space:]]}"}"
+            printf '%s' "$value"
             ;;
     esac
-    printf '%s' "$value"
+}
+
+env_file_get() {
+    env_file_read "$@" || true
 }
 
 env_get() { env_file_get "$ENV_FILE" "$1"; }
@@ -251,7 +284,8 @@ env_has() { grep -qE "^${1}=" "$ENV_FILE" 2>/dev/null; }
 # itself only because these values come out of a file, not the environment.
 require_env_var() {
     local name="$1" value
-    value="$(env_get "$name")"
+    value="$(env_file_read "$ENV_FILE" "$name")" \
+        || die "${name} in ${ENV_FILE} opens a quote that no later line closes, so Compose can't read the file — fix its quoting"
     [ -n "$value" ] || die "${name} is empty or missing in ${ENV_FILE} — copy it from .env.example and set a real value"
     case "$value" in
         changeme*) die "${name} is still the '${value}' placeholder in ${ENV_FILE} — set a real value before deploying" ;;
