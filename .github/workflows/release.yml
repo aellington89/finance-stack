@@ -213,7 +213,10 @@ jobs:
             echo "::error::env_file_get, env_file_read or env_file_read_line not found in deploy/deploy.sh"
             exit 1
           fi
-          TEMPLATE_MB_DB_USER="$(env_file_get .env.example MB_DB_USER)"
+          if ! TEMPLATE_MB_DB_USER="$(env_file_read .env.example MB_DB_USER)"; then
+            echo "::error::deploy/.env.example's MB_DB_USER line opens a quote that no later line closes, or has more than a comment after its closing quote"
+            exit 1
+          fi
           if [ "$TEMPLATE_MB_DB_USER" != "$MB_DB_USER" ]; then
             echo "::error::MB_DB_USER is '$MB_DB_USER' here but '$TEMPLATE_MB_DB_USER' in deploy/.env.example; they must match"
             exit 1

@@ -56,7 +56,8 @@ v = json.load(open(sys.argv[1]))["services"]["probe"]["environment"]["V"]
 sys.stdout.write(v.replace("$$", "$") + ".")' "${WORK}/compose.out")"
         theirs="${theirs%.}"
         [ "$mode" != rejected ] || theirs="<accepted by Compose>"
-    elif [ "$mode" = rejected ]; then
+    elif [ "$mode" = rejected ] \
+        && grep -qE 'unterminated quoted value|unexpected character' "${WORK}/compose.err"; then
         theirs=""
     else
         echo "::error::docker compose config failed on the '${label}' case:" >&2
@@ -101,6 +102,7 @@ check 'multi-line single quotes' "$(printf 'a\nb\nc')" "${PROBE}='a\nb\nc'\n"
 check 'multi-line, then comment' "$(printf 'a\n b')" "${PROBE}=\"a\n b\"  # c\nOTHER=1\n"
 check 'multi-line, CRLF endings' "$(printf 'a\r\nb')" "${PROBE}=\"a\r\nb\"\r\n"
 check 'trailing newline kept'   $'a\n' "${PROBE}=\"a\n\"\nOTHER=1\n"
+check 'backslash ends a line'    "$(printf 'x\\\nB=y')" "${PROBE}=\"x\\\\\nB=y\"\n"
 check 'quote never closed'      ''      "${PROBE}=\"a\nb\nOTHER=1\n" rejected
 check 'escaped double quote'    'a"b'   "${PROBE}=\"a\\\\\"b\"\n"
 check 'escaped single quote'    "a'b"   "${PROBE}='a\\\\'b' # c\n"
@@ -130,6 +132,8 @@ quotes_ok() {
 quotes_ok 'quotes: clean file'          pass "A=1\nB=\"x\" # c\nC='a\nb'\n"
 quotes_ok 'quotes: earlier line open'   stop "A=\"a\nA=b\n"
 quotes_ok 'quotes: text after a quote'  stop "A=1\nB=\"x\" C=1\n"
+quotes_ok 'quotes: NAME= inside a value' stop "A=\"x\nB=\"\nC=1\n"
+quotes_ok 'quotes: value over lines'    pass "A=\"x\ny\n\"\nB=1\n"
 
 if [ "$FAILURES" -ne 0 ]; then
     echo "::error::${FAILURES} case(s) where env_file_get and Compose disagree" >&2
