@@ -213,16 +213,18 @@ trap 'exit 143' TERM
 # the next lines to the one that closes it. An unquoted value loses a trailing
 # CR, ends before a space followed by # (a tab before # doesn't start a
 # comment), and loses its trailing blanks. A quote that no later line closes
-# makes Compose reject the whole file: env_file_read then fails, and
-# env_file_get reads it as empty, so no check here may pass on it. Not covered:
-# Compose's $VAR interpolation and its octal escapes in double quotes; a NAME=
-# line inside another name's multi-line value, which Compose reads as part of
-# that value; and `export NAME=x`, `NAME = x` or an indented line, which every
-# reader here (env_has, template_active, pin_version) matches only as `^NAME=`.
-# No file this script reads is written that way. scripts/test-env-file-get.sh
-# checks each rule against Compose itself, and release.yml's template check
-# loads both functions from here. Also used on .env.example files, which follow
-# the same format.
+# makes Compose reject the whole file: env_file_read then fails, env_file_get
+# reads it as empty, and require_env_quotes stops the deploy in preflight before
+# any check can pass on that. A caller that reads with $(...) loses a quoted
+# value's trailing newlines unless it appends a sentinel, as require_env_var
+# does. Not covered: Compose's $VAR interpolation and its octal escapes in
+# double quotes; a NAME= line inside another name's multi-line value, which
+# Compose reads as part of that value; and `export NAME=x`, `NAME = x` or an
+# indented line, which every reader here (env_has, template_active, pin_version)
+# matches only as `^NAME=`. No file this script reads is written that way.
+# scripts/test-env-file-get.sh checks each rule against Compose itself, and
+# release.yml's template check loads both functions from here. Also used on
+# .env.example files, which follow the same format.
 # ------------------------------------------------------------
 env_file_read() {
     local file="$1" name="$2" line value
@@ -277,6 +279,16 @@ env_get() { env_file_get "$ENV_FILE" "$1"; }
 
 env_has() { grep -qE "^${1}=" "$ENV_FILE" 2>/dev/null; }
 
+# A quote that no later line closes makes Compose reject the whole file, and
+# every other reader here takes the value as empty, so check each name once.
+require_env_quotes() {
+    local name
+    while IFS= read -r name; do
+        env_file_read "$ENV_FILE" "$name" >/dev/null \
+            || die "${name} in ${ENV_FILE} opens a quote that no later line closes, so Compose can't read the file — fix its quoting"
+    done < <(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE" 2>/dev/null | tr -d = | sort -u)
+}
+
 # Fail fast and loudly on a missing value, the same reasoning as the `:?` guards
 # in app/scripts/migrate-and-seed.sh: Compose substitutes an unset variable with
 # the empty string rather than erroring, so a stale .env otherwise fails deep
@@ -284,8 +296,9 @@ env_has() { grep -qE "^${1}=" "$ENV_FILE" 2>/dev/null; }
 # itself only because these values come out of a file, not the environment.
 require_env_var() {
     local name="$1" value
-    value="$(env_file_read "$ENV_FILE" "$name")" \
-        || die "${name} in ${ENV_FILE} opens a quote that no later line closes, so Compose can't read the file — fix its quoting"
+    # The sentinel keeps a quoted value's trailing newlines, which $(...) drops.
+    value="$(env_get "$name"; printf .)"
+    value="${value%.}"
     [ -n "$value" ] || die "${name} is empty or missing in ${ENV_FILE} — copy it from .env.example and set a real value"
     case "$value" in
         changeme*) die "${name} is still the '${value}' placeholder in ${ENV_FILE} — set a real value before deploying" ;;
@@ -1023,6 +1036,7 @@ if [ "${DEPLOY_SKIP_BUNDLE:-0}" != "1" ]; then
 fi
 [ -f compose.yml ] || die "compose.yml not found in $(pwd)"
 
+require_env_quotes
 for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB AUTH_SECRET \
            FINANCE_APP_DB_PASSWORD FINANCE_IMPORTER_DB_PASSWORD FINANCE_BI_DB_PASSWORD \
            IMAGE_REGISTRY; do

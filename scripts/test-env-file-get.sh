@@ -35,15 +35,18 @@ check() {
     local label="$1" expected="$2" contents="$3" rejected="${4:-}" ours theirs read_ok=yes
     # shellcheck disable=SC2059 # the contents are a printf format on purpose (\r, \n)
     printf "$contents" > "${WORK}/case.env"
-    ours="$(env_file_get "${WORK}/case.env" "$PROBE")"
+    # Each capture ends in a sentinel, so a value's trailing newlines survive.
+    ours="$(env_file_get "${WORK}/case.env" "$PROBE"; printf .)"
+    ours="${ours%.}"
     env_file_read "${WORK}/case.env" "$PROBE" >/dev/null || read_ok=no
     if docker compose -f "${WORK}/compose.yml" --env-file "${WORK}/case.env" \
         config --environment >"${WORK}/compose.out" 2>"${WORK}/compose.err"; then
         # A multi-line value prints over several lines, up to the next NAME= line.
         theirs="$(awk -v p="${PROBE}=" '
-            index($0, p) == 1 { on = 1; print substr($0, length(p) + 1); next }
+            index($0, p) == 1 { on = 1; printf "%s", substr($0, length(p) + 1); next }
             on && /^[^=[:space:]]+=/ { exit }
-            on { print }' "${WORK}/compose.out")"
+            on { printf "\n%s", $0 }' "${WORK}/compose.out"; printf .)"
+        theirs="${theirs%.}"
         [ -z "$rejected" ] || theirs="<accepted by Compose>"
     elif [ -n "$rejected" ] && grep -q 'unterminated quoted value' "${WORK}/compose.err"; then
         theirs=""
@@ -84,6 +87,7 @@ check 'multi-line double quotes' "$(printf 'a\nb')" "${PROBE}=\"a\nb\"\n"
 check 'multi-line single quotes' "$(printf 'a\nb\nc')" "${PROBE}='a\nb\nc'\n"
 check 'multi-line, then comment' "$(printf 'a\n b')" "${PROBE}=\"a\n b\"  # c\nOTHER=1\n"
 check 'multi-line, CRLF endings' "$(printf 'a\r\nb')" "${PROBE}=\"a\r\nb\"\r\n"
+check 'trailing newline kept'   $'a\n' "${PROBE}=\"a\n\"\nOTHER=1\n"
 check 'quote never closed'      ''      "${PROBE}=\"a\nb\nOTHER=1\n" rejected
 check 'escaped double quote'    'a"b'   "${PROBE}=\"a\\\\\"b\"\n"
 check 'escaped single quote'    "a'b"   "${PROBE}='a\\\\'b' # c\n"
