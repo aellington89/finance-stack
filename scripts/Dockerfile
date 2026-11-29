@@ -19,7 +19,7 @@
 # Dependabot reads this file under the `docker` ecosystem and docker-compose.yml
 # under `docker-compose`, so it raises those as two separate PRs that must be
 # merged together — see CONTRIBUTING.md "Dependabot PRs".
-FROM postgres:18.6
+FROM postgres:19.0
 
 # ZLIB, KRB5 AND ZSTD COME FROM TRIXIE-SECURITY, NOT FROM THE BASE.
 #
