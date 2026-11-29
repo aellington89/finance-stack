@@ -237,6 +237,11 @@ asserts each guarantee the script advertises
 ([#228](https://github.com/aellington89/finance-stack/issues/228),
 [#347](https://github.com/aellington89/finance-stack/issues/347)). The sequence:
 
+- `scripts/test-env-file-get.sh`, which checks that `deploy.sh` reads each kind
+  of `.env` line (inline comments, quotes, escapes, multi-line values, CRLF
+  endings, repeated names) to the value `docker compose config` reads
+  ([#485](https://github.com/aellington89/finance-stack/issues/485)); run it
+  locally the same way, with Docker Compose and python3 installed;
 - a first install, then a no-op re-run;
 - a same-version refresh from a bundle with deliberate edits, which must be
   installed;
@@ -245,8 +250,9 @@ asserts each guarantee the script advertises
 - malformed bundles, which must change nothing;
 - edit conflicts, and an interrupted run.
 
-The job runs weekly and on PRs touching the script, either compose file input,
-the pack script, the Caddyfile, or the backup and restore scripts it invokes.
+The job runs weekly and on PRs touching the script, its `.env` reader test,
+either compose file input, the pack script, the Caddyfile, or the backup and
+restore scripts it invokes.
 
 **The host is a packed bundle, not `deploy/`.** Every step runs in `host/`,
 unpacked from what `scripts/pack-bundle.sh` produces, because that is what an

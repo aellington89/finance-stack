@@ -205,15 +205,19 @@ jobs:
             echo "::error::deploy/.env.example has no MB_DB_USER= line; expected one naming '$MB_DB_USER'"
             exit 1
           fi
-          # Read the value the way Compose's env-file parser does: a trailing CR, an
-          # inline ` #` comment, trailing blanks, and one pair of quotes aren't part of it.
-          TEMPLATE_MB_DB_USER="${TEMPLATE_LINE#MB_DB_USER=}"
-          TEMPLATE_MB_DB_USER="${TEMPLATE_MB_DB_USER%$'\r'}"
-          TEMPLATE_MB_DB_USER="${TEMPLATE_MB_DB_USER%%[[:space:]]#*}"
-          TEMPLATE_MB_DB_USER="${TEMPLATE_MB_DB_USER%"${TEMPLATE_MB_DB_USER##*[![:space:]]}"}"
-          case "$TEMPLATE_MB_DB_USER" in
-            \"*\" | \'*\') TEMPLATE_MB_DB_USER="${TEMPLATE_MB_DB_USER:1:${#TEMPLATE_MB_DB_USER}-2}" ;;
-          esac
+          # Read the value with deploy.sh's own reader (#485), loaded rather than
+          # copied so the two can't drift; scripts/test-env-file-get.sh checks it
+          # against Compose. Only the functions are loaded: deploy.sh deploys when run.
+          # require_env_quotes first: it also refuses an MB_DB_USER= line inside
+          # another name's quoted value, which env_file_read alone would misread.
+          eval "$(sed -nE '/^(env_file_[a-z_]+|require_env_quotes)\(\) \{$/,/^\}$/p' deploy.sh)"
+          if ! declare -F env_file_get env_file_read env_file_read_line require_env_quotes >/dev/null; then
+            echo "::error::env_file_get, env_file_read, env_file_read_line or require_env_quotes not found in deploy/deploy.sh"
+            exit 1
+          fi
+          die() { echo "::error::deploy/.env.example: $*"; exit 1; }
+          require_env_quotes .env.example "fix deploy/.env.example before releasing"
+          TEMPLATE_MB_DB_USER="$(env_file_read .env.example MB_DB_USER)"
           if [ "$TEMPLATE_MB_DB_USER" != "$MB_DB_USER" ]; then
             echo "::error::MB_DB_USER is '$MB_DB_USER' here but '$TEMPLATE_MB_DB_USER' in deploy/.env.example; they must match"
             exit 1

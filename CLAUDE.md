@@ -25,10 +25,16 @@ with the shared dev process (Dev process, below).
 
 ## Conventions
 
-- A shell check that reads an `.env` or `.env.example` value reads it as Compose does: the last
-  `NAME=` line, with one pair of quotes stripped (`env_file_get` in `deploy/deploy.sh`, and the
-  template check in `release.yml`'s boot step, Issue #260). Grep for an existing reader first.
-
+- A shell check that reads an `.env` or `.env.example` value reads it as Compose does, by the
+  rules in the comment above `env_file_read` in `deploy/deploy.sh` (checked against Compose by
+  `scripts/test-env-file-get.sh`, Issue #485). Load its functions rather than copy them, as the
+  template check in `release.yml`'s boot step does (Issue #260).
+- `deploy.sh` runs on the host's awk, as old as mawk 1.3.3 (Debian 10), which has no
+  `[[:space:]]`-style classes: spell the characters out (`env_file_read_line` in `deploy/deploy.sh`). The test's
+  gawk and mawk 1.3.4 both accept classes, so only review catches this (PR #507).
+- The verify command lints no shell: CI's `backup-smoke` is the one shellcheck run, over the
+  list in `.github/workflows/backup-smoke.yml`. Run `shellcheck` on a changed script before
+  pushing (the `koalaman/shellcheck:stable` image works); in PR #507 it sat red for five pushes.
 - A write that changes several accounts rebuilds them with `rebuildAccountBalances`, which
   locks them in ascending id order; a hand-rolled loop over `rebuildAccountBalance` can
   deadlock (`app/lib/queries/rebuild-balance.ts`, Issue #463).
