@@ -5,34 +5,43 @@
 # reads from the same file, so a change in Compose shows up here too.
 #
 # Only the function is loaded, never the whole script: deploy.sh deploys when
-# it runs. Needs Docker Compose; deploy-smoke.yml runs it on every change to
-# deploy.sh.
+# it runs. Needs Docker Compose and python3; deploy-smoke.yml runs it on every
+# change to deploy.sh.
 #
 # Usage: scripts/test-env-file-get.sh
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-FUNC="$(sed -nE '/^env_file_(read|get)\(\) \{$/,/^\}$/p' "${REPO_ROOT}/deploy/deploy.sh")"
+FUNC="$(sed -nE '/^(env_file_[a-z_]+|require_env_quotes)\(\) \{$/,/^\}$/p' "${REPO_ROOT}/deploy/deploy.sh")"
 eval "$FUNC"
-if ! declare -F env_file_read env_file_get >/dev/null; then
-    echo "::error::env_file_read() or env_file_get() not found in deploy/deploy.sh" >&2
+if ! declare -F env_file_get env_file_read env_file_read_line require_env_quotes >/dev/null; then
+    echo "::error::env_file_get, env_file_read, env_file_read_line or require_env_quotes not found in deploy/deploy.sh" >&2
     exit 1
 fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-printf 'services: {}\n' > "${WORK}/compose.yml"
+# Compose's value comes back through a service's environment as JSON, which
+# can't be confused with the next variable the way --environment's lines can.
+cat > "${WORK}/compose.yml" <<'YAML'
+services:
+  probe:
+    image: scratch
+    environment:
+      V: "${ENV_FILE_GET_PROBE-}"
+YAML
 
 # The process environment overrides the env file in Compose's output.
 PROBE=ENV_FILE_GET_PROBE
 unset "$PROBE"
 
 FAILURES=0
-# check <label> <expected> <file contents, printf format> [rejected]
-# `rejected` marks a file Compose must refuse to read, for an unclosed quote;
-# env_file_read must then fail, and env_file_get read it as empty.
+# check <label> <expected> <file contents, printf format> [rejected | refused]
+# `rejected` marks a file Compose refuses to read; `refused` one that Compose
+# reads as <expected> but env_file_read refuses, being stricter. Either way,
+# env_file_read must fail and env_file_get read the value as empty.
 check() {
-    local label="$1" expected="$2" contents="$3" rejected="${4:-}" ours theirs read_ok=yes
+    local label="$1" expected="$2" contents="$3" mode="${4:-}" ours theirs read_ok=yes
     # shellcheck disable=SC2059 # the contents are a printf format on purpose (\r, \n)
     printf "$contents" > "${WORK}/case.env"
     # Each capture ends in a sentinel, so a value's trailing newlines survive.
@@ -40,26 +49,26 @@ check() {
     ours="${ours%.}"
     env_file_read "${WORK}/case.env" "$PROBE" >/dev/null || read_ok=no
     if docker compose -f "${WORK}/compose.yml" --env-file "${WORK}/case.env" \
-        config --environment >"${WORK}/compose.out" 2>"${WORK}/compose.err"; then
-        # A multi-line value prints over several lines, up to the next NAME= line.
-        theirs="$(awk -v p="${PROBE}=" '
-            index($0, p) == 1 { on = 1; printf "%s", substr($0, length(p) + 1); next }
-            on && /^[^=[:space:]]+=/ { exit }
-            on { printf "\n%s", $0 }' "${WORK}/compose.out"; printf .)"
+        config --format json >"${WORK}/compose.out" 2>"${WORK}/compose.err"; then
+        # config writes each $ as $$.
+        theirs="$(python3 -I -c 'import json, sys
+v = json.load(open(sys.argv[1]))["services"]["probe"]["environment"]["V"]
+sys.stdout.write(v.replace("$$", "$") + ".")' "${WORK}/compose.out")"
         theirs="${theirs%.}"
-        [ -z "$rejected" ] || theirs="<accepted by Compose>"
-    elif [ -n "$rejected" ] && grep -q 'unterminated quoted value' "${WORK}/compose.err"; then
+        [ "$mode" != rejected ] || theirs="<accepted by Compose>"
+    elif [ "$mode" = rejected ]; then
         theirs=""
     else
         echo "::error::docker compose config failed on the '${label}' case:" >&2
         cat "${WORK}/compose.err" >&2
         exit 1
     fi
-    if [ "$ours" = "$expected" ] && [ "$theirs" = "$expected" ] \
-        && [ "$read_ok" = "$([ -n "$rejected" ] && echo no || echo yes)" ]; then
-        printf 'ok    %-28s %q\n' "$label" "$ours"
+    local want_ours="$expected" want_read=yes
+    if [ -n "$mode" ]; then want_ours=""; want_read=no; fi
+    if [ "$ours" = "$want_ours" ] && [ "$theirs" = "$expected" ] && [ "$read_ok" = "$want_read" ]; then
+        printf 'ok    %-30s %q\n' "$label" "$ours"
     else
-        printf 'FAIL  %-28s env_file_get=%q compose=%q expected=%q env_file_read ok=%s\n' \
+        printf 'FAIL  %-30s env_file_get=%q compose=%q expected=%q env_file_read ok=%s\n' \
             "$label" "$ours" "$theirs" "$expected" "$read_ok"
         FAILURES=$((FAILURES + 1))
     fi
@@ -76,7 +85,11 @@ check 'single-quoted inner #'   'a # b' "${PROBE}='a # b'\n"
 check 'last line wins'          second  "${PROBE}=first\n${PROBE}=second\n"
 check '# with no blank before'  'a#b'   "${PROBE}=a#b\n"
 check 'leading blanks'          x       "${PROBE}= x\n"
-check 'text after the quotes'   x       "${PROBE}=\"x\" y\n"
+check 'text after the quotes'   x       "${PROBE}=\"x\" y\n" refused
+check 'assignment after quotes' x       "${PROBE}=\"x\" OTHER=1\n" refused
+check 'stray quote after quotes' ''     "${PROBE}=\"a\"b\"\n" rejected
+check 'single-quoted, stray quote' ''   "${PROBE}='x'y'\n" rejected
+check '# right after the quotes' x      "${PROBE}=\"x\"#c\n"
 check 'quoted, CRLF ending'     x       "${PROBE}=\"x\"\r\n"
 check 'tab before # kept'        "$(printf 'x\t# c')" "${PROBE}=x\t# c\n"
 check 'trailing tab'            x       "${PROBE}=x\t\n"
@@ -98,6 +111,25 @@ check 'inner blanks kept'       'a b'   "${PROBE}=a b\n"
 check 'empty'                   ''      "${PROBE}=\n"
 check 'empty quotes'            ''      "${PROBE}=\"\"\n"
 check 'commented-out line'      ''      "# ${PROBE}=x\n"
+
+# require_env_quotes checks every NAME= line, so an unclosed quote on an earlier
+# line stops the deploy although a later line for the same name reads cleanly.
+# quotes_ok <label> <want: pass | stop> <file contents, printf format>
+quotes_ok() {
+    local label="$1" want="$2" got=pass
+    # shellcheck disable=SC2059 # the contents are a printf format on purpose
+    printf "$3" > "${WORK}/case.env"
+    ( die() { exit 1; }; ENV_FILE="${WORK}/case.env"; require_env_quotes ) || got=stop
+    if [ "$got" = "$want" ]; then
+        printf 'ok    %-30s %s\n' "$label" "$got"
+    else
+        printf 'FAIL  %-30s require_env_quotes: %s, expected %s\n' "$label" "$got" "$want"
+        FAILURES=$((FAILURES + 1))
+    fi
+}
+quotes_ok 'quotes: clean file'          pass "A=1\nB=\"x\" # c\nC='a\nb'\n"
+quotes_ok 'quotes: earlier line open'   stop "A=\"a\nA=b\n"
+quotes_ok 'quotes: text after a quote'  stop "A=1\nB=\"x\" C=1\n"
 
 if [ "$FAILURES" -ne 0 ]; then
     echo "::error::${FAILURES} case(s) where env_file_get and Compose disagree" >&2

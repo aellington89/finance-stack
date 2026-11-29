@@ -238,10 +238,10 @@ asserts each guarantee the script advertises
 [#347](https://github.com/aellington89/finance-stack/issues/347)). The sequence:
 
 - `scripts/test-env-file-get.sh`, which checks that `deploy.sh` reads each kind
-  of `.env` line (inline comments, quotes, CRLF endings, repeated names) to the
-  value `docker compose config --environment` reads
+  of `.env` line (inline comments, quotes, escapes, multi-line values, CRLF
+  endings, repeated names) to the value `docker compose config` reads
   ([#485](https://github.com/aellington89/finance-stack/issues/485)); run it
-  locally the same way, with Docker Compose installed;
+  locally the same way, with Docker Compose and python3 installed;
 - a first install, then a no-op re-run;
 - a same-version refresh from a bundle with deliberate edits, which must be
   installed;

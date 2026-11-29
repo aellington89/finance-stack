@@ -205,38 +205,48 @@ trap 'exit 143' TERM
 # values may contain #, spaces or shell metacharacters. Reads a value the way
 # Compose's env-file parser does (Issue #485), so a check here sees what the
 # containers will get: the last NAME= line wins; leading blanks go. A quoted
-# value is what lies between one matching pair of quotes, # and CRs included,
-# and anything after the closing quote goes. Inside the quotes a backslash
-# escapes the next character, so \" or \' doesn't close them; single quotes keep
-# every backslash but the one in \', and double quotes expand \\, \", \$, \n,
-# \t, \r, \a, \b, \f and \v. A quote that doesn't close on its line runs on over
-# the next lines to the one that closes it. An unquoted value loses a trailing
-# CR, ends before a space followed by # (a tab before # doesn't start a
-# comment), and loses its trailing blanks. A quote that no later line closes
-# makes Compose reject the whole file: env_file_read then fails, env_file_get
-# reads it as empty, and require_env_quotes stops the deploy in preflight before
-# any check can pass on that. A caller that reads with $(...) loses a quoted
-# value's trailing newlines unless it appends a sentinel, as require_env_var
-# does. Not covered: Compose's $VAR interpolation and its octal escapes in
-# double quotes; a NAME= line inside another name's multi-line value, which
-# Compose reads as part of that value; and `export NAME=x`, `NAME = x` or an
-# indented line, which every reader here (env_has, template_active, pin_version)
-# matches only as `^NAME=`. No file this script reads is written that way.
-# scripts/test-env-file-get.sh checks each rule against Compose itself, and
-# release.yml's template check loads both functions from here. Also used on
-# .env.example files, which follow the same format.
+# value is what lies between one matching pair of quotes, # and CRs included.
+# Inside the quotes a backslash escapes the next character, so \" or \' doesn't
+# close them; single quotes keep every backslash but the one in \', and double
+# quotes expand \\, \", \$, \n, \t, \r, \a, \b, \f and \v. A quote that doesn't
+# close on its line runs on over the next lines to the one that closes it. Only
+# blanks and a # comment may follow the closing quote. An unquoted value loses a
+# trailing CR, ends before a space followed by # (a tab before # doesn't start a
+# comment), and loses its trailing blanks. Two forms make env_file_read fail,
+# and env_file_get read them as empty: a quote that no later line closes, which
+# makes Compose reject the whole file, and text after a closing quote, which
+# Compose reads as more of the line (another NAME=value, or a parse error). Here
+# that is stricter than Compose, so a check can never pass on a misread value,
+# and require_env_quotes stops the deploy on either form before anything reads
+# .env. A caller that reads with $(...) loses a quoted value's trailing newlines
+# unless it appends a sentinel, as require_env_var does. Not covered: Compose's
+# $VAR interpolation and its octal escapes in double quotes; a NAME= line inside
+# another name's multi-line value, which Compose reads as part of that value;
+# and `export NAME=x`, `NAME = x` or an indented line, which every reader here
+# (env_has, template_active, pin_version) matches only as `^NAME=`. No file this
+# script reads is written that way. scripts/test-env-file-get.sh checks each
+# rule against Compose itself, and release.yml's template check loads these
+# functions from here. Also used on .env.example files, which follow the same
+# format.
 # ------------------------------------------------------------
 env_file_read() {
-    local file="$1" name="$2" line value
-    line="$(grep -nE "^${name}=" "$file" 2>/dev/null | tail -n1 || true)"
-    value="${line#*:}"
+    local line
+    line="$(grep -nE "^${2}=" "$1" 2>/dev/null | tail -n1 || true)"
+    [ -z "$line" ] || env_file_read_line "$1" "${line%%:*}"
+}
+
+# The value assigned on line $2 of file $1, a NAME= line.
+env_file_read_line() {
+    local file="$1" from="$2" value
+    value="$(sed -n "${from}p" "$file")"
     value="${value#*=}"
     value="${value#"${value%%[![:space:]]*}"}"
     case "$value" in
         \"* | \'*)
             # From the opening quote to the first one no backslash escapes,
-            # across lines; awk fails when none closes it.
-            awk -v from="${line%%:*}" -v q="${value:0:1}" '
+            # across lines; awk fails when none closes it, or when more than a
+            # comment follows it.
+            awk -v from="$from" -v q="${value:0:1}" '
                 BEGIN {
                     if (q == "\"") {
                         esc["\\"] = "\\"; esc["\""] = "\""; esc["$"] = "$"
@@ -250,7 +260,10 @@ env_file_read() {
                     n = length($0)
                     for (i = 1; i <= n; i++) {
                         c = substr($0, i, 1)
-                        if (c == q) { printf "%s", out; found = 1; exit }
+                        if (c == q) {
+                            if (substr($0, i + 1) !~ /^[[:space:]]*(#.*)?$/) exit
+                            printf "%s", out; found = 1; exit
+                        }
                         if (c == "\\" && i < n) {
                             c = substr($0, ++i, 1)
                             if (c in esc) c = esc[c]
@@ -279,14 +292,14 @@ env_get() { env_file_get "$ENV_FILE" "$1"; }
 
 env_has() { grep -qE "^${1}=" "$ENV_FILE" 2>/dev/null; }
 
-# A quote that no later line closes makes Compose reject the whole file, and
-# every other reader here takes the value as empty, so check each name once.
+# The two forms env_file_read refuses (see above) read as empty everywhere
+# else, so check every NAME= line once, before anything reads the file.
 require_env_quotes() {
-    local name
-    while IFS= read -r name; do
-        env_file_read "$ENV_FILE" "$name" >/dev/null \
-            || die "${name} in ${ENV_FILE} opens a quote that no later line closes, so Compose can't read the file — fix its quoting"
-    done < <(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE" 2>/dev/null | tr -d = | sort -u)
+    local line
+    while IFS= read -r line; do
+        env_file_read_line "$ENV_FILE" "${line%%:*}" >/dev/null \
+            || die "${line#*:} on line ${line%%:*} of ${ENV_FILE} opens a quote that no later line closes, or has more than a comment after its closing quote, so Compose can't read it as written — fix its quoting"
+    done < <(grep -noE '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE" 2>/dev/null | tr -d =)
 }
 
 # Fail fast and loudly on a missing value, the same reasoning as the `:?` guards
@@ -1005,6 +1018,7 @@ esac
 
 [ "$#" -le 1 ] || die "usage: ./deploy.sh [X.Y.Z]"
 [ -f "$ENV_FILE" ] || die "${ENV_FILE} not found in $(pwd) — copy .env.example to .env and fill it in (see README.md)"
+require_env_quotes
 
 TARGET="${1:-}"
 TARGET="${TARGET#v}"                      # accept the tag form too
@@ -1036,7 +1050,6 @@ if [ "${DEPLOY_SKIP_BUNDLE:-0}" != "1" ]; then
 fi
 [ -f compose.yml ] || die "compose.yml not found in $(pwd)"
 
-require_env_quotes
 for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB AUTH_SECRET \
            FINANCE_APP_DB_PASSWORD FINANCE_IMPORTER_DB_PASSWORD FINANCE_BI_DB_PASSWORD \
            IMAGE_REGISTRY; do
