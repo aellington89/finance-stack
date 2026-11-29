@@ -218,17 +218,19 @@ trap 'exit 143' TERM
 # makes Compose reject the whole file, and text after a closing quote, which
 # Compose reads as more of the line (another NAME=value, or a parse error). Here
 # that is stricter than Compose, so a check can never pass on a misread value,
-# and require_env_quotes stops the deploy on either form before anything reads
-# .env or a new release's .env.example. It also refuses a NAME= line inside
-# another name's multi-line value, which Compose reads as part of that value. A
-# caller that reads with $(...) loses a quoted value's trailing newlines unless
-# it appends a sentinel, as require_env_var does. Not covered: Compose's $VAR
-# interpolation and its octal escapes in double quotes, and `export NAME=x`,
-# `NAME = x` or an indented line, which every reader here (env_has,
-# template_active, pin_version) matches only as `^NAME=`. No file this script
-# reads is written that way. scripts/test-env-file-get.sh checks each rule
-# against Compose itself, and release.yml's template check loads these functions
-# from here. Also used on .env.example files, which follow the same format.
+# and require_env_quotes stops on either form before anything reads the file:
+# the deploy, for .env; bundle_unpack, for a release's .env.example; and
+# template_report, which then skips comparing the installed .env.example's
+# defaults. It also refuses a NAME= line inside another name's multi-line value,
+# which Compose reads as part of that value. A caller that reads with $(...)
+# loses a quoted value's trailing newlines unless it appends a sentinel, as
+# require_env_var does. Not covered: Compose's $VAR interpolation and its octal
+# escapes in double quotes, and `export NAME=x`, `NAME = x` or an indented line,
+# which every reader here (env_has, template_active, pin_version) matches only
+# as `^NAME=`. No file this script reads is written that way.
+# scripts/test-env-file-get.sh checks each rule against Compose itself, and
+# release.yml's template check loads these functions from here. Also used on
+# .env.example files, which follow the same format.
 # ------------------------------------------------------------
 env_file_read() {
     local line
@@ -501,6 +503,11 @@ bundle_unpack() {
     fi
     mkdir -p "$dest"
     tar -xzf "$tgz" -C "$dest" --no-same-owner || return 1
+    # Before the APP_VERSION read: a line the quote check refuses reads as
+    # empty, so say which line it is rather than report the wrong stamp.
+    ( die() { warn "$*"; exit 1; }
+      require_env_quotes "${dest}/${top}/.env.example" \
+          "this is the ${version} release's own template; report it rather than edit it" ) || return 1
     if [ ! -f "${dest}/${top}/compose.yml" ] \
        || [ "$(env_file_get "${dest}/${top}/.env.example" APP_VERSION)" != "$version" ]; then
         warn "$(basename "$tgz") is not the ${version} bundle: it has no compose.yml, or its .env.example pins another APP_VERSION"
@@ -770,7 +777,11 @@ template_report() {
     if [ ! -f "$old" ] || [ ! -f "$new" ]; then
         return 0
     fi
-    require_env_quotes "$new" "this is the ${TARGET} release's own template, so nothing has been changed; report it rather than edit it"
+    # bundle_unpack has checked $new. The installed template only feeds the
+    # default-changed lines, so one it can't read skips those, not the upgrade.
+    local old_ok=1
+    ( die() { warn "$*"; exit 1; }
+      require_env_quotes "$old" "this file's defaults aren't compared this run, and ${TARGET}'s .env.example replaces it" ) || old_ok=0
 
     while IFS= read -r name; do
         [ -n "$name" ] || continue
@@ -789,7 +800,7 @@ template_report() {
     done < <(LC_ALL=C comm -23 <(template_names "$old") <(template_names "$new"))
 
     while IFS= read -r name; do
-        if [ -z "$name" ] || [ "$name" = "APP_VERSION" ]; then
+        if [ "$old_ok" = 0 ] || [ -z "$name" ] || [ "$name" = "APP_VERSION" ]; then
             continue
         fi
         if ! template_active "$old" "$name" || ! template_active "$new" "$name"; then
