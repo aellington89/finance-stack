@@ -225,6 +225,11 @@ release notes and says whether rolling back needs a dump restore:
 
 1. **Preflight** — Docker, the Compose plugin, `curl`, `tar`, `sha256sum`, `.env`,
    and every required variable actually set to something other than `changeme`.
+   It also **stops** on a `.env` line it can't read the way Compose does: a quote
+   that no later line closes, anything but a `# comment` after a closing quote,
+   or a `NAME=` line inside another name's quoted value. The error names the
+   line; fix its quoting and run `./deploy.sh` again. A `.env` copied from
+   `.env.example` has none of these.
 2. **Bundle** — gets the release's `finance-stack-X.Y.Z.tar.gz` from
    `DEPLOY_BUNDLE`, the cache in `.bundles/` or the GitHub release, verifies it
    against its `.sha256`, unpacks it into a scratch directory and checks its
