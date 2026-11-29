@@ -246,8 +246,9 @@ env_file_read_line() {
     case "$value" in
         \"* | \'*)
             # From the opening quote to the first one no backslash escapes,
-            # across lines; awk fails when none closes it, or when more than a
-            # comment follows it.
+            # across lines. awk exits 1 when none closes it, and 2 when more
+            # than a comment follows it. Blanks are spelled out, not
+            # [[:space:]], which mawk 1.3.3 (Debian 10, Ubuntu 18.04) lacks.
             awk -v from="$from" -v q="${value:0:1}" -v want_end="$want_end" '
                 BEGIN {
                     if (q == "\"") {
@@ -263,7 +264,7 @@ env_file_read_line() {
                     for (i = 1; i <= n; i++) {
                         c = substr($0, i, 1)
                         if (c == q) {
-                            if (substr($0, i + 1) !~ /^[[:space:]]*(#.*)?$/) exit
+                            if (substr($0, i + 1) !~ /^[ \t\r\f\v]*(#.*)?$/) { bad = 1; exit }
                             if (want_end != "") print NR; else printf "%s", out
                             found = 1; exit
                         }
@@ -276,7 +277,7 @@ env_file_read_line() {
                     }
                     out = out "\n"
                 }
-                END { exit !found }' "$file"
+                END { exit bad ? 2 : !found }' "$file"
             ;;
         *)
             value="${value%$'\r'}"
@@ -300,15 +301,21 @@ env_has() { grep -qE "^${1}=" "$ENV_FILE" 2>/dev/null; }
 # reads the file. A NAME= line inside another name's multi-line value is
 # refused too: Compose reads it as part of that value, but every grep-based
 # reader here (env_has, template_active, pin_version) would take it for NAME.
+# $2, when given, replaces the advice that ends each error.
 require_env_quotes() {
-    local file="${1:-$ENV_FILE}" line n end=0 start=0
+    local file="${1:-$ENV_FILE}" fix="${2:-}" line n end=0 start=0 rc
     while IFS= read -r line; do
         n="${line%%:*}"
         [ "$n" -gt "$end" ] \
-            || die "line ${n} of ${file} starts like an assignment (${line#*:}) but is inside the quoted value that starts on line ${start}, so this script can't read it as Compose does — move it out of the quotes"
+            || die "line ${n} of ${file} starts like an assignment (${line#*:}) but is inside the quoted value that starts on line ${start}, so this script can't read it as Compose does — ${fix:-move it out of the quotes}"
         start="$n"
-        end="$(env_file_read_line "$file" "$n" end)" \
-            || die "${line#*:} on line ${n} of ${file} opens a quote that no later line closes, or has more than a comment after its closing quote, so Compose can't read it as written — fix its quoting"
+        rc=0
+        end="$(env_file_read_line "$file" "$n" end)" || rc=$?
+        case "$rc" in
+            0) ;;
+            2) die "${line#*:} on line ${n} of ${file} has more than a comment after its closing quote, which Compose reads as more of the line, not as part of the value — ${fix:-put a comment after a blank and #, or move the text to a line of its own}" ;;
+            *) die "${line#*:} on line ${n} of ${file} opens a quote that no later line closes, so Compose can't read the file — ${fix:-fix its quoting}" ;;
+        esac
     done < <(grep -noE '^[A-Za-z_][A-Za-z0-9_]*=' "$file" 2>/dev/null | tr -d =)
 }
 
@@ -763,7 +770,7 @@ template_report() {
     if [ ! -f "$old" ] || [ ! -f "$new" ]; then
         return 0
     fi
-    require_env_quotes "$new"
+    require_env_quotes "$new" "this is the ${TARGET} release's own template, so nothing has been changed; report it rather than edit it"
 
     while IFS= read -r name; do
         [ -n "$name" ] || continue

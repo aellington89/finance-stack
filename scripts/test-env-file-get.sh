@@ -56,8 +56,8 @@ v = json.load(open(sys.argv[1]))["services"]["probe"]["environment"]["V"]
 sys.stdout.write(v.replace("$$", "$") + ".")' "${WORK}/compose.out")"
         theirs="${theirs%.}"
         [ "$mode" != rejected ] || theirs="<accepted by Compose>"
-    elif [ "$mode" = rejected ] \
-        && grep -qE 'unterminated quoted value|unexpected character' "${WORK}/compose.err"; then
+    # A parse error names the line, whatever Compose's wording for it.
+    elif [ "$mode" = rejected ] && grep -qE 'case\.env: line [0-9]+:' "${WORK}/compose.err"; then
         theirs=""
     else
         echo "::error::docker compose config failed on the '${label}' case:" >&2
@@ -134,6 +134,16 @@ quotes_ok 'quotes: earlier line open'   stop "A=\"a\nA=b\n"
 quotes_ok 'quotes: text after a quote'  stop "A=1\nB=\"x\" C=1\n"
 quotes_ok 'quotes: NAME= inside a value' stop "A=\"x\nB=\"\nC=1\n"
 quotes_ok 'quotes: value over lines'    pass "A=\"x\ny\n\"\nB=1\n"
+quotes_ok 'quotes: blanks, CR, comment' pass "A=\"x\" \t# c\r\nB='y'\r\n"
+
+# Every upgrade runs require_env_quotes on the release's own template, so a
+# template it stops on must never ship.
+if ( die() { echo "$*" >&2; exit 1; }; require_env_quotes "${REPO_ROOT}/deploy/.env.example" ); then
+    printf 'ok    %-30s %s\n' 'quotes: deploy/.env.example' pass
+else
+    echo "FAIL  quotes: deploy/.env.example (every upgrade to a release with it would stop)"
+    FAILURES=$((FAILURES + 1))
+fi
 
 if [ "$FAILURES" -ne 0 ]; then
     echo "::error::${FAILURES} case(s) where env_file_get and Compose disagree" >&2
