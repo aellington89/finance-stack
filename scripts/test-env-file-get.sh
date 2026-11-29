@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Proves deploy/deploy.sh's env_file_get reads a value the way Compose's
 # env-file parser does (Issue #485). Each case is checked twice: against the
-# value written here, and against what `docker compose config --environment`
-# reads from the same file, so a change in Compose shows up here too.
+# value written here, and against what `docker compose config --format json`
+# reads from the same file, so a change in Compose shows up here too. Also
+# checks that require_env_quotes stops on the forms the reader refuses, and
+# passes deploy/.env.example.
 #
-# Only the function is loaded, never the whole script: deploy.sh deploys when
-# it runs. Needs Docker Compose and python3; deploy-smoke.yml runs it on every
+# Only these functions are loaded, never the whole script: deploy.sh deploys
+# when it runs. Needs Docker Compose and python3; deploy-smoke.yml runs it on every
 # change to deploy.sh.
 #
 # Usage: scripts/test-env-file-get.sh
@@ -149,7 +151,7 @@ else
 fi
 
 if [ "$FAILURES" -ne 0 ]; then
-    echo "::error::${FAILURES} case(s) where env_file_get and Compose disagree" >&2
+    echo "::error::${FAILURES} case(s) failed" >&2
     exit 1
 fi
-echo "✓ env_file_get reads every case the way Compose does"
+echo "✓ env_file_get reads every case the way Compose does, and require_env_quotes stops where it should"
