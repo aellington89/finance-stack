@@ -14,13 +14,6 @@ import {
   useTable,
 } from "@tanstack/react-table"
 import { Bar, BarChart, Line, LineChart, XAxis, YAxis } from "recharts"
-import {
-  Chart as ChartJS,
-  ArcElement,
-  Tooltip as ChartJSTooltip,
-  Legend as ChartJSLegend,
-} from "chart.js"
-import { Doughnut } from "react-chartjs-2"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -63,9 +56,6 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 
-// -- Chart.js registration --
-ChartJS.register(ArcElement, ChartJSTooltip, ChartJSLegend)
-
 // -- Sample data --
 
 const barChartData = [
@@ -94,23 +84,6 @@ const barChartConfig = {
 const lineChartConfig = {
   balance: { label: "Net Worth", color: "var(--chart-3)" },
 } satisfies ChartConfig
-
-const doughnutData = {
-  labels: ["Groceries", "Rent", "Utilities", "Transport", "Other"],
-  datasets: [
-    {
-      data: [650, 1400, 220, 180, 450],
-      backgroundColor: [
-        "oklch(0.809 0.105 251.813)",
-        "oklch(0.623 0.214 259.815)",
-        "oklch(0.546 0.245 262.881)",
-        "oklch(0.488 0.243 264.376)",
-        "oklch(0.424 0.199 265.638)",
-      ],
-      borderWidth: 0,
-    },
-  ],
-}
 
 // -- TanStack Table data --
 
@@ -332,35 +305,7 @@ export default function TestUIPage() {
         </div>
       </section>
 
-      {/* ── Section 3: react-chartjs-2 (Chart.js) ── */}
-      <section className="space-y-6">
-        <h2 className="text-xl font-semibold">react-chartjs-2 (Chart.js)</h2>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Expense Breakdown</CardTitle>
-            <CardDescription>
-              Doughnut chart — spending by category
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex justify-center">
-            <div className="h-64 w-64">
-              <Doughnut
-                data={doughnutData}
-                options={{
-                  responsive: true,
-                  maintainAspectRatio: false,
-                  plugins: {
-                    legend: { position: "bottom" },
-                  },
-                }}
-              />
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* ── Section 4: TanStack Table ── */}
+      {/* ── Section 3: TanStack Table ── */}
       <section className="space-y-6">
         <h2 className="text-xl font-semibold">TanStack Table</h2>
 
