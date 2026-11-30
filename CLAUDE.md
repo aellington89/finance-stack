@@ -60,7 +60,13 @@ with the shared dev process (Dev process, below).
   with `RECURRING_SCHEDULER=off`.
 - Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
   out of 3001 (the `finance-app` container). Check in a private window or a Playwright context,
-  never the user's own signed-in browser (`app/README.md`, Issue #501).
+  never the user's own signed-in browser (`app/README.md`, Issue #501). Open it at `localhost`:
+  at `127.0.0.1` Next dev blocks `/_next/hmr` (no `allowedDevOrigins`), so the page never
+  hydrates. A full-page screenshot resizes the viewport, and Recharts then logs `width(0) and
+  height(0)` warnings the page doesn't: compare console logs without one (Issue #128).
+- Change `app/package-lock.json` with CI's npm, `npx -y npm@11 install` or `uninstall` in `app/`.
+  The npm 10 that nvm's Node 22 brings strips the `@next/swc-linux-*` `libc` fields and re-adds
+  a nested `typescript` entry (Issue #128's diff: deletions only).
 
 ## Dev process
 
