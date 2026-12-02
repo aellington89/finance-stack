@@ -418,8 +418,8 @@ avoid path segments that need it.
 
 ## End-to-End Tests
 
-One [Playwright](https://playwright.dev/) spec, driving one path through a real
-browser against the real build: sign in → create an account with an opening
+The main [Playwright](https://playwright.dev/) spec, `money-path.spec.ts`, drives
+one path through a real browser against the real build: sign in → create an account with an opening
 balance → post a transaction → assert the dashboard Net Worth KPI moved by
 exactly the amount posted ([Issue #141](https://github.com/aellington89/finance-stack/issues/141)).
 
@@ -446,8 +446,8 @@ more maintenance than it catches regressions.
 
 ### The exception: `csp.spec.ts`
 
-[`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts) is the one spec that bends the rule
-above, and it should stay the last one that does.
+[`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts) bends the rule above, as
+`sidebar-state.spec.ts` does below, and for the same kind of reason.
 
 The nonce-based CSP ([#237](https://github.com/aellington89/finance-stack/issues/237))
 has acceptance criteria that are facts about a browser and nothing else: whether
@@ -466,6 +466,25 @@ The production build matters more here than anywhere else in the suite: **the
 nonce only exists in one.** `next dev` serves a policy with `'unsafe-inline'`
 instead (see [Security headers](deployment.md#security-headers)), so a spec run
 against a dev server would pass while testing the opposite of what ships.
+
+### The sidebar state: `sidebar-state.spec.ts`
+
+[`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts)
+([#118](https://github.com/aellington89/finance-stack/issues/118)) bends the rule
+for the same reason. The sidebar comes back collapsed because the client writes a
+`sidebar_state` cookie and the `(app)` layout reads it on the next request, and
+the criteria are browser facts: the cookie goes back with `samesite=lax` and a
+one-year max-age, and the server's HTML is already collapsed, so the page never
+paints expanded and slides shut. The jsdom tests in
+[`app-sidebar.test.tsx`](../app/tests/unit/components/app-sidebar.test.tsx) cover
+the layout's read and the string the client writes, but only a browser stores that
+string as a cookie and sends it back on the next request.
+
+It reads the first paint from the server HTML (`page.request.get`, which shares
+the context's cookies), not from `toHaveAttribute` after a reload, which retries
+long enough to pass a sidebar that slid shut. Like `csp.spec.ts`, it writes
+nothing to the database and reuses the saved session; each test's fresh context
+keeps its cookie away from the other specs.
 
 ### How it runs
 
