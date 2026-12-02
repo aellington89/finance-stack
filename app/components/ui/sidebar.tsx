@@ -31,13 +31,18 @@ import {
 
 /**
  * DIVERGES FROM UPSTREAM SHADCN (#118) — `npx shadcn add sidebar` brings this
- * file back with its own cookie constants (a 7-day max-age) and a write with no
- * samesite. Keep this version, and check hooks/use-mobile.ts's #193 notice too:
- * the same command overwrites that file.
+ * file back with its own cookie constants (a 7-day max-age), a write with no
+ * samesite, and a collapsed sidebar that Tab still reaches. Keep this version,
+ * and check hooks/use-mobile.ts's #193 notice too: the same command overwrites
+ * that file.
  *
  * The cookie's name and max-age come from sidebar-state.ts, which the (app)
  * layout also imports to read the cookie on the server and pass `defaultOpen`.
  * Upstream writes the cookie but never reads it.
+ *
+ * Collapsed off-canvas, the sidebar-container is `inert`. Upstream only slides
+ * it off-screen, which leaves its links in the tab order ahead of the page, and
+ * a collapsed sidebar now lasts across reloads.
  */
 
 const SIDEBAR_WIDTH = "16rem"
@@ -243,6 +248,9 @@ function Sidebar({
       <div
         data-slot="sidebar-container"
         data-side={side}
+        // Collapsed off-canvas only slides off-screen, so without this its
+        // links stay in the tab order, ahead of the page (#118).
+        inert={state === "collapsed" && collapsible === "offcanvas" ? true : undefined}
         className={cn(
           "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           // Adjust the padding for floating and inset variants.

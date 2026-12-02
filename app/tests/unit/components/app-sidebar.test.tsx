@@ -89,6 +89,23 @@ describe("AppLayout sidebar state", () => {
     expect(desktopSidebar()).toHaveAttribute("data-state", "collapsed");
   });
 
+  // Collapsed off-canvas only moves the sidebar off-screen. Without inert, its
+  // links and Sign out stay in the tab order, and since they come before the
+  // page in the DOM, every load of a collapsed sidebar starts Tab on links
+  // nobody can see.
+  it("takes a collapsed sidebar out of the tab order, and an expanded one not", async () => {
+    mockedAuth.mockResolvedValue({ user: { role: "user" } });
+    withSidebarCookie("false");
+    const { unmount } = render(await AppLayout({ children: <p>Page body</p> }));
+    const container = () => document.querySelector('[data-slot="sidebar-container"]');
+    expect(container()).toHaveAttribute("inert");
+    unmount();
+
+    withSidebarCookie(undefined);
+    render(await AppLayout({ children: <p>Page body</p> }));
+    expect(container()).not.toHaveAttribute("inert");
+  });
+
   it.each([
     ["no cookie", undefined],
     ["an empty value", ""],

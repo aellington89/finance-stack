@@ -82,6 +82,14 @@ test.describe("on desktop", () => {
       await expect(sidebar(page)).toHaveAttribute("data-state", "collapsed");
     });
 
+    await test.step("Tab skips the hidden sidebar and starts at the toggle", async () => {
+      // The sidebar's links come before the page in the DOM. Collapsed, they
+      // are off-screen, so the first Tab has to pass over them.
+      await page.locator("body").focus();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: TOGGLE })).toBeFocused();
+    });
+
     await test.step("the cookie is lax, site-wide, and lasts a year", async () => {
       const cookie = (await context.cookies()).find((c) => c.name === "sidebar_state");
       expect(cookie).toBeDefined();

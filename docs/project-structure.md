@@ -106,8 +106,8 @@ finance-stack/
 │   │   │   ├── date-picker.tsx           # Single-date calendar popover (custom)
 │   │   │   ├── date-range-picker.tsx     # Date range with quick-select presets + manual input (custom)
 │   │   │   ├── date-range-macros.ts      # Saved Quick Select macros: types, built-in defaults, localStorage helpers
-│   │   │   ├── sidebar-state.ts          # sidebar_state cookie: name, max-age, parser; read by the (app) layout (#118)
-│   │   │   └── input-group.tsx           # Input with inline prefix/suffix slot (custom)
+│   │   │   ├── input-group.tsx           # Input with inline prefix/suffix slot (custom)
+│   │   │   └── sidebar-state.ts          # sidebar_state cookie: name, max-age, parser; read by the (app) layout (#118)
 │   │   ├── charts/                       # Chart components (client components)
 │   │   │   ├── accounting-chart.tsx      # Time-series area chart for income/expenses/investments (Recharts)
 │   │   │   ├── expenses-category-chart.tsx # Donut chart for expense category breakdown (Recharts)

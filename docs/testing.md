@@ -441,13 +441,24 @@ directly in exactly two places — creating the sign-in user, and deleting what
 the run created.
 
 **It is one path on purpose.** The issue asked for one critical happy path
-rather than coverage, and the second E2E test is where the suite starts costing
-more maintenance than it catches regressions.
+rather than coverage, and every spec past the first starts costing more
+maintenance than it catches regressions, unless nothing but a browser can catch
+what it checks.
 
-### The exception: `csp.spec.ts`
+### The exceptions
 
-[`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts) bends the rule above, as
-`sidebar-state.spec.ts` does below, and for the same kind of reason.
+Three more specs bend that rule, each because its acceptance criteria are facts
+about a browser that no unit or integration test can see:
+
+- [`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts): the nonce-based CSP, as a browser
+  applies it (below).
+- [`e2e/today-balances.spec.ts`](../app/e2e/today-balances.spec.ts): today's
+  carry-forward reaches a page reached by soft navigation, which only the App
+  Router's client-side state decides ([#408](https://github.com/aellington89/finance-stack/issues/408)).
+- [`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts): a collapsed
+  sidebar survives a reload (below).
+
+#### `csp.spec.ts`
 
 The nonce-based CSP ([#237](https://github.com/aellington89/finance-stack/issues/237))
 has acceptance criteria that are facts about a browser and nothing else: whether
@@ -467,7 +478,7 @@ nonce only exists in one.** `next dev` serves a policy with `'unsafe-inline'`
 instead (see [Security headers](deployment.md#security-headers)), so a spec run
 against a dev server would pass while testing the opposite of what ships.
 
-### The sidebar state: `sidebar-state.spec.ts`
+#### `sidebar-state.spec.ts`
 
 [`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts)
 ([#118](https://github.com/aellington89/finance-stack/issues/118)) bends the rule
@@ -475,7 +486,8 @@ for the same reason. The sidebar comes back collapsed because the client writes 
 `sidebar_state` cookie and the `(app)` layout reads it on the next request, and
 the criteria are browser facts: the cookie goes back with `samesite=lax` and a
 one-year max-age, and the server's HTML is already collapsed, so the page never
-paints expanded and slides shut. The jsdom tests in
+paints expanded and slides shut. Collapsed, the sidebar is `inert`, so the first
+Tab lands on the toggle rather than on links nobody can see. The jsdom tests in
 [`app-sidebar.test.tsx`](../app/tests/unit/components/app-sidebar.test.tsx) cover
 the layout's read and the string the client writes, but only a browser stores that
 string as a cookie and sends it back on the next request.
