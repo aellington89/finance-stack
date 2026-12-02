@@ -41,12 +41,14 @@ RUN apk add --no-cache postgresql-client bash
 # in the image. The last line is the layer asserting its own outcome: a mirror
 # that served nothing would otherwise look exactly like success, so the build
 # fails unless libssl3 is at least the fixed version (libcrypto3 is built from
-# the same source package, so it moves with it). Once the base ships the fix, the
-# upgrade is a no-op and the assertion still holds; delete the layer then, in
-# both stages.
+# the same source package, so it moves with it). It accepts only `>` or `=`:
+# `apk version -t` prints nothing for a string that isn't a version, so a check
+# that only rejected `<` would pass if `apk list`'s output changed shape. Once
+# the base ships the fix, the upgrade is a no-op and the assertion still holds;
+# delete the layer then, in both stages.
 RUN apk upgrade --no-cache libssl3 libcrypto3 \
  && v="$(apk list -I libssl3 | awk '{print $1}' | sed 's/^libssl3-//')" \
- && [ -n "$v" ] && [ "$(apk version -t "$v" 3.5.9-r2)" != "<" ]
+ && [ -n "$v" ] && apk version -t "$v" 3.5.9-r2 | grep -qx '[>=]'
 
 # This stage keeps npm (`npx drizzle-kit`, `npm run auth:create-user`), and the
 # npm that node:26-alpine bundles vendors undici 6.28.0 and brace-expansion
@@ -141,7 +143,7 @@ RUN adduser --system --uid 1001 nextjs
 # OpenSSL from Alpine's main repository, asserted: see the migrate stage's note.
 RUN apk upgrade --no-cache libssl3 libcrypto3 \
  && v="$(apk list -I libssl3 | awk '{print $1}' | sed 's/^libssl3-//')" \
- && [ -n "$v" ] && [ "$(apk version -t "$v" 3.5.9-r2)" != "<" ]
+ && [ -n "$v" ] && apk version -t "$v" 3.5.9-r2 | grep -qx '[>=]'
 
 # Strip the bundled package managers (Issue #131). The standalone server runs
 # `node server.js` and never resolves or installs a package at runtime, so npm,
