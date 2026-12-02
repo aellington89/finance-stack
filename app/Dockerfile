@@ -26,6 +26,28 @@ FROM node:26-alpine AS migrate
 WORKDIR /app
 RUN apk add --no-cache postgresql-client bash
 
+# OPENSSL COMES FROM ALPINE'S MAIN REPOSITORY, NOT FROM THE BASE.
+#
+# node:26-alpine (alpine 3.24.4) ships libssl3 and libcrypto3 3.5.9-r0, which
+# report CVE-2026-124709 (HIGH, a denial of service through a memory leak in QUIC
+# stream handling) against the `image` gate. Alpine fixed it in 3.5.9-r2, and
+# v3.24/main already carries 3.5.10-r0, but the base hadn't been rebuilt with it
+# on 2026-12-02, so re-running the job could not clear it. Taking the fixed
+# packages here is CONTRIBUTING.md's fix option 3 applied below the base, as
+# importer/Dockerfile does for zlib and zstd. The runner stage carries the same
+# layer for the same reason.
+#
+# `apk upgrade` moves only the packages it names, and --no-cache keeps no index
+# in the image. The last line is the layer asserting its own outcome: a mirror
+# that served nothing would otherwise look exactly like success, so the build
+# fails unless libssl3 is at least the fixed version (libcrypto3 is built from
+# the same source package, so it moves with it). Once the base ships the fix, the
+# upgrade is a no-op and the assertion still holds; delete the layer then, in
+# both stages.
+RUN apk upgrade --no-cache libssl3 libcrypto3 \
+ && v="$(apk list -I libssl3 | awk '{print $1}' | sed 's/^libssl3-//')" \
+ && [ -n "$v" ] && [ "$(apk version -t "$v" 3.5.9-r2)" != "<" ]
+
 # This stage keeps npm (`npx drizzle-kit`, `npm run auth:create-user`), and the
 # npm that node:26-alpine bundles vendors undici 6.28.0 and brace-expansion
 # 5.0.9, which carry six HIGH CVEs that the image scan blocks on (#441). npm
@@ -115,6 +137,11 @@ ENV PORT=3001
 
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
+
+# OpenSSL from Alpine's main repository, asserted: see the migrate stage's note.
+RUN apk upgrade --no-cache libssl3 libcrypto3 \
+ && v="$(apk list -I libssl3 | awk '{print $1}' | sed 's/^libssl3-//')" \
+ && [ -n "$v" ] && [ "$(apk version -t "$v" 3.5.9-r2)" != "<" ]
 
 # Strip the bundled package managers (Issue #131). The standalone server runs
 # `node server.js` and never resolves or installs a package at runtime, so npm,
