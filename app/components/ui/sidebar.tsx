@@ -24,9 +24,22 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { PanelLeftIcon } from "lucide-react"
+import {
+  SIDEBAR_COOKIE_MAX_AGE,
+  SIDEBAR_COOKIE_NAME,
+} from "@/components/ui/sidebar-state"
 
-const SIDEBAR_COOKIE_NAME = "sidebar_state"
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
+/**
+ * DIVERGES FROM UPSTREAM SHADCN (#118) — `npx shadcn add sidebar` brings this
+ * file back with its own cookie constants (a 7-day max-age) and a write with no
+ * samesite. Keep this version, and check hooks/use-mobile.ts's #193 notice too:
+ * the same command overwrites that file.
+ *
+ * The cookie's name and max-age come from sidebar-state.ts, which the (app)
+ * layout also imports to read the cookie on the server and pass `defaultOpen`.
+ * Upstream writes the cookie but never reads it.
+ */
+
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
@@ -82,8 +95,9 @@ function SidebarProvider({
         _setOpen(openState)
       }
 
-      // This sets the cookie to keep the sidebar state.
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
+      // This sets the cookie to keep the sidebar state. The (app) layout reads
+      // it on the next request (#118).
+      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; samesite=lax`
     },
     [setOpenProp, open]
   )

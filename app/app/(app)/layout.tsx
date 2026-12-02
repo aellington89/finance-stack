@@ -1,7 +1,12 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Separator } from "@/components/ui/separator";
+import {
+  SIDEBAR_COOKIE_NAME,
+  parseSidebarOpenCookie,
+} from "@/components/ui/sidebar-state";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { auth } from "@/auth";
 import { isAdminRole } from "@/lib/auth/roles";
@@ -18,9 +23,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // because /settings/admin re-reads the role from the database and 404s.
   const isAdmin = isAdminRole(session.user.role);
 
+  // Read on the server (Issue #118) so a collapsed sidebar is collapsed in the
+  // first paint, rather than painting expanded and sliding shut once the client
+  // reads it. The client hydrates from this same value, so there's no mismatch.
+  const sidebarOpen = parseSidebarOpenCookie(
+    (await cookies()).get(SIDEBAR_COOKIE_NAME)?.value
+  );
+
   return (
     <TooltipProvider>
-      <SidebarProvider>
+      <SidebarProvider defaultOpen={sidebarOpen}>
         <AppSidebar isAdmin={isAdmin} />
         <SidebarInset>
           <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
