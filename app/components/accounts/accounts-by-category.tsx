@@ -68,31 +68,40 @@ function CategoryCard({ category }: { category: CategoryGroup }) {
             </div>
             <div className="space-y-0.5">
               {type.accounts.map((acct) => (
+                // The name wraps rather than truncating (Issue #528): a type
+                // column can be narrower than the status and balance beside a
+                // name, so when the name has less than 10rem the status and
+                // balance wrap onto their own line below it.
                 <div
                   key={acct.accountId}
-                  className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50"
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50"
                 >
-                  <div className="flex-1 min-w-0 truncate">
+                  <div className="min-w-0 flex-1 basis-40 break-words">
                     <Link
                       href={`/accounts/${acct.accountId}/edit`}
                       className="font-medium hover:underline underline-offset-2"
                     >
                       {acct.accountName}
                     </Link>
+                    {/* The space lets the identifier wrap on its own, rather
+                        than taking the name's last word with it. */}
                     {acct.accountIdentifier && (
-                      <span className="ml-2 text-muted-foreground">
-                        ···{acct.accountIdentifier}
-                      </span>
+                      <>
+                        {" "}
+                        <span className="whitespace-nowrap text-muted-foreground">
+                          ···{acct.accountIdentifier}
+                        </span>
+                      </>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="ml-auto flex items-baseline gap-3 shrink-0">
                     {acct.closedDate ? (
                       <span className="text-xs text-muted-foreground">Closed</span>
                     ) : (
                       <span className="text-xs text-muted-foreground">Open</span>
                     )}
                     <span
-                      className={`tabular-nums font-medium w-24 text-right ${
+                      className={`tabular-nums font-medium min-w-24 text-right ${
                         acct.balance >= 0
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-red-600 dark:text-red-400"
@@ -134,19 +143,21 @@ export function AccountsByCategory({ accounts }: { accounts: AccountListRow[] })
   const liabilityCategories = allCategories.filter((c) => LIABILITY_CATEGORIES.has(c.category));
 
   return (
-    <div className="grid grid-cols-3 gap-6">
-      <div className="col-span-2 row-span-2">
+    // Stacks below xl and pairs the category cards from lg (Issue #528): the
+    // fixed three-and-two columns left a phone three 60px columns.
+    <div className="grid gap-6 xl:grid-cols-3">
+      <div className="xl:col-span-2">
         <GroupSection label="Assets">
-          <div className="grid grid-cols-2 grid-rows-2 gap-4 h-full">
+          <div className="grid gap-4 lg:grid-cols-2 xl:grid-rows-2 h-full">
             {assetCategories.map((cat) => (
               <CategoryCard key={cat.category} category={cat} />
             ))}
           </div>
         </GroupSection>
       </div>
-      <div className="col-span-1 row-span-2">
+      <div>
         <GroupSection label="Liabilities">
-          <div className="grid grid-cols-1 grid-rows-2 gap-4 h-full">
+          <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-1 xl:grid-rows-2 h-full">
             {liabilityCategories.map((cat) => (
               <CategoryCard key={cat.category} category={cat} />
             ))}

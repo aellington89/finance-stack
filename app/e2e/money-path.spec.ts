@@ -106,13 +106,23 @@ test("account → transaction → balance rebuild → dashboard KPI", async ({ p
     await page.goto("/accounts");
 
     // The leaf row is: <div><div><Link>name</Link></div><div>…balance</div></div>
-    const row = page
-      .getByRole("link", { name: E2E_ACCOUNT_NAME, exact: true })
-      .locator("xpath=../..");
+    const link = page.getByRole("link", { name: E2E_ACCOUNT_NAME, exact: true });
+    const row = link.locator("xpath=../..");
 
     await expect(row).toContainText(
       formatUsd(INITIAL_BALANCE + TRANSACTION_AMOUNT)
     );
+
+    // Seeing the balance is no use if you can't tell whose it is: at 1280 the
+    // type cards once clipped every name to nothing (Issue #528). The name's
+    // cell must show all of its text, wrapped if need be, and not a box with
+    // no width.
+    const nameCell = await link.locator("xpath=..").evaluate((cell) => ({
+      clientWidth: cell.clientWidth,
+      scrollWidth: cell.scrollWidth,
+    }));
+    expect(nameCell.clientWidth).toBeGreaterThan(0);
+    expect(nameCell.scrollWidth).toBeLessThanOrEqual(nameCell.clientWidth);
   });
 
   await test.step("the transaction reaches the KPI", async () => {
