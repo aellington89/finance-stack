@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-02
+
+**Migration:** none
+
 ### Fixed
 
 - **The sidebar stays collapsed after a reload.** ([Issue #118](https://github.com/aellington89/finance-stack/issues/118)) Collapsing it with the toggle button or ⌘/Ctrl+B used to be forgotten on every reload. It's now remembered in this browser for a year, and the page loads with the sidebar already collapsed, instead of drawing it open and sliding it shut. Expanding it again is remembered the same way. While it's collapsed, Tab skips its hidden links and starts at the toggle button. On a phone-sized screen the menu still starts closed on every load.
@@ -898,7 +902,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Unified, persistent sidebar navigation (shadcn Sidebar) connecting all application sections, with a Next.js route-group split for the landing page vs. the app shell ([Issue #77](https://github.com/aellington89/finance-stack/issues/77)).
 
-[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/aellington89/finance-stack/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/aellington89/finance-stack/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/aellington89/finance-stack/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/aellington89/finance-stack/compare/v1.4.1...v1.5.0
