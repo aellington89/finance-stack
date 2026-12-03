@@ -12,7 +12,7 @@ The sidebar on the left reaches every part of the app, and each part has tabs al
 1. Sign in at `/login` with your **Username** and **Password**, then select **Sign in**.
 2. Use the sidebar to open a part of the app:
    - **Dashboard**: your money at a glance, with the tabs **Summary**, **Personal Accounting**,
-     **Transactions**, **Accounts**, and **Work Expenses**. Most tabs have a second row of tabs
+     **Transactions**, **Accounts**, and **Work Expenses**. Each tab has a second row of tabs
      for a closer look, such as **Net Worth**, **Assets**, and **Liabilities** under
      **Summary**.
    - **Accounts**: every account, grouped into **Assets** and **Liabilities**.
@@ -50,7 +50,7 @@ somewhere to go.
    - **Liquidity**, how quickly the account turns into cash. **Inherit from type** uses the
      type's default, which shows beneath it.
    - **Account Identifier**, such as the last four digits, shown beside the account's name.
-   - **Opened Date** and **Closed Date**.
+   - **Opened Date**.
    - **Initial Balance**, the balance on the day you start tracking it.
 5. Select **Create Account**.
 
