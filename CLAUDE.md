@@ -52,6 +52,12 @@ with the shared dev process (Dev process, below).
   `transaction-edit-row.tsx`); blanking it makes a save silently clear the link.
 - ESLint's `react-hooks/purity` (React Compiler) rejects `Date.now()` in a function defined
   during render, even one only a click handler calls: read the clock in a helper it calls.
+- A UI preference that changes the first paint's layout is a cookie the server component reads
+  and parses defensively (`sidebar_state` through `components/ui/sidebar-state.ts`,
+  `txn-visible-columns`); one that shows only after an interaction is localStorage
+  (`date-range-macros.ts`). Read on the client, a cookie paints wrong and then shifts (#106, #118).
+- Content moved off-screen rather than unmounted is `inert`, or Tab reaches it ahead of the
+  page (the collapsed `sidebar-container` in `components/ui/sidebar.tsx`, #118).
 - An integration test that reads `audit_log` filters on a watermark from `maxAuditId()`, taken
   before the action; `row_pk` alone matches stale rows once a test database reuses ids
   (`app/tests/integration/audit-watermark.ts`, PR #486).
@@ -68,9 +74,17 @@ with the shared dev process (Dev process, below).
   at `127.0.0.1` Next dev blocks `/_next/hmr` (no `allowedDevOrigins`), so the page never
   hydrates. A full-page screenshot resizes the viewport, and Recharts then logs `width(0) and
   height(0)` warnings the page doesn't: compare console logs without one (Issue #128).
+- An E2E check of the first paint reads the server HTML (`page.request.get`, which sends the
+  context's cookies): `toHaveAttribute` retries for 10s, and `next start` reports no hydration
+  mismatch. A click or key before hydration does nothing, so retry it in `toPass()`, acting only
+  while the state isn't yet the target (`app/e2e/sidebar-state.spec.ts`). A new spec gets an
+  entry under docs/testing.md's "The exceptions".
 - Change `app/package-lock.json` with CI's npm, `npx -y npm@11 install` or `uninstall` in `app/`.
   The npm 10 that nvm's Node 22 brings strips the `@next/swc-linux-*` `libc` fields and re-adds
   a nested `typescript` entry (Issue #128's diff: deletions only).
+- About 30 tracked files are CRLF (`git ls-files --eol`), `app/app/(app)/layout.tsx` among
+  them, and no `.gitattributes` normalizes them. Edit them with the Edit tool, or a script that
+  keeps `\r\n`: one that writes `\n` turns the whole file into the diff (#118).
 
 ## Dev process
 

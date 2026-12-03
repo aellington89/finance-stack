@@ -30,6 +30,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       it records in the audit log (docs/audit-log.md).
 - [ ] A change to the deployment (services, profiles, or environment variables) lists what changes
       in both `docker-compose.yml` and `deploy/compose.yml`.
+- [ ] The delivery plan's size counts tests and docs, not only app code. A new Playwright spec
+      and its docs/testing.md entry are about 170 lines (#118 estimated 150 and shipped 440, 69
+      of them app code).
 
 ## Definition of Done additions
 
