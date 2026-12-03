@@ -106,7 +106,8 @@ finance-stack/
 │   │   │   ├── date-picker.tsx           # Single-date calendar popover (custom)
 │   │   │   ├── date-range-picker.tsx     # Date range with quick-select presets + manual input (custom)
 │   │   │   ├── date-range-macros.ts      # Saved Quick Select macros: types, built-in defaults, localStorage helpers
-│   │   │   └── input-group.tsx           # Input with inline prefix/suffix slot (custom)
+│   │   │   ├── input-group.tsx           # Input with inline prefix/suffix slot (custom)
+│   │   │   └── sidebar-state.ts          # sidebar_state cookie: name, max-age, parser; read by the (app) layout (#118)
 │   │   ├── charts/                       # Chart components (client components)
 │   │   │   ├── accounting-chart.tsx      # Time-series area chart for income/expenses/investments (Recharts)
 │   │   │   ├── expenses-category-chart.tsx # Donut chart for expense category breakdown (Recharts)
@@ -246,7 +247,10 @@ finance-stack/
 │   │       ├── recurring/                #   The recurring-transaction materializer against Postgres: exactly-once, backfill, ends, closed accounts, date parity, the link pair's constraints (#135)
 │   │       └── queries/                  #   Query function tests (accounting, grouping matrix, rebuild-balance and its lock, drilldowns, the recurring-transactions list)
 │   ├── e2e/                              # Playwright end-to-end suite (#141)
-│   │   ├── money-path.spec.ts            #   The one spec: account → transaction → rebuild → dashboard KPI
+│   │   ├── money-path.spec.ts            #   The main spec: account → transaction → rebuild → dashboard KPI
+│   │   ├── csp.spec.ts                   #   The nonce CSP in a real browser: Next's scripts run, nothing reports a violation (#237)
+│   │   ├── today-balances.spec.ts        #   Today's carry-forward reaches a page reached by soft navigation (#408)
+│   │   ├── sidebar-state.spec.ts         #   A collapsed sidebar survives a reload, in the server HTML (#118)
 │   │   ├── auth.setup.ts                 #   Signs in once, saves the session as storageState
 │   │   ├── global-setup.ts               #   Test-DB guard + creates the user the suite signs in as
 │   │   ├── global-teardown.ts            #   Deletes every row and the user the run created

@@ -418,8 +418,8 @@ avoid path segments that need it.
 
 ## End-to-End Tests
 
-One [Playwright](https://playwright.dev/) spec, driving one path through a real
-browser against the real build: sign in → create an account with an opening
+The main [Playwright](https://playwright.dev/) spec, `money-path.spec.ts`, drives
+one path through a real browser against the real build: sign in → create an account with an opening
 balance → post a transaction → assert the dashboard Net Worth KPI moved by
 exactly the amount posted ([Issue #141](https://github.com/aellington89/finance-stack/issues/141)).
 
@@ -441,13 +441,24 @@ directly in exactly two places — creating the sign-in user, and deleting what
 the run created.
 
 **It is one path on purpose.** The issue asked for one critical happy path
-rather than coverage, and the second E2E test is where the suite starts costing
-more maintenance than it catches regressions.
+rather than coverage, and every spec past the first starts costing more
+maintenance than it catches regressions, unless nothing but a browser can catch
+what it checks.
 
-### The exception: `csp.spec.ts`
+### The exceptions
 
-[`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts) is the one spec that bends the rule
-above, and it should stay the last one that does.
+Three more specs bend that rule, each because its acceptance criteria are facts
+about a browser that no unit or integration test can see:
+
+- [`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts): the nonce-based CSP, as a browser
+  applies it (below).
+- [`e2e/today-balances.spec.ts`](../app/e2e/today-balances.spec.ts): today's
+  carry-forward reaches a page reached by soft navigation, which only the App
+  Router's client-side state decides ([#408](https://github.com/aellington89/finance-stack/issues/408)).
+- [`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts): a collapsed
+  sidebar survives a reload (below).
+
+#### `csp.spec.ts`
 
 The nonce-based CSP ([#237](https://github.com/aellington89/finance-stack/issues/237))
 has acceptance criteria that are facts about a browser and nothing else: whether
@@ -466,6 +477,26 @@ The production build matters more here than anywhere else in the suite: **the
 nonce only exists in one.** `next dev` serves a policy with `'unsafe-inline'`
 instead (see [Security headers](deployment.md#security-headers)), so a spec run
 against a dev server would pass while testing the opposite of what ships.
+
+#### `sidebar-state.spec.ts`
+
+[`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts)
+([#118](https://github.com/aellington89/finance-stack/issues/118)) bends the rule
+for the same reason. The sidebar comes back collapsed because the client writes a
+`sidebar_state` cookie and the `(app)` layout reads it on the next request, and
+the criteria are browser facts: the cookie goes back with `samesite=lax` and a
+one-year max-age, and the server's HTML is already collapsed, so the page never
+paints expanded and slides shut. Collapsed, the sidebar is `inert`, so the first
+Tab lands on the toggle rather than on links nobody can see. The jsdom tests in
+[`app-sidebar.test.tsx`](../app/tests/unit/components/app-sidebar.test.tsx) cover
+the layout's read and the string the client writes, but only a browser stores that
+string as a cookie and sends it back on the next request.
+
+It reads the first paint from the server HTML (`page.request.get`, which shares
+the context's cookies), not from `toHaveAttribute` after a reload, which retries
+long enough to pass a sidebar that slid shut. Like `csp.spec.ts`, it writes
+nothing to the database and reuses the saved session; each test's fresh context
+keeps its cookie away from the other specs.
 
 ### How it runs
 
