@@ -252,7 +252,7 @@ the history is worth its cost.
 - **Nothing detects a placeholder at runtime.** A stack booted with the
   `.env.example` value of `AUTH_SECRET` signs its session cookies with a
   world-known key and starts perfectly happily. The go-public checklist in
-  [Deployment & Exposure](deployment.md#exposure-posture) names this; no code
+  [Deployment & exposure](deployment.md#exposure-posture) names this; no code
   enforces it yet.
 - **The scan proves what was committed, not what was read.** gitleaks sees the
   repository. A credential pasted into an issue, a log, or a screenshot is

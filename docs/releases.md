@@ -180,7 +180,7 @@ unpacks to a single `finance-stack-X.Y.Z/` directory containing `deploy.sh`,
 directories for the bind mounts.
 
 That bundle is the whole deployment — a host needs Docker and nothing else. See
-[Deployment & Exposure](deployment.md#the-deployment-bundle).
+[Deployment & exposure](deployment.md#the-deployment-bundle).
 
 **`scripts/pack-bundle.sh X.Y.Z OUTDIR` packs it**, for `release.yml` and for
 `deploy-smoke.yml` alike ([#347](https://github.com/aellington89/finance-stack/issues/347)).

@@ -44,7 +44,7 @@ Enforcement lives in [`app/lib/auth/authorize-credentials.ts`](../app/lib/auth/a
 
 `authenticate()` in `app/lib/actions/auth.ts` peeks at the same budget before calling `signIn`, purely so a locked-out user sees "Too many sign-in attempts. Try again in N minutes." instead of the generic failure. That module is also why the logic sits in `lib/auth/` — `auth.ts` cannot be imported by the test suite, so keeping it separate is what makes the enforcement path testable, the same reasoning that put `verifyCredentials` there.
 
-The limit is keyed on **username, not IP**, and the counters live in process memory. Both are deliberate trades with real consequences — see [Deployment & Exposure](deployment.md#limitations-stated-plainly).
+The limit is keyed on **username, not IP**, and the counters live in process memory. Both are deliberate trades with real consequences — see [Deployment & exposure](deployment.md#limitations-stated-plainly).
 
 ## Creating the first user (and resetting passwords)
 
@@ -64,7 +64,7 @@ DATABASE_URL=postgresql://postgres:<password>@localhost:5433/Finances \
   npm run auth:create-user -- <username>
 ```
 
-> **This must connect as `postgres`, not `finance_app`.** The `users` table is deliberately read-only to the application role (Issue #130), so that an app-level compromise cannot mint or alter an account. Running the CLI as `finance_app` fails with `permission denied for table users` — that is the guard working, not a bug. See [Roles & Privileges](database.md#roles--privileges).
+> **This must connect as `postgres`, not `finance_app`.** The `users` table is deliberately read-only to the application role (Issue #130), so that an app-level compromise cannot mint or alter an account. Running the CLI as `finance_app` fails with `permission denied for table users` — that is the guard working, not a bug. See [Roles & privileges](database.md#roles--privileges).
 
 For non-interactive use, set `CREATE_USER_PASSWORD` instead of the prompt.
 
@@ -96,4 +96,4 @@ The NextAuth config sets `trustHost: true` in code (`app/auth.ts`), so `AUTH_TRU
 
 ## Scope and follow-ups
 
-Authentication ≠ internet-ready. Rate limiting and security headers landed in [#182](https://github.com/aellington89/finance-stack/issues/182), and a TLS-terminating proxy ships switched off — but the default posture is still a trusted network, and going public has a checklist. See [Deployment & Exposure](deployment.md). Secret management remains open in [#181](https://github.com/aellington89/finance-stack/issues/181), under the security epic [#100](https://github.com/aellington89/finance-stack/issues/100). Role-gated lookup-table CRUD landed in [#87](https://github.com/aellington89/finance-stack/issues/87) (above). Phase 2 of [#120](https://github.com/aellington89/finance-stack/issues/120) — per-user `user_id` columns plus Postgres RLS — still builds on this foundation, and is what would turn `admin`/`user` from a capability split into data isolation.
+Authentication ≠ internet-ready. Rate limiting and security headers landed in [#182](https://github.com/aellington89/finance-stack/issues/182), and a TLS-terminating proxy ships switched off — but the default posture is still a trusted network, and going public has a checklist. See [Deployment & exposure](deployment.md). Secret management remains open in [#181](https://github.com/aellington89/finance-stack/issues/181), under the security epic [#100](https://github.com/aellington89/finance-stack/issues/100). Role-gated lookup-table CRUD landed in [#87](https://github.com/aellington89/finance-stack/issues/87) (above). Phase 2 of [#120](https://github.com/aellington89/finance-stack/issues/120) — per-user `user_id` columns plus Postgres RLS — still builds on this foundation, and is what would turn `admin`/`user` from a capability split into data isolation.

@@ -99,6 +99,6 @@ Note that `date_trunc()`, `to_char()` and `generate_series()` all accept their u
 1. Put the body schema in `lib/validations/`, with a message on every `z.string()`.
 2. Open with `requireActionUser()`, then `safeParse()`, then `parseEntityId()` for any ID.
 3. Wrap **everything** that touches the database in one `try` — including read-only pre-checks. A read outside it escapes the action as an unhandled throw rather than an `ActionState`.
-4. Do the writes inside `auditedTransaction()` ([Audit Log](audit-log.md)).
+4. Do the writes inside `auditedTransaction()` ([Audit log](audit-log.md)).
 5. Return `actionFailure(name, error, "<authored message>")` from the catch.
 6. Add a row to the table above and to the contract test's registry.
