@@ -1,8 +1,8 @@
-# Project Structure
+# Project structure
 
 Repository layout and directory tree.
 
-## Directory Tree
+## Directory tree
 
 ```
 finance-stack/
@@ -150,7 +150,7 @@ finance-stack/
 │   │   │   ├── balance-transfer-tracker.tsx # Liabilities "Balance Transfers" card: payoff tracker, one row per active transfer (#417, #427)
 │   │   │   ├── debt-service-summary.tsx  # Period payments, interest accrued, estimated principal paid + per-account sub-table
 │   │   │   ├── expand-toggle.tsx         # Disclosure button for an expandable table row: aria-expanded, Tab/Enter/Space (#144)
-│   │   │   └── signed-change.tsx         # SignedChange: a gain/loss in green/red with a trend icon, so direction is not colour-only; TrendIcon: the icon alone (#144)
+│   │   │   └── signed-change.tsx         # SignedChange: a gain/loss in green/red with a trend icon, so direction is not color-only; TrendIcon: the icon alone (#144)
 │   │   └── transactions/                 # Transaction-specific components
 │   │       ├── transaction-form.tsx      # Transaction entry form (client component)
 │   │       ├── transaction-list.tsx      # Sortable transaction table with inline edit, duplicate + delete (client component)
@@ -299,6 +299,6 @@ finance-stack/
     ├── pack-bundle.sh                       # Packs + stamps finance-stack-X.Y.Z.tar.gz — release.yml and deploy-smoke.yml (#347)
     ├── test-env-file-get.sh                 # deploy-smoke.yml: deploy.sh reads .env values the way Compose does (#485)
     ├── check-trivy-suppressions.sh          # CI report: .trivyignore entries that no longer match a finding (#291) — never fails the build
-    ├── verify-db-roles.sh                   # Grant matrix + behavioural privilege check per role (#130) — baked into finance-migrate
+    ├── verify-db-roles.sh                   # Grant matrix + behavioral privilege check per role (#130) — baked into finance-migrate
     └── dev-process/                         # Synced from the shared dev process: check-pr.mjs, check-process.mjs, and release.mjs, the version calculator
 ```

@@ -6,7 +6,7 @@ dives on specific topics.
 
 ## Local development
 
-Follow the [Getting Started](README.md#getting-started) section in the root
+Follow the [Getting started](README.md#getting-started) section in the root
 README to get the stack running (`docker compose up`). For Next.js local
 development (outside Docker), see [app/README.md](app/README.md), which lists
 all npm scripts (dev server, lint, typecheck, test, db:*). For the test
@@ -102,7 +102,7 @@ Two assertions over `init-db/seeds/shared-lookups.sql`:
 The second exists because the migrate service applies that file to the **live
 `Finances` database on every run**, not just to an empty one (Issue #187) — so
 anything destructive added there reaches real user data on the next
-`docker compose up`. CI pairs this static check with a behavioural **reference
+`docker compose up`. CI pairs this static check with a behavioral **reference
 backfill gate** that drops a canonical row from a populated throwaway database,
 re-applies the seed, and asserts the row returns with user data untouched.
 
@@ -133,7 +133,7 @@ stack:
 docker compose run --rm --entrypoint bash migrate /scripts/verify-db-roles.sh Finances_Test
 ```
 
-See [Roles & Privileges](docs/database.md#roles--privileges).
+See [Roles & privileges](docs/database.md#roles--privileges).
 
 ### Changelog gate
 

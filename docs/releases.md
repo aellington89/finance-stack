@@ -1,4 +1,4 @@
-# Releases & Tagging
+# Releases & tagging
 
 How Finance Stack versions, tags, and publishes releases.
 

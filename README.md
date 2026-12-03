@@ -43,7 +43,7 @@ Credentials are sourced from a single `.env` file on the deployment host — nev
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Node.js 26](https://nodejs.org/), the version the images and CI run — for the Next.js application, **local development only**. A deployed server needs neither Node nor a checkout; see [Deploying to a server](#deploying-to-a-server).
 
-## Getting Started
+## Getting started
 
 ### 1. Set up environment variables
 
@@ -119,10 +119,10 @@ Both start the same dev server with Turbopack for fast refresh. The stack's `fin
 ### 5. Access the services
 
 - **Finance App:** http://localhost:3001
-- **Metabase:** http://localhost:3000 (requires `--profile bi`; loopback only)
+- **Metabase:** http://localhost:3000 (requires the `bi` profile; loopback only)
 - **PostgreSQL:** `localhost:5433` (database: `Finances`) — loopback only, so use `localhost`, not the host's LAN address. Connect as `postgres` for admin work; the services use their own restricted roles ([grant matrix](docs/database.md#roles--privileges)).
 
-## Stopping the Stack
+## Stopping the stack
 
 ```bash
 docker compose down
@@ -132,7 +132,7 @@ This stops the optional services listed in `COMPOSE_PROFILES` too. Data is persi
 
 ## Deploying to a server
 
-Getting Started above is the **development** path — a checkout, Node, and a build
+Getting started above is the **development** path — a checkout, Node, and a build
 on your machine. A server gets none of that. Every release attaches
 `finance-stack-X.Y.Z.tar.gz` to its [GitHub Release](https://github.com/aellington89/finance-stack/releases);
 it unpacks to `/opt/finance-stack/`, pulls four published images from GHCR, and
@@ -179,18 +179,18 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev workflow, commit conventions,
 - [Architecture](docs/ARCHITECTURE.md) — the services and their profiles, the database roles, and how data flows: an app request and the audit log, imports, backups, releases, and the data model
 - [Authentication](docs/auth.md) — the auth model, first-user CLI, `AUTH_SECRET`, and password resets
 - [Database](docs/database.md) — schema, views, balance history, recurring transactions, first-launch init, and the test database
-- [Deployment & Exposure](docs/deployment.md) — installing and upgrading a release, rollback and database restore, and the trusted-network vs public-internet posture
+- [Deployment & exposure](docs/deployment.md) — installing and upgrading a release, rollback and database restore, and the trusted-network vs public-internet posture
 - [Secrets](docs/secrets.md) — every credential, how production sources them, rotation, and what keeps them out of the repo and the images
-- [Audit Log](docs/audit-log.md) — how mutations are recorded, who gets attributed, reading the log, and retention
-- [Input Validation & Error Messages](docs/input-validation.md) — the per-action validation checklist, the SQL parameterization rule, and what a user is allowed to see
+- [Audit log](docs/audit-log.md) — how mutations are recorded, who gets attributed, reading the log, and retention
+- [Input validation & error messages](docs/input-validation.md) — the per-action validation checklist, the SQL parameterization rule, and what a user is allowed to see
 - [Backups](docs/backups.md) — the scheduled backup service, retention, and disaster recovery
 - [Observability](docs/observability.md) — structured JSON logs, where errors are captured, redaction, and the error-tracking backend
-- [Schema Changes](docs/schema-changes.md) — making schema changes and adopting migrations on existing databases
+- [Schema changes](docs/schema-changes.md) — making schema changes and adopting migrations on existing databases
 - [Testing](docs/testing.md) — running tests and the static lookup-table fixtures
 - [Importer](docs/importer.md) — the importer service and adding new import types
-- [Project Structure](docs/project-structure.md) — repository layout and directory tree
-- [Development Process](docs/PROCESS.md) — how work moves from an issue to a release: Finance Stack's additions to the shared dev process, and where it differs
+- [Project structure](docs/project-structure.md) — repository layout and directory tree
+- [Development process](docs/PROCESS.md) — how work moves from an issue to a release: Finance Stack's additions to the shared dev process, and where it differs
 - [Decisions](docs/decisions/README.md) — the architecture decision records: the choices that are costly to reverse, and why they were made
-- [Releases & Tagging](docs/releases.md) — versioning, the `vX.Y.Z` tag convention, and how releases map to `CHANGELOG.md`
+- [Releases & tagging](docs/releases.md) — versioning, the `vX.Y.Z` tag convention, and how releases map to `CHANGELOG.md`
 - [Milestones](https://github.com/aellington89/finance-stack/milestones) and [Projects](https://github.com/aellington89/finance-stack/projects) — the roadmap: one milestone per phase, and what is planned and in flight
 - [Changelog](CHANGELOG.md) — release history and version notes

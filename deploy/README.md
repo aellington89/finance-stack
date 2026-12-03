@@ -135,7 +135,7 @@ systemctl status finance-stack
 
 The unit is what makes `systemctl start|stop finance-stack` work. Surviving a
 reboot does not need it — without the unit, `restart: unless-stopped` in
-`compose.yml` brings the containers back, because the Docker daemon honours it
+`compose.yml` brings the containers back, because the Docker daemon honors it
 on its own.
 
 Once the unit is enabled, a reboot goes through it: shutdown runs its stop, a

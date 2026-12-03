@@ -1,4 +1,4 @@
-# Input Validation & Error Messages
+# Input validation & error messages
 
 The rules every server action and page boundary follows, and the two CI gates that keep them true. Written up as part of the [Issue #179](https://github.com/aellington89/finance-stack/issues/179) audit, which decomposed section 3 of the security epic [#100](https://github.com/aellington89/finance-stack/issues/100).
 
@@ -75,7 +75,7 @@ Search params and route segments reach the query layer the same way form fields 
 - **Filters** — [`validateFilterParams()`](../app/lib/validations/search-params.ts) owns `accountIds` / `typeIds` / `categoryIds` / `amount` / `descriptions`. Both return the same discriminated union, and a page renders `DateRangeError` instead of its data when either rejects.
 - **Route segments** — `parseEntityId()` again; `/accounts/1.5/edit` is a 404, not an error boundary.
 
-One deliberate behaviour choice: an ID list with a bad entry is **rejected whole**, not filtered down to its valid entries. Silently querying the remainder answers a question the user did not ask — and the filtering it replaced (`.filter((n) => !isNaN(n))`) is exactly what let `1.5` through, since `Number("1.5")` is not `NaN`.
+One deliberate behavior choice: an ID list with a bad entry is **rejected whole**, not filtered down to its valid entries. Silently querying the remainder answers a question the user did not ask — and the filtering it replaced (`.filter((n) => !isNaN(n))`) is exactly what let `1.5` through, since `Number("1.5")` is not `NaN`.
 
 ## The two gates
 

@@ -1,4 +1,4 @@
-# Deployment & Exposure
+# Deployment & exposure
 
 How a release is installed, upgraded, rolled back and restored on a server, and
 what has to be true before that server is reachable from the internet. The
@@ -318,7 +318,7 @@ systemctl status finance-stack
 install runs every migration and seed inside `up -d`.
 
 Surviving a reboot does **not** need it. Without the unit, `restart:
-unless-stopped` brings the containers back, because the Docker daemon honours it
+unless-stopped` brings the containers back, because the Docker daemon honors it
 on its own. The unit exists so that starting and stopping the stack is an
 ordinary system operation, and so a deliberate `systemctl stop` stays stopped
 across a reboot.
