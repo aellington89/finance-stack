@@ -545,8 +545,10 @@ jobs:
       # in docs/README.md and "## Documentation" in README.md — and both had
       # silently fallen behind it. Scoped to the list sections, because the root
       # README links guides from prose too and a whole-file search reports those
-      # as indexed.
-      - name: Docs index gate
+      # as indexed. Then the shared dev_process docs lint over every markdown
+      # file: links, anchors, paths, npm scripts, heading case, and spelling
+      # (CONTRIBUTING.md, "Docs gate").
+      - name: Docs gate
         run: npm run check:docs
 
       # Issue #124. Two suites in one run: tests/test_poll.py is pure unit work

@@ -812,7 +812,7 @@ and no way to accept one:
 
 Both must ship nonce support before this can change. `'unsafe-inline'` on
 `style-src` also covers React's `style={{…}}` attributes, which
-[`app/global-error.tsx`](../app/app/global-error.tsx) depends on entirely by
+[`app/app/global-error.tsx`](../app/app/global-error.tsx) depends on entirely by
 design — inline styles are the only styling a last-resort boundary can trust.
 The residual risk is CSS-based exfiltration, which needs an injection point the
 app does not have, and which `img-src 'self' data:` already constrains.
