@@ -232,7 +232,7 @@ Adding a table to the audit set takes three coordinated edits — the role gate
 will fail the build if you do the first without the others:
 
 1. A new migration (`npm run db:generate`, then hand-append the trigger — see
-   [Schema Changes](schema-changes.md)) adding
+   [Schema changes](schema-changes.md)) adding
    `CREATE TRIGGER ... EXECUTE FUNCTION audit_row_change('<pk_column>')`.
    `TG_ARGV[0]` is the comma-separated primary-key column list.
 2. Nothing in [`02-grants.sql`](../init-db/roles/02-grants.sql) — the

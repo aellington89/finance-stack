@@ -175,7 +175,7 @@ or by a reboot with the unit enabled, and is not started again.
 Caddy obtains and renews the certificate itself, which needs ports 80 and 443
 reachable. `postgres` (5433) and `metabase` (3000) are loopback-bound too and
 stay that way. See
-[Deployment & Exposure](https://github.com/aellington89/finance-stack/blob/master/docs/deployment.md).
+[Deployment & exposure](https://github.com/aellington89/finance-stack/blob/master/docs/deployment.md).
 
 ## Upgrading
 
