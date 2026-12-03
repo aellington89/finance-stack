@@ -109,7 +109,7 @@ The ignore rules themselves are asserted on every push by
 `app/tests/unit/ignore-coverage.test.ts` (`npm run test:unit`). To check the
 image end to end — worth doing after any change to `app/.dockerignore`, the
 Dockerfile, or the Next.js major version, since the standalone copying
-behaviour above is the part that could change under you:
+behavior above is the part that could change under you:
 
 ```bash
 # Plant a canary in the build context and build
@@ -252,7 +252,7 @@ the history is worth its cost.
 - **Nothing detects a placeholder at runtime.** A stack booted with the
   `.env.example` value of `AUTH_SECRET` signs its session cookies with a
   world-known key and starts perfectly happily. The go-public checklist in
-  [Deployment & Exposure](deployment.md#exposure-posture) names this; no code
+  [Deployment & exposure](deployment.md#exposure-posture) names this; no code
   enforces it yet.
 - **The scan proves what was committed, not what was read.** gitleaks sees the
   repository. A credential pasted into an issue, a log, or a screenshot is

@@ -836,7 +836,7 @@ jobs:
       # fixture. Deliberately *not* copied from that job: the service roles,
       # the grant matrix and the negative checks. The app connects as postgres
       # here, as the integration suite does and for the same reasons
-      # (docs/testing.md, "Database Role Gate"), and those gates are the `ci`
+      # (docs/testing.md, "Database role gate"), and those gates are the `ci`
       # job's business — their absence here is a decision, not an oversight.
       #
       # mb_password and gt_password are empty here, where the `ci` job passes

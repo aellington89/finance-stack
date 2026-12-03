@@ -2,7 +2,7 @@
 
 Covers running unit, integration and end-to-end tests, the static lookup-table fixtures, and the database role gate.
 
-## Database Role Gate
+## Database role gate
 
 CI verifies the least-privilege service roles (Issue #130) on every PR via [`scripts/verify-db-roles.sh`](../scripts/verify-db-roles.sh): it applies the real grant files to `Finances_Test`, asserts the whole grant matrix against the catalog, and then connects as each role to confirm that permitted statements succeed and forbidden ones are refused with `SQLSTATE 42501`. Run it yourself with:
 
@@ -10,9 +10,9 @@ CI verifies the least-privilege service roles (Issue #130) on every PR via [`scr
 docker compose run --rm --entrypoint bash migrate /scripts/verify-db-roles.sh Finances
 ```
 
-**The integration suite still connects as `postgres`, and should stay that way.** Two of its behaviours are ones `finance_app` is deliberately not allowed: [`vitest-setup.ts`](../app/tests/integration/vitest-setup.ts) calls `setval()` on the lookup sequences (needs `UPDATE` on the sequence; the role has only `USAGE`), and [`auth/verify-credentials.test.ts`](../app/tests/integration/auth/verify-credentials.test.ts) inserts into `users` (read-only to the app role). Pointing the suite at `finance_app` would fail for exactly the reasons the grants exist — role coverage belongs in the gate above, not in the suite.
+**The integration suite still connects as `postgres`, and should stay that way.** Two of its behaviors are ones `finance_app` is deliberately not allowed: [`vitest-setup.ts`](../app/tests/integration/vitest-setup.ts) calls `setval()` on the lookup sequences (needs `UPDATE` on the sequence; the role has only `USAGE`), and [`auth/verify-credentials.test.ts`](../app/tests/integration/auth/verify-credentials.test.ts) inserts into `users` (read-only to the app role). Pointing the suite at `finance_app` would fail for exactly the reasons the grants exist — role coverage belongs in the gate above, not in the suite.
 
-## Static Lookup Tables in Integration Tests
+## Static lookup tables in integration tests
 
 The integration test `beforeAll` (in [`app/tests/integration/vitest-setup.ts`](../app/tests/integration/vitest-setup.ts)) upserts the full production row set for `account_type_categories` (6 rows), `transaction_types` (12 rows) and the `transaction_categories` rows tests depend on, before any test runs. This is a drift-correction safety net — the seed files already populate these tables on first launch. No manual seed step is required.
 
@@ -28,7 +28,7 @@ At runtime, [`/api/health/seed-data`](../app/app/api/health/seed-data/route.ts) 
 
 The two are covered by [`tests/integration/api/health.test.ts`](../app/tests/integration/api/health.test.ts) and [`tests/integration/api/health-seed-data.test.ts`](../app/tests/integration/api/health-seed-data.test.ts), which share their row-restoring fixture via [`tests/integration/api/seed-rows.ts`](../app/tests/integration/api/seed-rows.ts) — a plain module, not a `*.test.ts`, so the project's include glob does not collect it twice. The liveness suite asserts the split holds in both directions: a drifted seed row must still return 200, and the endpoint must issue exactly one query.
 
-## Running Tests
+## Running tests
 
 Tests use [Vitest](https://vitest.dev/) and are split into three projects,
 divided by what each one *needs* rather than by what it covers — no DOM, a DOM,
@@ -175,7 +175,7 @@ also succeeds on a `tabindex="-1"` element that Tab skips. A chart is
 treemaps and gauges. A `data-testid` would still match with the role or the
 name missing, and those are the bugs these tests exist to catch.
 
-**Colour contrast is a model, calibrated against axe**
+**Color contrast is a model, calibrated against axe**
 ([Issue #362](https://github.com/aellington89/finance-stack/issues/362)).
 jsdom has no layout or paint, so axe's `color-contrast` rule cannot run in a unit
 test. [`destructive-contrast.test.ts`](../app/tests/unit/components/destructive-contrast.test.ts)
@@ -197,7 +197,7 @@ navigation by reading back the router the component itself received —
 `vi.mocked(useRouter).mock.results.at(-1)!.value.push`. Calling `useRouter()`
 from the test body instead is a `react-hooks/rules-of-hooks` lint error.
 
-## Importer Tests
+## Importer tests
 
 The importer is Python, so it sits outside Vitest entirely — a separate suite,
 a separate runner, and no part of the Node coverage thresholds below.
@@ -236,7 +236,7 @@ been applied — which is also what makes the integration half a live check that
 
 ### Proving these can fail
 
-The two behaviours most worth distrusting are invisible in a passing run, so
+The two behaviors most worth distrusting are invisible in a passing run, so
 both were checked by mutation rather than by inspection. In `importer/poll.py`:
 
 - Move the `record_failure(...)` call *above* the `conn.rollback()` in
@@ -261,7 +261,7 @@ removes a *silent* wrong answer rather than a crash:
   has a `UNIQUE` constraint, so without it a duplicated name resolves to
   whichever row Postgres read last.
 - Make the `len(candidates) > 1` branch in `resolve_account_by_last4`
-  unreachable — three `test_last4_*` cases go red. That is the old behaviour
+  unreachable — three `test_last4_*` cases go red. That is the old behavior
   exactly: a replaced card silently redirects a net-pay distribution.
 
 The heartbeat added in Issue
@@ -391,7 +391,7 @@ silent misconfiguration, and the comments there restate them. In short:
    `components/**/*.ts` also matched `card.tsx` (because
    `components/ui/card.ts` is a substring of `.../components/ui/card.tsx`) and a
    blanket `**/*.tsx` exclusion was the only thing holding the React tree out of
-   the report. **vitest 5 dropped that behaviour.** Issue #296 found out the
+   the report. **vitest 5 dropped that behavior.** Issue #296 found out the
    hard way: removing the blanket exclusion moved the denominator by 11
    statements, and the 41 component files only appeared once
    `components/**/*.tsx` was added to `include` explicitly. If a `.tsx` file
@@ -416,7 +416,7 @@ A fourth, now fixed: parentheses are extglob syntax, so the old
 page was counted for as long as it existed. Escape them (`app/\(app\)/…`) or
 avoid path segments that need it.
 
-## End-to-End Tests
+## End-to-end tests
 
 The main [Playwright](https://playwright.dev/) spec, `money-path.spec.ts`, drives
 one path through a real browser against the real build: sign in → create an account with an opening
@@ -625,7 +625,7 @@ path broke" — or "the CSP broke" — rather than as one more red step among
 fifteen. It stands
 `Finances_Test` up from the same `init-db/` files as the `ci` job, but skips the
 service roles and the grant matrix — the app connects as `postgres` here, as the
-integration suite does and for the reasons in [Database Role Gate](#database-role-gate)
+integration suite does and for the reasons in [Database role gate](#database-role-gate)
 above. On failure it uploads the Playwright HTML report, with the trace and
 screenshot of the failing step.
 
@@ -648,7 +648,7 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
   mcr.microsoft.com/playwright:v1.62.1-noble npx playwright test
 ```
 
-## Authentication in Integration Tests
+## Authentication in integration tests
 
 Every server action starts with a `requireActionUser()` session check (Issue #120), so [`vitest-setup.ts`](../app/tests/integration/vitest-setup.ts) mocks `@/auth` with a default **authenticated** session — action tests exercise business logic without any sign-in ceremony.
 
@@ -673,7 +673,7 @@ See [`tests/integration/actions/account-auth.test.ts`](../app/tests/integration/
 
 To test a **role**, create the `users` row you want to be and point the mock at it — the role check reads that row, so mocking the token's claim alone proves nothing. Use `mockResolvedValue` rather than `...Once`, because the admin path reads the session twice (the session/rate gate, then the role lookup), and restore the default session in `afterEach`: `fileParallelism: false` means a leaked mock reaches the next file. See [`tests/integration/actions/categories-admin.test.ts`](../app/tests/integration/actions/categories-admin.test.ts), including the stale-token case where the cookie claims `admin` and the row says `user`.
 
-## Rate Limiting in Tests
+## Rate limiting in tests
 
 `requireActionUser()` also applies a per-user mutation limit (Issue [#182](https://github.com/aellington89/finance-stack/issues/182)), and its counters are **module state that outlives a test file** — the integration project runs `fileParallelism: false`, so every action test in the run shares one process, and the session mock above hands them all the same user id.
 
@@ -684,7 +684,7 @@ To test a **role**, create the `users` row you want to be and point the mock at 
 
 To move past a window instead of resetting it, spy on `Date.now()` rather than reaching for `vi.useFakeTimers()` — the sign-in path does real database I/O and a `scrypt` verification, and faking the whole timer set takes `setImmediate` out from under the `pg` driver. [`tests/integration/auth/login-rate-limit.test.ts`](../app/tests/integration/auth/login-rate-limit.test.ts) shows both.
 
-## Concurrency in Integration Tests
+## Concurrency in integration tests
 
 A race has to be made to happen, not hoped for. [`tests/integration/queries/rebuild-balance-lock.test.ts`](../app/tests/integration/queries/rebuild-balance-lock.test.ts) (Issue [#463](https://github.com/aellington89/finance-stack/issues/463)) runs two `db.transaction()`s at once and orders them with promise gates rather than sleeps:
 
@@ -693,15 +693,15 @@ A race has to be made to happen, not hoped for. [`tests/integration/queries/rebu
 
 Nothing depends on a timer being long enough, so the test is as reliable on a slow CI runner as locally. With the rebuild lock removed, its first test reads a balance of 50.00 instead of 150.00, which is the bug it guards. Waits that must time out pass a short `lockTimeout` (200–300 ms) rather than waiting out the 15-second default.
 
-## The Server Action Validation Contract
+## The server action validation contract
 
 [`tests/integration/actions/validation-contract.test.ts`](../app/tests/integration/actions/validation-contract.test.ts) is the executable form of the [Issue #179](https://github.com/aellington89/finance-stack/issues/179) checklist. For every mutating server action it asserts that an empty payload, and a payload carrying `1.5` / `Infinity` / `2147483648` in each ID field, is rejected with an authored message that contains no driver text.
 
-**It is self-maintaining in both directions**, which is the point: the registry is checked against the action modules' actual exports *and* against the table in [Input Validation](input-validation.md). Adding an action fails the suite until it appears in all three places. A new action module also has to be imported into the test and added to its export check, or the self-check never sees it.
+**It is self-maintaining in both directions**, which is the point: the registry is checked against the action modules' actual exports *and* against the table in [Input validation & error messages](input-validation.md). Adding an action fails the suite until it appears in all three places. A new action module also has to be imported into the test and added to its export check, or the self-check never sees it.
 
 The sharpest assertion is the `console.error` spy. Every rejection must happen *before* the database is reached, so a log line means the action let the payload through to `actionFailure()` and tidied up afterwards — which fails the test even though the returned message looks right.
 
-## Asserting on Log Output
+## Asserting on log output
 
 Structured logging (Issue #129) is tested by spying on `console` and asserting on the **emitted string**, not on a mock of the logger — the acceptance criterion is about what an operator's `jq` actually receives, so a mocked logger would assert nothing about the format:
 

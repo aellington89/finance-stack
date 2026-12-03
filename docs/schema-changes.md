@@ -1,8 +1,8 @@
-# Schema Changes
+# Schema changes
 
 Covers making schema changes and adopting migrations on existing databases.
 
-## Making Schema Changes
+## Making schema changes
 
 Decision record: [0001](decisions/0001-drizzle-migrations-are-the-schema-source-of-truth.md), why migrations, not a dumped schema, are the source of truth.
 
@@ -22,7 +22,7 @@ Decision record: [0001](decisions/0001-drizzle-migrations-are-the-schema-source-
 
 CI runs a drift gate that invokes `drizzle-kit generate` after applying migrations. If `schema.ts` diverges from the latest meta snapshot, generate produces a new migration SQL file under `drizzle/migrations/`; CI then fails the build with a message pointing at `npm run db:generate`. This catches the common case of editing `schema.ts` without running `db:generate` — without depending on `drizzle-kit pull`'s catalog introspection, which has known cosmetic non-determinism (e.g. composite-index op classes, PK column order).
 
-## Adopting Migrations on an Existing Database
+## Adopting migrations on an existing database
 
 If you've been running this stack before migrations existed, your `Finances` (and any pre-existing `Finances_Test`) have the tables but no `__drizzle_migrations` history. The first `migrate` run will try to re-apply `0000_baseline.sql` and fail on `CREATE TABLE` conflicts. To mark the baseline as already-applied without losing data, run this once before the first migrate:
 

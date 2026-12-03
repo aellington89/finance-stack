@@ -135,7 +135,7 @@ systemctl status finance-stack
 
 The unit is what makes `systemctl start|stop finance-stack` work. Surviving a
 reboot does not need it — without the unit, `restart: unless-stopped` in
-`compose.yml` brings the containers back, because the Docker daemon honours it
+`compose.yml` brings the containers back, because the Docker daemon honors it
 on its own.
 
 Once the unit is enabled, a reboot goes through it: shutdown runs its stop, a
@@ -175,7 +175,7 @@ or by a reboot with the unit enabled, and is not started again.
 Caddy obtains and renews the certificate itself, which needs ports 80 and 443
 reachable. `postgres` (5433) and `metabase` (3000) are loopback-bound too and
 stay that way. See
-[Deployment & Exposure](https://github.com/aellington89/finance-stack/blob/master/docs/deployment.md).
+[Deployment & exposure](https://github.com/aellington89/finance-stack/blob/master/docs/deployment.md).
 
 ## Upgrading
 

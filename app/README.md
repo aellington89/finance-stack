@@ -1,4 +1,4 @@
-# Finance Stack — Next.js Application
+# Finance Stack — Next.js application
 
 Custom finance application built with Next.js 16, TypeScript, Tailwind CSS v4, and Drizzle ORM.
 

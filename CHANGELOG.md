@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Dependencies
 
-- **Chart.js leaves the app, so Recharts is its one chart library.** ([Issue #128](https://github.com/aellington89/finance-stack/issues/128)) `chart.js` 4.6.1 and `react-chartjs-2` 5.3.1, and their one dependency `@kurkle/color`, are uninstalled. Every dashboard chart has used Recharts since it was written; Chart.js drew only a demo card on the development-only `/test-ui` page, which goes too. No page that users reach changes. `finance-app` loses the 190 KB chunk only `/test-ui` loaded, and the `finance-migrate` image, which copies the full `node_modules`, and the dependency audit lose three packages.
+- **Chart.js leaves the app, so Recharts is its one chart library.** ([Issue #128](https://github.com/aellington89/finance-stack/issues/128)) `chart.js` 4.6.1 and `react-chartjs-2` 5.3.1, and their one dependency `@kurkle/color`, are uninstalled. Every dashboard chart has used Recharts since it was written; Chart.js drew only a demo card on the development-only `/test-ui` page, and that card goes too; the page keeps its other components. No page that users reach changes. `finance-app` loses the 190 KB chunk only `/test-ui` loaded, and the `finance-migrate` image, which copies the full `node_modules`, and the dependency audit lose three packages.
 
 ## [1.7.0] - 2026-11-25
 

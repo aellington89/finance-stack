@@ -9,15 +9,15 @@ Covers the schema, views, balance-history table, first-launch initialization, th
 | `accounts` | All financial accounts (checking, savings, credit cards, loans, etc.) |
 | `account_type_categories` | Top-level account categories (e.g. Current Asset, Current Liability) |
 | `account_types` | Specific account types (e.g. Checking, Mortgage, Credit Card) |
-| `transactions` | Individual financial transactions. `duplicated_from_transaction_id` names the row a copy was made from with **Duplicate**, and is `NULL` otherwise. It deliberately has no FK, so the link outlives the source; see [Audit Log](audit-log.md#reading-the-log). `recurring_transaction_id` and `recurring_occurrence_date` name the recurring template that added the row and the date it was scheduled for, and are both `NULL` on rows entered by hand. A `UNIQUE` on the pair lets a template add each date only once, and like the copy link it has no FK; see [Recurring Transactions](#recurring-transactions) |
+| `transactions` | Individual financial transactions. `duplicated_from_transaction_id` names the row a copy was made from with **Duplicate**, and is `NULL` otherwise. It deliberately has no FK, so the link outlives the source; see [Audit log](audit-log.md#reading-the-log). `recurring_transaction_id` and `recurring_occurrence_date` name the recurring template that added the row and the date it was scheduled for, and are both `NULL` on rows entered by hand. A `UNIQUE` on the pair lets a template add each date only once, and like the copy link it has no FK; see [Recurring transactions](#recurring-transactions) |
 | `transaction_categories` | Expense/income categories (e.g. Groceries, Salary, Rent) |
-| `transaction_types` | Transaction classifications (e.g. Debit, Credit, Transfer) |
+| `transaction_types` | Transaction classifications (e.g. Expense, Income, Internal Transfer) |
 | `account_balance_history` | Daily cumulative balance snapshots per account |
 | `users` | Sign-in accounts (see [Authentication](auth.md)) |
-| `audit_log` | Who changed what, with before/after row state. Written **only** by a database trigger, never by the app — see [Audit Log](audit-log.md) |
+| `audit_log` | Who changed what, with before/after row state. Written **only** by a database trigger, never by the app — see [Audit log](audit-log.md) |
 | `import_log` | One row per file the importer has attempted, with its sha256 and outcome. Append-only; drives import idempotency and quarantine — see [Importer](importer.md#idempotency) |
-| `balance_transfers` | One row per balance transfer on a liability card: the promo's end date and APR, a link to the transfer's posting, and an optional link to its fee. Everything else is read from the posting — see [Balance Transfers](#balance-transfers) |
-| `recurring_transactions` | One row per recurring transaction template (Issue #135) — rent, pay, a subscription: the six fields every transaction it adds will carry, a cadence with an "every N" interval, and the next date it's due. Deleting an account, category or type that a template uses is refused — see [Recurring Transactions](#recurring-transactions) |
+| `balance_transfers` | One row per balance transfer on a liability card: the promo's end date and APR, a link to the transfer's posting, and an optional link to its fee. Everything else is read from the posting — see [Balance transfers](#balance-transfers) |
+| `recurring_transactions` | One row per recurring transaction template (Issue #135) — rent, pay, a subscription: the six fields every transaction it adds will carry, a cadence with an "every N" interval, and the next date it's due. Deleting an account, category or type that a template uses is refused — see [Recurring transactions](#recurring-transactions) |
 
 ## Views
 
@@ -28,7 +28,7 @@ Covers the schema, views, balance-history table, first-launch initialization, th
 | `v_daily_totals` | Daily transaction totals grouped by transaction type (for income/expense line charts) |
 | `v_audit_log` | The audit trail, flattened for reading. The only audit object the BI role can reach |
 
-## Balance History
+## Balance history
 
 Decision record: [0006](decisions/0006-balance-rebuilds-lock-each-account-in-id-order.md), why rebuilds lock each account, in id order.
 
@@ -49,7 +49,7 @@ The `Finances_Test` database has its balance history built automatically as part
 
 **Reading an account's latest balance.** Join one row per account with `balanceRowPerAccount()` in [`_aggregates.ts`](../app/lib/queries/_aggregates.ts), a `LATERAL` probe of `idx_abh_account_date`. `v_account_balances_current` uses the same shape. Don't filter on `balance_date = (SELECT MAX(balance_date) … WHERE account_id = abh.account_id)`. It returns the same rows, but Postgres evaluates it once per history row, so its cost grows every day: on a production-sized dataset it was 25–72 ms per query, against ~0.1 ms (Issue #126).
 
-## Balance Transfers
+## Balance transfers
 
 A card carrying a promotional balance (0%, or a reduced rate such as 3.99%) is a different kind of debt from one revolving at its standard APR. The question it raises is whether it will be cleared before the promo ends (Issue #417). `balance_transfers` records that, as dated rows rather than as an account type: a type is user data that code can't read meaning from, and a promo ends while a type doesn't.
 
@@ -144,18 +144,18 @@ Rent, pay, subscriptions and bills repeat on a schedule (Issue #135). A `recurri
 
 **"Today" is Postgres's `CURRENT_DATE`**, the same "today" every balance uses, so the two never disagree. Postgres runs in UTC (`Etc/UTC` in the stock image), so that date turns over at 6 or 7 pm Chicago time, and a bill dated the 1st appears on the evening of the 31st. This is app-wide, not particular to recurring transactions.
 
-**Finding a template's rows:** `SELECT * FROM transactions WHERE recurring_transaction_id = 4 ORDER BY recurring_occurrence_date;`. To see what the scheduler did, read `v_audit_log WHERE actor_label = 'recurring-schedule'` (see [Audit Log](audit-log.md#how-the-actor-gets-recorded)), or the `recurring schedule ran` log lines (see [Observability](observability.md#why-several-capture-points-rather-than-one)).
+**Finding a template's rows:** `SELECT * FROM transactions WHERE recurring_transaction_id = 4 ORDER BY recurring_occurrence_date;`. To see what the scheduler did, read `v_audit_log WHERE actor_label = 'recurring-schedule'` (see [Audit log](audit-log.md#how-the-actor-gets-recorded)), or the `recurring schedule ran` log lines (see [Observability](observability.md#why-several-capture-points-rather-than-one)).
 
 **If rows stop appearing,** check that `finance-app` is running and that its log says `recurring scheduler started`, then a `recurring schedule ran` line every hour, then look for reported errors. A template that fails is reported as `recurring-schedule failed`, with its `recurring_transaction_id`, and the others still run. Then look for templates that are paused, ended, or on a closed account. One whose `next_run_date` was edited by hand to a date that isn't an occurrence of its anchor fails every run and stays due, until its next date is set back to an occurrence.
 
-## First-Launch Database Initialization
+## First-launch database initialization
 
 Everything comes from the `migrate` Compose service, which runs after postgres is healthy. The `postgres` container itself does nothing but start a server: it has no initdb hook and no bind mount, only its data volume (Issue #225).
 
 The migrate service:
 
 0. Creates the databases — `Finances` (or whatever `FINANCE_APP_DB` names), `Finances_Test`, and the Metabase and GlitchTip roles and their databases — from [`init-db/roles/00-create-databases.sql`](../init-db/roles/00-create-databases.sql). Metabase is provisioned only when `MB_DB_PASS` is non-empty, and GlitchTip only when `GLITCHTIP_DB_PASSWORD` is. On a cluster that has never provisioned one, a blank password skips its role and database. Once the database exists, a blank password fails `migrate` on purpose, so the app and the importer, which wait on it, don't start: `migrate` sets the role's password from `.env` on every run, and a blank value would quietly set an empty one (Issues #189, #232). **This runs on every `docker compose up`, not only the first**, which is the point of it living here: it used to be a postgres initdb hook, which runs once on an empty data volume and never again, so a database added later would never appear on an existing volume.
-1. Creates the least-privilege service roles, then applies pending Drizzle migrations from [`app/drizzle/migrations/`](../app/drizzle/migrations/) to both `Finances` and `Finances_Test` and grants each role its privileges — see [Roles & Privileges](#roles--privileges).
+1. Creates the least-privilege service roles, then applies pending Drizzle migrations from [`app/drizzle/migrations/`](../app/drizzle/migrations/) to both `Finances` and `Finances_Test` and grants each role its privileges — see [Roles & privileges](#roles--privileges).
 2. Seeds the **app-owned reference rows** (all of `account_type_categories` and `transaction_types`, plus the single `transaction_categories` row id 6 `Other`) into both databases so they start in sync — see [Seed-data taxonomy](#seed-data-taxonomy) for why that one category row ships and the rest do not. This runs on **every** migrate run, not only on an empty database: the seed is purely additive (`ON CONFLICT DO NOTHING`, `setval`, and `UPDATE`s guarded by `WHERE liquidity_class IS NULL`), so **existing Finances user data is never overwritten** and a reference row added to the seed after your database was first created is backfilled automatically. See [Repairing seed drift](#repairing-seed-drift).
 3. Seeds `Finances_Test` with mock data: all 19 `account_types`, 44 `transaction_categories`, 9 accounts, ~400 transactions spanning the past 12 months relative to `CURRENT_DATE` at seed time, and one active balance transfer (Visa → Discover, with its fee) linked in `balance_transfers`.
 4. Rebuilds `Finances_Test.account_balance_history` so balances are up-to-date as of today.
@@ -203,7 +203,7 @@ SELECT setval(pg_get_serial_sequence('transaction_types', 'transaction_type_id')
 
 ### Editing the shared seed
 
-Because `shared-lookups.sql` is now applied to the live database unconditionally, its idempotency is load-bearing. Every statement in it must be additive and safe to re-run: `INSERT … ON CONFLICT DO NOTHING`, `SELECT setval(…)`, `UPDATE … WHERE <guard>` — no `DELETE`, `TRUNCATE`, `DROP`, `ALTER`, `ON CONFLICT DO UPDATE`, or unguarded `UPDATE`. `npm run check:seed-references` enforces that list on every PR, and CI additionally proves the behaviour end-to-end against a populated throwaway database (the "Reference backfill gate").
+Because `shared-lookups.sql` is now applied to the live database unconditionally, its idempotency is load-bearing. Every statement in it must be additive and safe to re-run: `INSERT … ON CONFLICT DO NOTHING`, `SELECT setval(…)`, `UPDATE … WHERE <guard>` — no `DELETE`, `TRUNCATE`, `DROP`, `ALTER`, `ON CONFLICT DO UPDATE`, or unguarded `UPDATE`. `npm run check:seed-references` enforces that list on every PR, and CI additionally proves the behavior end-to-end against a populated throwaway database (the "Reference backfill gate").
 
 ## Seed-data taxonomy
 
@@ -324,7 +324,7 @@ One rule, in [`lib/constants/protected-rows.ts`](../app/lib/constants/protected-
 
 **It is an application guard, not a database one.** A `BEFORE UPDATE OR DELETE` trigger was considered and rejected: [`vitest-setup.ts`](../app/tests/integration/vitest-setup.ts) re-converges these rows with `ON CONFLICT DO UPDATE`, and the manual `UPDATE` above is the documented repair path. Both are legitimate, and a trigger would break them to stop a mistake nobody makes through `psql`.
 
-`transaction_types` is not on `/settings/categories` at all. Issue #109 removed the Add button and deleted `createTransactionType` rather than guarding it, because a thirteenth type created there is a row nothing in the codebase would recognise — which left a card rendering twelve padlocks and offering no action, since every row the table ships is protected. Rows an install created past id 12 before that are untouched and still editable, on the admin page below.
+`transaction_types` is not on `/settings/categories` at all. Issue #109 removed the Add button and deleted `createTransactionType` rather than guarding it, because a thirteenth type created there is a row nothing in the codebase would recognize — which left a card rendering twelve padlocks and offering no action, since every row the table ships is protected. Rows an install created past id 12 before that are untouched and still editable, on the admin page below.
 
 **Where both tables live now.** [Issue #87](https://github.com/aellington89/finance-stack/issues/87) moved `transaction_types` and `account_type_categories` whole to `/settings/admin`, which requires `role = 'admin'`; `account_type_categories` had never had a card on `/settings/categories` in the first place. Both are the basis of every KPI, so a wrong edit is not one bad row but every dashboard at once — see [Roles](auth.md#roles) for why the split lands there rather than on the whole settings page.
 
@@ -373,7 +373,7 @@ Roles are declared as data, so a new one is two edits and a gate run:
 
 A role for a **new domain** (assets, income) is the same five steps; nothing is liability-specific. What it additionally needs is a query that reads it — a permitted value no aggregate consumes is the "convenience seed" cell of the taxonomy, and the question to ask is why it exists.
 
-## Roles & Privileges
+## Roles & privileges
 
 Decision record: [0002](decisions/0002-each-service-connects-as-its-own-least-privilege-role.md), why each service has its own role.
 
@@ -422,7 +422,7 @@ Order matters if you ever change this: **establish ownership first, strip attrib
 Two details worth knowing before you change any of this:
 
 - **The views work without base-table access** because they are created without `security_invoker`, so they execute with the view *owner's* rights. `SELECT` on the view is sufficient on its own. This is what made the retired views-only `finance_metabase` possible, and it still matters: add `security_invoker` to a view and any role reading it needs privileges on the base tables too.
-- **`finance_app` is granted broadly and then revoked** (`GRANT … ON ALL TABLES`, then `REVOKE … ON users` and `REVOKE … ON audit_log`) plus `ALTER DEFAULT PRIVILEGES`, so a table added by a future migration is covered automatically. The `audit_log` revoke is what makes the audit trail worth having: the app still *causes* audit rows, because the trigger that writes them is `SECURITY DEFINER` and runs with the table owner's rights, but it cannot forge or delete one ([Audit Log](audit-log.md)). The two narrow roles are enumerated instead — if a migration adds a table or view they need, [`init-db/roles/02-grants.sql`](../init-db/roles/02-grants.sql) must be updated by hand.
+- **`finance_app` is granted broadly and then revoked** (`GRANT … ON ALL TABLES`, then `REVOKE … ON users` and `REVOKE … ON audit_log`) plus `ALTER DEFAULT PRIVILEGES`, so a table added by a future migration is covered automatically. The `audit_log` revoke is what makes the audit trail worth having: the app still *causes* audit rows, because the trigger that writes them is `SECURITY DEFINER` and runs with the table owner's rights, but it cannot forge or delete one ([Audit log](audit-log.md)). The two narrow roles are enumerated instead — if a migration adds a table or view they need, [`init-db/roles/02-grants.sql`](../init-db/roles/02-grants.sql) must be updated by hand.
 
 ### How the roles are applied
 
@@ -507,7 +507,7 @@ Use **`finance_bi`**, with `FINANCE_BI_DB_PASSWORD`. It is the one role for this
 
 `MB_DB_USER` is a different role and is not what you are editing here — it owns Metabase's *internal* metadata database and has no access to `Finances`. This page used to add "and was never the superuser," which was **wrong**: on the live cluster it carried `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` and `BYPASSRLS`, widened out-of-band with nothing in the repository recording it. See [Every login role in the cluster](#every-login-role-in-the-cluster) for what it holds now and what asserts it (Issue #239).
 
-## Test Database
+## Test database
 
 `Finances_Test` is populated automatically on first launch — no manual seeding is required. The seed artifacts live in [`init-db/seeds/`](../init-db/seeds/) and are applied by the `migrate` Compose service:
 

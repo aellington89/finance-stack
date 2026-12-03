@@ -1,4 +1,4 @@
-# Deployment & Exposure
+# Deployment & exposure
 
 How a release is installed, upgraded, rolled back and restored on a server, and
 what has to be true before that server is reachable from the internet. The
@@ -31,7 +31,7 @@ and `:<full-sha>`, and only after the release workflow has booted the stack from
 those exact images and verified it ([#226](https://github.com/aellington89/finance-stack/issues/226)) — so the artifact a host
 pulls is the one CI proved. Details, including the tags and the one-time package
 visibility step, are in
-[Releases & Tagging](releases.md#published-images).
+[Releases & tagging](releases.md#published-images).
 
 ## Services and profiles
 
@@ -45,7 +45,7 @@ to it.
 |---|---|---|---|---|
 | `postgres` | by default | long-running | The database | — |
 | `migrate` | by default | once per `up`, then exits | Creates the databases and roles, applies migrations, seeds the lookup tables. `finance-app`, `importer`, `pg-backup` and `glitchtip` wait for it to exit 0 | — |
-| `finance-app` | by default | long-running | The app, and the hourly recurring-transaction scheduler inside it ([Recurring Transactions](database.md#recurring-transactions)) | — |
+| `finance-app` | by default | long-running | The app, and the hourly recurring-transaction scheduler inside it ([Recurring transactions](database.md#recurring-transactions)) | — |
 | `importer` | by default | long-running | Imports the files dropped in `./imports` | — |
 | `pg-backup` | by default | long-running | Dumps the databases to `./backups`, daily by default ([Backups](backups.md)) | — |
 | `metabase` | `bi` | long-running | BI dashboards, on `127.0.0.1:3000` | `COMPOSE_PROFILES=bi` |
@@ -318,7 +318,7 @@ systemctl status finance-stack
 install runs every migration and seed inside `up -d`.
 
 Surviving a reboot does **not** need it. Without the unit, `restart:
-unless-stopped` brings the containers back, because the Docker daemon honours it
+unless-stopped` brings the containers back, because the Docker daemon honors it
 on its own. The unit exists so that starting and stopping the stack is an
 ordinary system operation, and so a deliberate `systemctl stop` stays stopped
 across a reboot.
@@ -379,7 +379,7 @@ ask you at the worst possible moment
 | `breaking` | **Restore the pre-upgrade dump.** There are no down migrations. |
 
 How a release picks its value is in
-[Releases & Tagging](releases.md#release-procedure); the changelog gate fails a
+[Releases & tagging](releases.md#release-procedure); the changelog gate fails a
 release that carries no marker, so "the notes didn't say" is not a state you can
 end up in.
 

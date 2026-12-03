@@ -54,7 +54,7 @@ This means **re-dropping a file is a no-op**, under any name. Nothing is ever mo
 Two details worth knowing:
 
 - **Dedup is on content, not filename.** Renaming a file does not make it import again; editing it does, because the bytes change.
-- **The guarantee lives in the database, not in the poller.** A partial unique index on `(sha256) WHERE status = 'imported'` makes a second successful import of identical bytes impossible even if two pollers raced. The lookup in `poll.py` is an optimisation on top of it.
+- **The guarantee lives in the database, not in the poller.** A partial unique index on `(sha256) WHERE status = 'imported'` makes a second successful import of identical bytes impossible even if two pollers raced. The lookup in `poll.py` is an optimization on top of it.
 
 Parsers therefore no longer need duplicate guards of their own. A parser that still carries one is harmless, just redundant.
 
@@ -125,7 +125,7 @@ FROM pg_stat_activity
 WHERE usename = 'finance_importer';
 ```
 
-## Adding a New Import Type
+## Adding a new import type
 
 1. Create a subdirectory under `imports/` (e.g., `imports/bank-statements/`)
 2. Create a matching parser at `importer/parsers/bank_statements.py` (hyphens become underscores)
