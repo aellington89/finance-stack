@@ -88,6 +88,42 @@ describe("AccountForm", () => {
     expect(container.querySelector('input[name="accountTypeId"]')).toHaveValue("");
   });
 
+  // Issue #526: Base UI's SelectValue prints the raw value unless the Select
+  // is given its items, so the closed trigger read "inherit" or "semi_liquid".
+  it("shows Inherit from type, not the sentinel, in the closed Liquidity select", () => {
+    const { container } = render(<AccountForm accountTypes={accountTypes} />);
+    const trigger = screen.getByLabelText("Liquidity");
+    expect(trigger).toHaveTextContent("Inherit from type");
+    expect(trigger).not.toHaveTextContent("inherit");
+    expect(container.querySelector('input[name="liquidityClass"]')).toHaveValue("");
+  });
+
+  it("shows an account's own class by its label", () => {
+    const { container } = render(
+      <AccountForm
+        accountTypes={accountTypes}
+        account={{ ...existing, liquidityClass: "semi_liquid" }}
+      />
+    );
+    expect(screen.getByLabelText("Liquidity")).toHaveTextContent("Semi-liquid");
+    expect(container.querySelector('input[name="liquidityClass"]')).toHaveValue(
+      "semi_liquid"
+    );
+  });
+
+  it("shows the label of a newly chosen class and submits its value", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AccountForm accountTypes={accountTypes} />);
+
+    await user.click(screen.getByLabelText("Liquidity"));
+    await user.click(await screen.findByRole("option", { name: "Illiquid" }));
+
+    expect(screen.getByLabelText("Liquidity")).toHaveTextContent("Illiquid");
+    expect(container.querySelector('input[name="liquidityClass"]')).toHaveValue(
+      "illiquid"
+    );
+  });
+
   // Classes only: jsdom evaluates no container queries. See the note in
   // transaction-form.test.tsx (Issue #145).
   it("stacks the Opened/Closed row until the form itself is wide enough for two", () => {

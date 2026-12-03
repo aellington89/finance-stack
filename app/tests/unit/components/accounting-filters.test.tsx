@@ -90,4 +90,19 @@ describe("AccountingFilters", () => {
     // Nothing navigated on render — the component only pushes on interaction.
     expect(push()).not.toHaveBeenCalled();
   });
+
+  // Issue #527: the placeholder was built by adding an "s" to the field's
+  // name, so the Category filter read "All categorys...".
+  it("names each empty multi-select filter with its plural", () => {
+    render(<AccountingFilters {...props} />);
+    expect(screen.getByPlaceholderText("All accounts...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("All categories...")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/categorys/)).not.toBeInTheDocument();
+  });
+
+  it("drops a filter's placeholder once it has a value", () => {
+    render(<AccountingFilters {...props} filters={{ categoryIds: [9] }} />);
+    expect(screen.queryByPlaceholderText("All categories...")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("All accounts...")).toBeInTheDocument();
+  });
 });

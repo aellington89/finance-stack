@@ -106,4 +106,20 @@ describe("TransactionFilters", () => {
     expect(url).toContain("sortBy=amount");
     expect(url).toContain("amount=12");
   });
+
+  // Issue #527: the placeholder was built by adding an "s" to the field's
+  // name, so the Category filter read "All categorys...".
+  it("names each empty multi-select filter with its plural", () => {
+    render(<TransactionFilters {...props} />);
+    expect(screen.getByPlaceholderText("All accounts...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("All types...")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("All categories...")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/categorys/)).not.toBeInTheDocument();
+  });
+
+  it("drops a filter's placeholder once it has a value", () => {
+    render(<TransactionFilters {...props} filters={{ categoryIds: [9] }} />);
+    expect(screen.queryByPlaceholderText("All categories...")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("All accounts...")).toBeInTheDocument();
+  });
 });

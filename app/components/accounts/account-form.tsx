@@ -82,6 +82,14 @@ const LIQUIDITY_OPTIONS = [
 
 const INHERIT_SENTINEL = "inherit";
 
+// Base UI's <SelectValue /> prints the raw value unless the Select is given
+// its items, so the closed trigger would read "inherit" or "semi_liquid"
+// (Issue #526).
+const LIQUIDITY_ITEMS: Record<string, string> = {
+  [INHERIT_SENTINEL]: "Inherit from type",
+  ...LIQUIDITY_LABELS,
+};
+
 function SubmitButton({ isEdit }: { isEdit: boolean }) {
   const { pending } = useFormStatus();
   return (
@@ -241,6 +249,7 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
           value={liquidityClass === INHERIT_SENTINEL ? "" : liquidityClass}
         />
         <Select
+          items={LIQUIDITY_ITEMS}
           value={liquidityClass}
           onValueChange={(val) => setLiquidityClass(val ?? INHERIT_SENTINEL)}
         >
@@ -248,7 +257,9 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={INHERIT_SENTINEL}>Inherit from type</SelectItem>
+            <SelectItem value={INHERIT_SENTINEL}>
+              {LIQUIDITY_ITEMS[INHERIT_SENTINEL]}
+            </SelectItem>
             {LIQUIDITY_OPTIONS.map(({ value, label }) => (
               <SelectItem key={value} value={value}>
                 {label}

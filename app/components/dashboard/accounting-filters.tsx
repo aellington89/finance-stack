@@ -73,13 +73,14 @@ function FilterSlot({
 }
 
 function MultiSelectFilter({
-  label,
+  placeholder,
   param,
   options,
   selectedIds,
   onUpdate,
 }: {
-  label: string;
+  /** Shown while nothing is chosen, e.g. "All categories..." (Issue #527). */
+  placeholder: string;
   param: string;
   options: LookupOption[];
   selectedIds: number[];
@@ -116,7 +117,7 @@ function MultiSelectFilter({
         )}
         <ComboboxChipsInput
           placeholder={
-            selectedIds.length === 0 ? `All ${label.toLowerCase()}s...` : ""
+            selectedIds.length === 0 ? placeholder : ""
           }
         />
       </ComboboxChips>
@@ -275,7 +276,7 @@ export function AccountingFilters({
 
       <FilterSlot className="min-w-36 flex-1">
         <MultiSelectFilter
-          label="Account"
+          placeholder="All accounts..."
           param="accountIds"
           options={accounts}
           selectedIds={filters.accountIds ?? []}
@@ -285,7 +286,7 @@ export function AccountingFilters({
 
       <FilterSlot className="min-w-36 flex-1">
         <MultiSelectFilter
-          label="Category"
+          placeholder="All categories..."
           param="categoryIds"
           options={categories}
           selectedIds={filters.categoryIds ?? []}
