@@ -37,7 +37,7 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 ## Definition of Done additions
 
 - [ ] CI passes: `ci` (every gate in CONTRIBUTING.md: schema drift, seed references, role
-      privileges, the changelog, the docs index, the dependency audit, lint, types, and tests),
+      privileges, the changelog, the docs indexes and lint, the dependency audit, lint, types, and tests),
       `image` (deploy-bundle parity and the image scan), `e2e`, and `Title and description`.
 - [ ] A schema change ships its migration, and sets or escalates the `**Migration:**` marker on
       `## [Unreleased]`; a `breaking` one also starts its entry `**Breaking:**`.

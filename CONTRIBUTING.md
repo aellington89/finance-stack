@@ -285,9 +285,11 @@ scripts/pack-bundle.sh "$(jq -r .version app/package.json)" /tmp/bundles
 Shellcheck for the script lives in `backup-smoke.yml` with every other shell file
 in the repo.
 
-### Docs index gate
+### Docs gate
 
-Every guide in `docs/` is indexed in two hand-maintained lists — `## Guides` in
+`npm run check:docs` runs two checks, and reports both before it fails.
+
+**The indexes.** Every guide in `docs/` is indexed in two hand-maintained lists — `## Guides` in
 [docs/README.md](docs/README.md) and `## Documentation` in
 [README.md](README.md) — and this fails if either list has fallen behind the
 directory, in either direction: a guide nothing links to, or a link to a guide
@@ -304,6 +306,20 @@ Only links inside the list sections count. The root README links several guides
 from its prose as well, and a prose link does not make a guide indexed — that is
 exactly how `docs/secrets.md` came to be linked twice from the README body while
 missing from its Documentation list entirely (Issue #186).
+
+**The lint.** The shared dev_process docs checks run over every markdown file
+git tracks or would track, except the files synced from dev_process: relative
+links and their `#anchors` resolve, repo paths and `npm run` scripts named in
+prose exist, headings are sentence case, and spelling is American.
+`CHANGELOG.md` is checked for links only, since a released section describes
+the tree as it was. The checks are in `app/scripts/docs-lint.mjs`, a verbatim
+copy of dev_process's `lib/docs-lint.mjs`: update it by copying the file again.
+The configuration is in `app/scripts/docs-lint-run.ts`.
+
+**Fix:** correct the line it names. A name that keeps its capitals in a heading
+goes in `PROPER_NOUNS` or `NAMED_TERMS`, and a path the docs name that's absent
+on purpose, such as a gitignored file you create, goes in `ABSENT_PATHS`, with
+its reason.
 
 ### Dependency audit gate
 
