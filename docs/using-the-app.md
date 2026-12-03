@@ -43,8 +43,8 @@ Add each bank account, card, loan, or other holding you want to track, so its tr
 somewhere to go.
 
 1. Select **Accounts** in the sidebar.
-2. Select **+** beside the account type you want, such as **Checking**. With no accounts yet,
-   select **Create one** instead.
+2. Select **+** beside the account type you want, such as **Checking Account**. With no
+   accounts yet, select **Create one** instead.
 3. Fill in **Account Name**, and pick an **Account Type**.
 4. Optionally, fill in:
    - **Liquidity**, how quickly the account turns into cash. **Inherit from type** uses the
@@ -129,7 +129,7 @@ Narrow the **Transactions** list to the rows you're looking for.
      ([Choose a date range](#choose-a-date-range)).
    - **All descriptions...**, to pick one or more descriptions.
    - **Amount, e.g. 50.00**, for an exact amount. Press Enter to apply it.
-   - **Account**, **Type**, and **Category**, each taking one or more.
+   - The account, type, and category lists, each taking one or more.
 3. Select a column heading to sort by it, and again to reverse the order.
 4. Use **Previous** and **Next** below the list to move between pages.
 5. Select **Clear All** to show every transaction again.
@@ -224,7 +224,7 @@ list, show the dates you choose. The dashboard tabs show the last 30 days until 
 
 - Saved ranges are kept in this browser, up to 10 of them.
 - **Personal Accounting** can also group its figures by **Day**, **Week**, **Month**, and
-  more, and filter by **Account** and **Category**.
+  more, and filter by description, account, and category.
 
 ## Track a balance transfer
 
@@ -254,8 +254,8 @@ Add your own transaction categories and account types, so your transactions and 
 grouped the way you think about them.
 
 1. Select **Settings** in the sidebar.
-2. On **Transaction Categories** or **Account Types**, select **+** to add one, or the edit or
-   delete button on a row.
+2. On **Transaction Categories** or **Account Types**, select **+** to add one. To change or
+   remove one, point at its row and select the edit or delete button that appears.
 3. Fill in **Name**, and for an account type its **Category**.
 4. For a transaction category, choose a **Reporting role** only if it should count toward the
    debt totals on the **Liabilities** tab. Leave it as **None — not used by any report**
