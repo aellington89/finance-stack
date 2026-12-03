@@ -51,9 +51,10 @@
 # never reported them — and it was concrete again, harmlessly, in the OpenSSL
 # entry that sat below until 2026-10-03: that one was reported by all four. The
 # three debian entries that replaced it have since gone the same way (see the
-# section that held them, below). No entry is left at all now: the last six,
-# npm's vendored tooling in finance-migrate, were cleared by pinning a fixed npm
-# in that stage rather than renewed (#441, recorded in their section below).
+# section that held them, below). The last six, npm's vendored tooling in
+# finance-migrate, were cleared by pinning a fixed npm in that stage rather than
+# renewed (#441), which left the file empty until PR #520 put seventeen back in
+# the same section, for npm's vendored tar (both recorded below).
 #
 # NOTHING REMOVES AN ENTRY WHEN THE BASE IS REBUILT. The CVE simply stops being
 # reported and the line stays here, inert, until someone deletes it — `exp:` stops
@@ -129,9 +130,11 @@
 # from a freshly pulled base — not from a workstation.
 
 # --- npm's own vendored dependencies (finance-migrate) ----------------------
-# EMPTY, CLEARED BY A PINNED NPM RATHER THAN A RENEWAL (#441). Six entries sat
-# here, all expiring 2026-11-17 and never extended: CVE-2026-102276 and
-# CVE-2026-102278 (brace-expansion 5.0.9, fixed in 5.0.10 and 5.0.11), and
+# EMPTIED BY A PINNED NPM RATHER THAN A RENEWAL (#441); THE TAR ENTRIES AT THE
+# END OF THIS SECTION CAME LATER (PR #520), AND NO PIN CLEARS THEM YET. Six
+# entries sat here, all expiring 2026-11-17 and never extended:
+# CVE-2026-102276 and CVE-2026-102278 (brace-expansion 5.0.9, fixed in 5.0.10
+# and 5.0.11), and
 # CVE-2026-19534, CVE-2026-109383, CVE-2026-109869 and CVE-2026-87018 (undici
 # 6.28.0, fixed in 6.28.1 and 6.29.1). They were copies vendored inside the npm
 # that node:26-alpine bundles, which the migrate stage keeps to run
@@ -161,6 +164,43 @@
 #      version it actually ships. Node 24.22 (npm 11.19.1) and Node 26.13 (npm
 #      11.20.0) vendored the same undici 6.28.0, so #211's move to Node 26 cleared
 #      nothing here.
+
+# NPM'S VENDORED TAR, NO NPM RELEASE SHIPS A FIX YET (PR #520, 2026-12-02).
+# Seventeen HIGH advisories against tar 7.5.22, at
+# usr/local/lib/node_modules/npm/node_modules/tar in finance-migrate only (the
+# runner stage deletes npm). Sixteen are fixed only in tar 8.0.0 to 8.0.2, a new
+# major, and CVE-2026-140242 in 7.5.24. The pinned npm 11.21.3 vendors 7.5.22,
+# and so do the newest npm, 12.2.3, and npm/cli's own `latest` branch on
+# 2026-12-02, so bumping the pin (this section's usual fix) clears none of them,
+# and app/package-lock.json has no tar to update. Swapping tar 8 into npm's
+# bundled tree by hand would put a major npm hasn't been released or tested
+# against under `npm run auth:create-user` and `npx drizzle-kit`. Re-running
+# can't help either: the migrate stage replaces the base's npm with the pin.
+#
+# They don't reach what the image does. npm calls tar to unpack and pack package
+# tarballs; finance-migrate runs `npm run` and `npx drizzle-kit` against the
+# node_modules it was built with, and installs nothing. What unblocks removing
+# them: an npm release whose package-lock.json vendors tar 8.0.2 or later
+# (`packages["node_modules/tar"]` at its tag); bump app/Dockerfile's pin to it
+# and delete this block. One expiry for all seventeen, a month out, so the
+# finding returns for a fresh look if no such npm has shipped by then.
+CVE-2026-140234 exp:2027-01-02
+CVE-2026-140235 exp:2027-01-02
+CVE-2026-140236 exp:2027-01-02
+CVE-2026-140238 exp:2027-01-02
+CVE-2026-140239 exp:2027-01-02
+CVE-2026-140240 exp:2027-01-02
+CVE-2026-140241 exp:2027-01-02
+CVE-2026-140242 exp:2027-01-02
+CVE-2026-140244 exp:2027-01-02
+CVE-2026-140245 exp:2027-01-02
+CVE-2026-140246 exp:2027-01-02
+CVE-2026-140247 exp:2027-01-02
+CVE-2026-140248 exp:2027-01-02
+CVE-2026-140249 exp:2027-01-02
+CVE-2026-140250 exp:2027-01-02
+CVE-2026-140251 exp:2027-01-02
+CVE-2026-140252 exp:2027-01-02
 
 # Not listed here, and excluded at the scanner instead: the Go stdlib CVEs
 # reported against drizzle-kit's vendored `esbuild` and the postgres image's

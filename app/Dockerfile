@@ -26,6 +26,40 @@ FROM node:26-alpine AS migrate
 WORKDIR /app
 RUN apk add --no-cache postgresql-client bash
 
+# OPENSSL AND BUSYBOX COME FROM ALPINE'S MAIN REPOSITORY, NOT FROM THE BASE.
+#
+# node:26-alpine (alpine 3.24.4) ships libssl3 and libcrypto3 3.5.9-r0, which
+# report CVE-2026-124709 (HIGH, a denial of service through a memory leak in QUIC
+# stream handling), and busybox, busybox-binsh and ssl_client 1.37.0-r31, which
+# report CVE-2026-140044 (HIGH, information disclosure through an unconfigured
+# HTTP daemon document root), against the `image` gate. Alpine fixed them in
+# 3.5.9-r2 and 1.37.0-r32, and v3.24/main already carries 3.5.10-r0 and
+# 1.37.0-r32, but the base hadn't been rebuilt with them on 2026-12-02, so
+# re-running the job could not clear them. Taking the fixed packages here is
+# CONTRIBUTING.md's fix option 3 applied below the base, as importer/Dockerfile
+# does for zlib and zstd. The runner stage carries the same layer for the same
+# reason.
+#
+# `apk upgrade` moves only the packages it names, and --no-cache keeps no index
+# in the image. The loop is the layer asserting its own outcome: a mirror that
+# served nothing would otherwise look exactly like success, so the build fails
+# unless each package is at least its fixed version. libcrypto3 isn't checked
+# because libssl3 depends on its exact version, and busybox-binsh likewise on
+# busybox's; ssl_client pins neither, so it is checked on its own. The check
+# accepts only `>` or `=`: `apk version -t` prints nothing for a string that
+# isn't a version, so a check that only rejected `<` would pass if `apk list`'s
+# output changed shape, and the awk keeps only an exact name followed by a
+# version, so busybox never reads busybox-binsh's line. Once the base ships the
+# fixes, the upgrade is a no-op and the assertion still holds; delete the layer
+# then, in both stages.
+RUN apk upgrade --no-cache libssl3 libcrypto3 busybox busybox-binsh ssl_client \
+ && for p in libssl3=3.5.9-r2 busybox=1.37.0-r32 ssl_client=1.37.0-r32; do \
+      n="${p%%=*}"; want="${p#*=}"; \
+      v="$(apk list -I "$n" | awk -v n="$n-" 'index($1, n) == 1 && substr($1, length(n) + 1) ~ /^[0-9]/ { print substr($1, length(n) + 1) }')"; \
+      [ -n "$v" ] && apk version -t "$v" "$want" | grep -qx '[>=]' \
+        || { echo "$n is '$v', below $want" >&2; exit 1; }; \
+    done
+
 # This stage keeps npm (`npx drizzle-kit`, `npm run auth:create-user`), and the
 # npm that node:26-alpine bundles vendors undici 6.28.0 and brace-expansion
 # 5.0.9, which carry six HIGH CVEs that the image scan blocks on (#441). npm
@@ -115,6 +149,16 @@ ENV PORT=3001
 
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
+
+# OpenSSL and BusyBox from Alpine's main repository, asserted: see the migrate
+# stage's note.
+RUN apk upgrade --no-cache libssl3 libcrypto3 busybox busybox-binsh ssl_client \
+ && for p in libssl3=3.5.9-r2 busybox=1.37.0-r32 ssl_client=1.37.0-r32; do \
+      n="${p%%=*}"; want="${p#*=}"; \
+      v="$(apk list -I "$n" | awk -v n="$n-" 'index($1, n) == 1 && substr($1, length(n) + 1) ~ /^[0-9]/ { print substr($1, length(n) + 1) }')"; \
+      [ -n "$v" ] && apk version -t "$v" "$want" | grep -qx '[>=]' \
+        || { echo "$n is '$v', below $want" >&2; exit 1; }; \
+    done
 
 # Strip the bundled package managers (Issue #131). The standalone server runs
 # `node server.js` and never resolves or installs a package at runtime, so npm,

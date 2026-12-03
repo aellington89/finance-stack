@@ -32,6 +32,10 @@ with the shared dev process (Dev process, below).
 - `deploy.sh` runs on the host's awk, as old as mawk 1.3.3 (Debian 10), which has no
   `[[:space:]]`-style classes: spell the characters out (`env_file_read_line` in `deploy/deploy.sh`). The test's
   gawk and mawk 1.3.4 both accept classes, so only review catches this (PR #507).
+- A Dockerfile layer that takes a fixed package over the base asserts the version it got, and
+  passes only on a positive comparison: `apk version -t` prints nothing for a string it can't
+  read, so test for `>` or `=` rather than against `<` (`app/Dockerfile`'s migrate stage, PR
+  #520; `dpkg --compare-versions … ge` in `scripts/Dockerfile`).
 - The verify command lints no shell: CI's `backup-smoke` is the one shellcheck run, over the
   list in `.github/workflows/backup-smoke.yml`. Run `shellcheck` on a changed script before
   pushing (the `koalaman/shellcheck:stable` image works); in PR #507 it sat red for five pushes.
