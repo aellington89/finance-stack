@@ -406,7 +406,9 @@ the other three's findings in the same run rather than across four.
    deliberately — it runs `npx drizzle-kit` — so expect findings there that
    `finance-app` does not have. It installs a pinned npm over the bundled one
    instead, so a finding in npm's vendored tree is cleared by bumping that pin
-   in `app/Dockerfile` ([#441](https://github.com/aellington89/finance-stack/issues/441)).)
+   in `app/Dockerfile` ([#441](https://github.com/aellington89/finance-stack/issues/441)),
+   once an npm release vendors a fixed copy; until one does, it's step 4, as
+   for tar in [PR #520](https://github.com/aellington89/finance-stack/pull/520).)
 3. **Rebuild on a patched base image** — the `node:<major>-alpine` base in
    `app/Dockerfile` (the file names the current major in all four stages; a
    *major* bump moves the CI toolchain with it, listed at the `docker` entry in
@@ -420,13 +422,17 @@ the other three's findings in the same run rather than across four.
    that one file backs all four scans, so an entry silences its CVE everywhere.
    It is no longer empty: turning the gate on for the other three images required
    seeding ten base-image and bundled-tooling findings. It peaked at fourteen,
-   and holds six today — [#303](https://github.com/aellington89/finance-stack/issues/303)
+   then emptied — [#303](https://github.com/aellington89/finance-stack/issues/303)
    deleted eight that had gone stale, three debian 13.7 entries replaced the one
    OpenSSL entry that went stale after them and went stale in turn once
    `postgres:18.6` was rebuilt, the two `python:3.14-slim` entries went when the
-   importer image stopped shipping pip, and the six left all cover copies that
-   npm itself vendors inside `finance-migrate`. Read those before adding an
-   eighth — yours may already be covered, as three of the four added in
+   importer image stopped shipping pip, and the last six, copies npm itself
+   vendors inside `finance-migrate`, went when a pinned npm shipped fixed ones
+   ([#441](https://github.com/aellington89/finance-stack/issues/441)). It holds
+   seventeen today, all for the tar that npm vendors, which no npm release had
+   fixed when [PR #520](https://github.com/aellington89/finance-stack/pull/520)
+   added them. Read those before adding another — yours may already be
+   covered, as three of the four added in
    [#291](https://github.com/aellington89/finance-stack/issues/291) were by an
    entry already sitting there for the same fixed version.
 
