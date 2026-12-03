@@ -11,7 +11,7 @@ Covers the schema, views, balance-history table, first-launch initialization, th
 | `account_types` | Specific account types (e.g. Checking, Mortgage, Credit Card) |
 | `transactions` | Individual financial transactions. `duplicated_from_transaction_id` names the row a copy was made from with **Duplicate**, and is `NULL` otherwise. It deliberately has no FK, so the link outlives the source; see [Audit Log](audit-log.md#reading-the-log). `recurring_transaction_id` and `recurring_occurrence_date` name the recurring template that added the row and the date it was scheduled for, and are both `NULL` on rows entered by hand. A `UNIQUE` on the pair lets a template add each date only once, and like the copy link it has no FK; see [Recurring Transactions](#recurring-transactions) |
 | `transaction_categories` | Expense/income categories (e.g. Groceries, Salary, Rent) |
-| `transaction_types` | Transaction classifications (e.g. Debit, Credit, Transfer) |
+| `transaction_types` | Transaction classifications (e.g. Expense, Income, Internal Transfer) |
 | `account_balance_history` | Daily cumulative balance snapshots per account |
 | `users` | Sign-in accounts (see [Authentication](auth.md)) |
 | `audit_log` | Who changed what, with before/after row state. Written **only** by a database trigger, never by the app — see [Audit Log](audit-log.md) |
