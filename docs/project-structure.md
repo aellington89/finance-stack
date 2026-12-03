@@ -251,6 +251,7 @@ finance-stack/
 │   │   ├── csp.spec.ts                   #   The nonce CSP in a real browser: Next's scripts run, nothing reports a violation (#237)
 │   │   ├── today-balances.spec.ts        #   Today's carry-forward reaches a page reached by soft navigation (#408)
 │   │   ├── sidebar-state.spec.ts         #   A collapsed sidebar survives a reload, in the server HTML (#118)
+│   │   ├── row-actions-visibility.spec.ts #  Hover-revealed row buttons also show on focus and on touch screens (#525)
 │   │   ├── auth.setup.ts                 #   Signs in once, saves the session as storageState
 │   │   ├── global-setup.ts               #   Test-DB guard + creates the user the suite signs in as
 │   │   ├── global-teardown.ts            #   Deletes every row and the user the run created

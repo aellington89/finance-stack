@@ -447,7 +447,7 @@ what it checks.
 
 ### The exceptions
 
-Three more specs bend that rule, each because its acceptance criteria are facts
+Four more specs bend that rule, each because its acceptance criteria are facts
 about a browser that no unit or integration test can see:
 
 - [`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts): the nonce-based CSP, as a browser
@@ -457,6 +457,9 @@ about a browser that no unit or integration test can see:
   Router's client-side state decides ([#408](https://github.com/aellington89/finance-stack/issues/408)).
 - [`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts): a collapsed
   sidebar survives a reload (below).
+- [`e2e/row-actions-visibility.spec.ts`](../app/e2e/row-actions-visibility.spec.ts):
+  buttons revealed by hovering a row also show for keyboard focus and on a touch
+  screen (below).
 
 #### `csp.spec.ts`
 
@@ -497,6 +500,24 @@ the context's cookies), not from `toHaveAttribute` after a reload, which retries
 long enough to pass a sidebar that slid shut. Like `csp.spec.ts`, it writes
 nothing to the database and reuses the saved session; each test's fresh context
 keeps its cookie away from the other specs.
+
+#### `row-actions-visibility.spec.ts`
+
+[`e2e/row-actions-visibility.spec.ts`](../app/e2e/row-actions-visibility.spec.ts)
+([#525](https://github.com/aellington89/finance-stack/issues/525)) checks the
+Edit and Delete buttons on the Categories page's rows, and the Delete on a saved
+date range, which stay at opacity 0 until the row is hovered. Its criteria are
+which media query matches and what opacity the stylesheet then computes: the
+buttons show while one of them has focus, show without any interaction where
+there's no hover, and still show and hide with the mouse. jsdom applies no
+stylesheet and matches no media query, so only a browser can answer.
+
+The touch tests run with `isMobile` and `hasTouch`, where Chromium reports
+`(hover: none)`, and each asserts that first, so an emulation that stopped doing
+so fails rather than passing on nothing. It reads `/settings/categories` only:
+`/settings/admin` uses the same card, but every row it shows on `Finances_Test`
+is locked. It writes nothing to the database; the saved range is set in the
+context's `localStorage`.
 
 ### How it runs
 

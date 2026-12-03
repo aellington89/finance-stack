@@ -143,7 +143,9 @@ export function AccountTypesCard({
                           <span className="flex-1 min-w-0 truncate">
                             {type.accountType}
                           </span>
-                          <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {/* Revealed by hover, keyboard focus (WCAG 2.4.7), and
+                              always where there is no hover (#525). */}
+                          <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 hover-none:opacity-100 transition-opacity">
                             <Button
                               variant="ghost"
                               size="icon-xs"

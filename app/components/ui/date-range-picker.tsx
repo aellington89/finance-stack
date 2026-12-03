@@ -231,7 +231,7 @@ function QuickSelect({
                 size="xs"
                 variant="ghost"
                 aria-label={`Delete ${m.name}`}
-                className="size-6 shrink-0 px-0 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                className="size-6 shrink-0 px-0 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 hover-none:opacity-100"
                 onClick={() => handleDeleteMacro(m.id)}
               >
                 <XIcon className="size-3" />

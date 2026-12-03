@@ -140,7 +140,9 @@ export function EntityCard({
                     </span>
                   </>
                 ) : (
-                  <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                  // Revealed by hover, and also by keyboard focus (WCAG 2.4.7)
+                  // and always where there is no hover to reveal them (#525).
+                  <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 hover-none:opacity-100 transition-opacity">
                     <Button
                       variant="ghost"
                       size="icon-xs"
