@@ -27,6 +27,7 @@ import {
   type DocsIndex,
   type DocsIndexProblem,
 } from "@/scripts/docs-index-check";
+import { managedFiles } from "@/scripts/docs-lint.mjs";
 import { lintDocs } from "@/scripts/docs-lint-run";
 
 // This file lives at app/scripts/, so ../../ is the repo root.
@@ -85,10 +86,7 @@ function formatProblem(p: DocsIndexProblem): string {
 // before it's added. Files synced from dev_process are checked there, and
 // can't be fixed here. `next dev` writes an untracked app/AGENTS.md.
 function readMarkdownFiles(): string[] {
-  const synced = Object.keys(
-    JSON.parse(readFileSync(join(REPO_ROOT, ".dev-process.json"), "utf8")).files,
-  );
-  const skip = new Set([...synced, "app/AGENTS.md"]);
+  const skip = new Set([...managedFiles(REPO_ROOT), "app/AGENTS.md"]);
   return execFileSync(
     "git",
     ["ls-files", "--cached", "--others", "--exclude-standard", "--", "*.md"],

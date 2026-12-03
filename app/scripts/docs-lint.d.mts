@@ -1,7 +1,7 @@
 // Types for docs-lint.mjs, the verbatim copy of dev_process's lib/docs-lint.mjs
 // (see docs-lint-run.ts). Inferred from the JavaScript, skipPath's default
 // `() => false` would refuse a callback that takes the path. Covers what
-// docs-lint-run.ts uses.
+// docs-lint-run.ts and check-docs.ts use.
 
 export interface DocsLintConfig {
   root: string;
@@ -26,3 +26,6 @@ export interface DocsLint {
 }
 
 export function createDocsLint(config: DocsLintConfig): DocsLint;
+
+// The repo-relative paths .dev-process.json lists, or none without a manifest.
+export function managedFiles(root: string): Set<string>;

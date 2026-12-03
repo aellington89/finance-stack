@@ -5,9 +5,9 @@
 // (~/.claude/dev_process/standards/documentation.md#automated-checks).
 //
 // docs-lint.mjs beside this file is a verbatim copy of dev_process's
-// lib/docs-lint.mjs, unchanged since dev_process 0.2.0 and current at 2.3.0.
-// CI has no dev_process checkout, so the copy is what runs. Update it by
-// copying the file again, never by editing it here.
+// lib/docs-lint.mjs; docs/PROCESS.md (Upgrades) says when to refresh it. CI
+// has no dev_process checkout, so the copy is what runs. Update it by copying
+// the file again, never by editing it here.
 //
 // Kept apart from check-docs.ts so the unit suite can run it against a
 // fixture directory with the same configuration CI uses.
@@ -36,8 +36,9 @@ const PROPER_NOUNS = [
 ];
 const NAMED_TERMS = ["Finance Stack", "GitHub Releases", "Next.js", "Postgres's"];
 
-// Paths the docs name that are deliberately absent from the repository. Each
-// is a prefix, so a directory covers the files in it.
+// Paths the docs name that are deliberately absent from the repository. A
+// file entry matches that path exactly; a directory entry, ending in "/",
+// covers the files under it.
 export const ABSENT_PATHS: readonly { path: string; why: string }[] = [
   { path: "app/.env.local", why: "you create it from app/.env.local.example; gitignored" },
   { path: "app/.env.production", why: "the file a build must never pick up (docs/secrets.md)" },
@@ -48,7 +49,8 @@ export const ABSENT_PATHS: readonly { path: string; why: string }[] = [
   { path: "init-db/01-create-databases.sh", why: "named as the script #225 replaced" },
 ];
 
-const isAbsentPath = (path: string) => ABSENT_PATHS.some((a) => path.startsWith(a.path));
+const isAbsentPath = (path: string) =>
+  ABSENT_PATHS.some((a) => (a.path.endsWith("/") ? path.startsWith(a.path) : path === a.path));
 
 // CHANGELOG.md's released sections describe the tree as it was, and aren't
 // edited after the release, so it's checked for links only.

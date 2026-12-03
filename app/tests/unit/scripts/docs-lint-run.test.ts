@@ -82,6 +82,13 @@ describe("lintDocs", () => {
     expect(lint(["README.md"])).toEqual([]);
   });
 
+  it("still checks a path that only starts with an absent file's path", () => {
+    write("README.md", "# Title\n\nCopy `app/.env.local.example` first.\n");
+    const problems = lint(["README.md"]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("app/.env.local.example");
+  });
+
   it("checks CHANGELOG.md for links only", () => {
     write(
       "CHANGELOG.md",

@@ -100,6 +100,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 - **Image pins:** every image is pinned in both `docker-compose.yml` and `deploy/compose.yml`, and
   Dependabot edits only the first. Make the same edit in `deploy/compose.yml` and run
   `./scripts/check-deploy-parity.sh`, or the `image` job fails.
+- **dev_process:** after `/upgrade dev-process`, run
+  `cmp app/scripts/docs-lint.mjs ~/.claude/dev_process/lib/docs-lint.mjs`, and copy the file
+  again if they differ. The docs gate runs that copy, since CI has no dev_process checkout, and
+  `.dev-process.json` doesn't list it, so the sync leaves it behind.
 - **Stored data:** Drizzle migrations (docs/schema-changes.md). The `**Migration:**` marker says
   whether an upgrade can be rolled back by re-pinning the previous image.
 

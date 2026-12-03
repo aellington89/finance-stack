@@ -313,7 +313,8 @@ links and their `#anchors` resolve, repo paths and `npm run` scripts named in
 prose exist, headings are sentence case, and spelling is American.
 `CHANGELOG.md` is checked for links only, since a released section describes
 the tree as it was. The checks are in `app/scripts/docs-lint.mjs`, a verbatim
-copy of dev_process's `lib/docs-lint.mjs`: update it by copying the file again.
+copy of dev_process's `lib/docs-lint.mjs`: update it by copying the file again,
+after each dev_process upgrade that changes it (docs/PROCESS.md, "Upgrades").
 The configuration is in `app/scripts/docs-lint-run.ts`.
 
 **Fix:** correct the line it names. A name that keeps its capitals in a heading
