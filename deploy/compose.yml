@@ -418,6 +418,9 @@ services:
       MB_DB_PASS: ${MB_DB_PASS}
       MB_DB_HOST: postgres
       TZ: ${TZ:-America/Chicago}            # Ensures chart timestamps and date grouping use local time
+      # Custom maps load GeoJSON from public hosts only, as they did before 58.43
+      # made private networks the default (#537). Built-in maps aren't affected.
+      MB_GEOJSON_ALLOWED_NETWORKS: external-only
     volumes:
       - metabase_data:/metabase-data
     depends_on:
