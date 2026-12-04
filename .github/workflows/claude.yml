@@ -3,7 +3,9 @@ name: Claude
 # Mention @claude in an issue, a PR, or a review comment to hand Claude a task, e.g.
 #   "@claude use the research skill on this issue"
 #   "@claude review again"
-#   "@claude address the review comments"
+#   "@claude explain finding 2 of the review"
+# Make a review's fixes locally with /fix-pr <n>, not here: this workflow can't run the
+# project's gates.
 # Only the repository owner can trigger it. Needs the same secrets as claude-review.yml;
 # without DEV_PROCESS_SSH_KEY it still runs, but without the shared skills.
 
