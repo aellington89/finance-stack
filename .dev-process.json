@@ -1,7 +1,7 @@
 {
   "source": "github:aellington89/dev_process",
-  "version": "2.3.0",
-  "commit": "b85c4f4263f2149e035bb60629740fd081b70294",
+  "version": "2.4.0",
+  "commit": "0bd7a1ad8a8aed547d583cbaea87ce6a0d756b97",
   "files": {
     ".github/ISSUE_TEMPLATE/bug.yml": "e6ff66f4290cd93a306a8d307f03703d4906cde6984019d4218a5697ff986d52",
     ".github/ISSUE_TEMPLATE/feature.yml": "943ea2002ac5dac751ad434f3132c5c743b66525c149b48d0c45cad57cd3c6c7",
@@ -9,8 +9,8 @@
     ".github/ISSUE_TEMPLATE/upgrade.yml": "6018c53483ec12f188f91eabb06b8b90192bbe9a1d8b4c1ee4cd13baa66762f5",
     ".github/labels.json": "8923cf94f08221c5723c2fa2d5bf2964c1ddec9325051c471166c7c1e14203d7",
     ".github/pull_request_template.md": "4c95c6c793847cf643d46fdfd728c6342f872dcf3f5766ba0ce901dee9334303",
-    ".github/workflows/claude-review.yml": "b83c96b51699c8b6dcba01aa8bcc7011a2db0618e7a31e1ff0626e17441174a4",
-    ".github/workflows/claude.yml": "9e4a1bf2de33f665009c0ed85fb8977f2c8b67bbf4429c35223a0c49f6394f99",
+    ".github/workflows/claude-review.yml": "0215398e3699adcb31447ccf0e68390cc049921c82042f4791b31992b616c644",
+    ".github/workflows/claude.yml": "82a8e297aa82a4767e1b851b06e2c821d39cd5e5eb8364e056ae29a281ca1d19",
     ".github/workflows/labels.yml": "97bd2fe17c0e5b0557fc0f0144ab1645f59edd89647436a3093b06f847669732",
     ".github/workflows/pr-standards.yml": "b55b8636449ba23d73f295c82926ad9c597d2f051f067db1c0f33cf5e9449ab9",
     ".github/workflows/triage.yml": "cbaee33417f014a3920a0c9a133d8a648ff5636d515ea2652ff36463c7b8df03",

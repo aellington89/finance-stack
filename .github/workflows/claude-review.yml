@@ -2,7 +2,8 @@ name: Claude review
 
 # Automated code review on every pull request: the /review-pr skill from the shared dev process,
 # the same one you run locally, installed on the runner from aellington89/dev_process. After
-# pushing fixes, comment "@claude review again" for another pass (handled by claude.yml).
+# pushing fixes (/fix-pr <n>, run locally), comment "@claude review again" for another pass
+# (handled by claude.yml).
 #
 # Needs two secrets (https://github.com/aellington89/dev_process/blob/main/standards/repositories.md#secrets):
 # CLAUDE_CODE_OAUTH_TOKEN, from /install-github-app, and DEV_PROCESS_SSH_KEY, a read-only deploy
