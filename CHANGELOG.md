@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Dependencies
+
+- **Metabase moves to v0.58.44** (from v0.58.42). ([PR #537](https://github.com/aellington89/finance-stack/pull/537)) Two patches on the 0.58 LTS line. Neither fixes a published advisory, and neither changes Metabase's metadata database, so rolling back by re-pinning v0.58.42 is safe. 58.43 refuses three more Postgres connection options that make the driver load a Java class: `authenticationPluginClassName`, `connectExecutor` and `datatype.*`. The `Finances` connection that docs/database.md describes uses none of them. 58.43 also runs **Sync database schema now** as a queued job, one at a time for each database. It makes a password reset choose a password that differs from the current one, and matches allowed iframe hosts on whole domains. Custom maps can now load GeoJSON from a private-network host, and `MB_GEOJSON_ALLOWED_NETWORKS` sets that policy. 58.44 changes only the Security Center, which the open-source image doesn't include. `deploy/compose.yml` moved together with `docker-compose.yml`, so an upgrade picks both up by itself.
+
 ## [1.7.1] - 2026-12-02
 
 **Migration:** none
