@@ -44,8 +44,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 - [ ] The CHANGELOG entry links its issue or PR, and is in the section that sets the right bump
       (docs/releases.md, "Choosing the bump").
 - [ ] A new guide in `docs/` is listed in both indexes, docs/README.md and README.md.
-- [ ] A user-visible change has its topic in docs/using-the-app.md, added or updated, and the
-      topic was walked through in the running app, step by step. A check against the code
+- [ ] A change to what the app shows or does has its topic in docs/using-the-app.md, added or
+      updated, and the topic was walked through in the running app, step by step. A change only
+      an operator sees goes in docs/deployment.md instead. A check against the code
       confirms the labels but not the order of the steps on screen: PR #522's walk-through
       found four wording fixes and five app bugs (#524–#528) after its code review passed.
 
