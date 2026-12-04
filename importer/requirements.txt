@@ -11,4 +11,4 @@
 # and parsers no longer need to self-install at import time.
 
 psycopg2-binary==2.9.13
-pdfplumber==0.11.10
+pdfplumber==0.11.11
