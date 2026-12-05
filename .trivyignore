@@ -76,7 +76,11 @@
 # packages from trixie-security in the same layer. Nor were the zstd findings
 # (CVE-2026-124851 in libzstd1, and in finance-backup the zstd tool, both
 # 1.5.7+dfsg-1, DSA-6657-1): importer/Dockerfile takes libzstd1 and
-# scripts/Dockerfile takes both from trixie-security the same way.
+# scripts/Dockerfile takes both from trixie-security the same way. Nor were the
+# OpenSSL findings (CVE-2026-107494 and CVE-2026-124709 in libssl3t64, openssl and
+# openssl-provider-legacy, 3.5.9-1~deb13u1 in finance-importer and 3.5.7-1~deb13u3
+# in finance-backup, DSA-6682-1): both Dockerfiles take all three from
+# trixie-security in the same layer.
 #
 # EMPTIED ONCE BEFORE THAT, BECAUSE THE BASE CAUGHT UP. Before the apt entry,
 # this block held three entries from #352,

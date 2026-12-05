@@ -14,7 +14,7 @@
 # entry in .github/dependabot.yml.
 FROM python:3.15-slim
 
-# ZLIB AND ZSTD COME FROM TRIXIE-SECURITY, NOT FROM THE BASE.
+# ZLIB, ZSTD AND OPENSSL COME FROM TRIXIE-SECURITY, NOT FROM THE BASE.
 #
 # zlib (DSA-6613-1): the base ships zlib1g 1:1.3.dfsg+really1.3.1-1+b1, which
 # reports CVE-2026-76844 and CVE-2026-85091 (two HIGH heap overflows in zlib's gz*
@@ -32,23 +32,37 @@ FROM python:3.15-slim
 # rebuilt 2026-11-24, still carries -1. Drop libzstd1 from this layer once the base
 # ships -deb13u1 itself. python:3.15-slim ships the library but not the zstd tool.
 #
+# openssl (DSA-6682-1): libssl3t64, openssl and openssl-provider-legacy
+# 3.5.9-1~deb13u1 report CVE-2026-107494 and CVE-2026-124709 (both HIGH, denials
+# of service in QUIC: an unbounded RETIRE_CONNECTION_ID send queue, and memory a
+# QUIC server keeps for rejected streams), fixed in 3.5.10-1~deb13u1 in
+# trixie-security on 2026-12-01. python:3.15-slim (rebuilt 2026-11-24, pulled
+# 2026-12-05) still carries 3.5.9. The scan reports each of the three binary
+# packages, and none depends on another's exact version, so each is named and
+# checked on its own. Drop them from this layer once the base ships
+# 3.5.10-1~deb13u1 itself.
+#
 # This is the image's only apt step, so it stays off the path a base still on
 # apt 3.0.3 would expose (CVE-2026-109518; both bases have since moved to 3.0.4).
 # That advisory requires Acquire::Retries above zero, so both calls pass
 # `-o Acquire::Retries=0`. `--only-upgrade` moves only the packages it names, and
 # the lists are deleted in the same layer, so the image keeps no apt state.
 #
-# The last two lines are the layer asserting its own outcome. A security mirror
-# that served nothing would otherwise look exactly like success, so the build
-# fails unless the installed zlib1g and libzstd1 are at least the fixed versions.
-# Once the base ships a package's fix itself, its upgrade is a no-op and its
-# assertion still holds; delete that package from the upgrade and its assertion
-# then, and the whole layer once both are gone.
+# The dpkg checks at the end are the layer asserting its own outcome. A security
+# mirror that served nothing would otherwise look exactly like success, so the
+# build fails unless the installed zlib1g, libzstd1 and OpenSSL packages are at
+# least the fixed versions. Once the base ships a package's fix itself, its
+# upgrade is a no-op and its assertion still holds; delete that package from the
+# upgrade and its assertion then, and the whole layer once all are gone.
 RUN apt-get -o Acquire::Retries=0 update \
- && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y --only-upgrade zlib1g libzstd1 \
+ && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y --only-upgrade \
+      zlib1g libzstd1 libssl3t64 openssl openssl-provider-legacy \
  && rm -rf /var/lib/apt/lists/* \
  && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge '1:1.3.dfsg+really1.3.1-1+deb13u1' \
- && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge '1.5.7+dfsg-1+deb13u1'
+ && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge '1.5.7+dfsg-1+deb13u1' \
+ && for p in libssl3t64 openssl openssl-provider-legacy; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$p")" ge '3.5.10-1~deb13u1' || exit 1; \
+    done
 
 WORKDIR /app
 
