@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tab no longer stops on the charts' internal drawing layers.** ([PR #538](https://github.com/aellington89/finance-stack/pull/538)) recharts 3.11.0, which 1.7.0 took, made those layers focusable in Chrome, Edge and other Chromium browsers, so Tab stopped on them with nothing to act on: 12 times on the dashboard's charts, and 11 on Liabilities. recharts 3.11.3 takes them out of the Tab order again, so a full Tab cycle through the dashboard falls from 28 stops to 16, and only a chart that offers keyboard access, like the two on Liabilities, takes a stop. 1.7.0's note that Tab crosses a chart in one stop counted `tabindex` attributes, not real stops. The same bump moves `lucide-react` 1.76.0 → 1.87.0 and `tailwind-merge` 3.7.0 → 3.7.3, all three bundled into `finance-app`, and otherwise nothing looks different: on the test data, all 24 dashboard, account and settings pages and the phone-width menu were pixel-identical before and after. tailwind-merge 3.7.3 now drops `whitespace-nowrap` from the Transactions table's truncated cells and the padding from the phone menu's hidden heading, because `truncate` and `sr-only` set those themselves.
+
 ## [1.7.1] - 2026-12-02
 
 **Migration:** none
