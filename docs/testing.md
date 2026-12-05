@@ -447,7 +447,7 @@ what it checks.
 
 ### The exceptions
 
-Three more specs bend that rule, each because its acceptance criteria are facts
+Four more specs bend that rule, each because its acceptance criteria are facts
 about a browser that no unit or integration test can see:
 
 - [`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts): the nonce-based CSP, as a browser
@@ -457,6 +457,8 @@ about a browser that no unit or integration test can see:
   Router's client-side state decides ([#408](https://github.com/aellington89/finance-stack/issues/408)).
 - [`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts): a collapsed
   sidebar survives a reload (below).
+- [`e2e/chart-tab-order.spec.ts`](../app/e2e/chart-tab-order.spec.ts): Tab
+  doesn't stop on a chart's internal drawing layers (below).
 
 #### `csp.spec.ts`
 
@@ -497,6 +499,22 @@ the context's cookies), not from `toHaveAttribute` after a reload, which retries
 long enough to pass a sidebar that slid shut. Like `csp.spec.ts`, it writes
 nothing to the database and reuses the saved session; each test's fresh context
 keeps its cookie away from the other specs.
+
+#### `chart-tab-order.spec.ts`
+
+[`e2e/chart-tab-order.spec.ts`](../app/e2e/chart-tab-order.spec.ts)
+([PR #538](https://github.com/aellington89/finance-stack/pull/538)) guards a
+recharts behavior that only Chromium shows. recharts draws each chart into portal
+`<g>` layers, React attaches focus listeners to portal containers, and Chromium
+then makes a bare `<g>` tabbable: on recharts 3.11.0, Tab stopped 12 times inside
+the dashboard's charts with nothing to act on. jsdom has no such behavior, so
+[`chart-accessible-names.test.tsx`](../app/tests/unit/components/chart-accessible-names.test.tsx)
+passes on either version, and a count of `[tabindex]` attributes points the wrong
+way, because the fix adds `tabindex="-1"` to every layer. The spec walks Tab until
+focus wraps, on `/dashboard` (no stop inside a chart) and `/dashboard/liabilities`
+(one stop on each chart's `svg.recharts-surface`, which recharts makes focusable
+for keyboard access). Like `csp.spec.ts`, it writes nothing to the database and
+reuses the saved session.
 
 ### How it runs
 
