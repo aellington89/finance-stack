@@ -371,11 +371,11 @@ export const recurringTransactions = pgTable("recurring_transactions", {
 // The foreign key is CASCADE, unlike recurring_transactions' RESTRICT: a
 // stopped budget's history must not block deleting its category forever.
 // deleteTransactionCategory() refuses while a budget is in force, inside the
-// delete's transaction (lib/actions/categories.ts). A
-// category in use by any transaction can't be deleted at all, so the history
-// it takes judged only $0 months. The UNIQUE indexes the key, and a backward
-// scan of it serves capsInForceOn()'s DISTINCT ON with no sort, so the table
-// needs no other index.
+// delete's transaction (lib/actions/categories.ts). A category in use by any
+// transaction can't be deleted at all, so the history it takes judged only $0
+// months. The UNIQUE indexes the key, and a backward scan of it serves
+// capsInForceOn()'s DISTINCT ON with no sort, so the table needs no other
+// index.
 export const budgetCaps = pgTable("budget_caps", {
 	budgetCapId: integer("budget_cap_id").primaryKey().generatedAlwaysAsIdentity(),
 	transactionCategoryId: integer("transaction_category_id").notNull(),
