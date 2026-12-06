@@ -9,6 +9,7 @@ import {
   auditLog,
   balanceTransfers,
   recurringTransactions,
+  budgetCaps,
 } from "@/drizzle/schema";
 import {
   submitTransaction,
@@ -551,5 +552,34 @@ describe("audit logging — recurring transactions (Issue #135)", () => {
     expect(rows[0].afterData).toMatchObject({ cadence: "monthly", anchor_date: "2031-01-15", is_active: true });
     expect(rows[1].changedColumns).toEqual(["amount"]);
     expect(rows[2].beforeData).toMatchObject({ recurring_transaction_id: template.id });
+  });
+});
+
+describe("audit logging — budget caps (Issue #542)", () => {
+  // The trigger alone, from the test's own connection: the budget actions and
+  // the category delete that attribute these rows to a user come in part 2.
+  it("audits each insert, update and delete on budget_caps, a cascaded delete included", async () => {
+    const [category] = await db
+      .insert(transactionCategories)
+      .values({ transactionCategory: CATEGORY_NAME })
+      .returning({ id: transactionCategories.transactionCategoryId });
+    const [cap] = await db
+      .insert(budgetCaps)
+      .values({ transactionCategoryId: category.id, startsOn: "2020-03-01", period: "month", amount: "600.00" })
+      .returning({ id: budgetCaps.budgetCapId });
+    await db.update(budgetCaps).set({ amount: "650.00" }).where(eq(budgetCaps.budgetCapId, cap.id));
+    // ON DELETE CASCADE deletes the cap row by row, so the trigger fires for it.
+    await db.delete(transactionCategories).where(eq(transactionCategories.transactionCategoryId, category.id));
+
+    const rows = await auditRowsFor("budget_caps", cap.id);
+    expect(rows.map((r) => r.action)).toEqual(["INSERT", "UPDATE", "DELETE"]);
+    expect(rows[0].afterData).toMatchObject({
+      budget_cap_id: cap.id,
+      transaction_category_id: category.id,
+      starts_on: "2020-03-01",
+      period: "month",
+    });
+    expect(rows[1].changedColumns).toEqual(["amount"]);
+    expect(rows[2].beforeData).toMatchObject({ budget_cap_id: cap.id, transaction_category_id: category.id });
   });
 });

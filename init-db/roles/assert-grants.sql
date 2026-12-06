@@ -111,7 +111,8 @@ BEGIN
     FOREACH t IN ARRAY ARRAY['accounts', 'account_types', 'account_type_categories',
                              'transactions', 'transaction_categories',
                              'transaction_types', 'account_balance_history',
-                             'balance_transfers', 'recurring_transactions']
+                             'balance_transfers', 'recurring_transactions',
+                             'budget_caps']
     LOOP
         IF NOT has_table_privilege('finance_app', t, 'SELECT')
            OR NOT has_table_privilege('finance_app', t, 'INSERT')
@@ -207,6 +208,14 @@ BEGIN
             failures := failures || format('finance_importer can %s recurring_transactions', t);
         END IF;
     END LOOP;
+    -- budget_caps is hand-entered budgets (Issue #542). The importer holds
+    -- nothing here either.
+    FOREACH t IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']
+    LOOP
+        IF has_table_privilege('finance_importer', 'budget_caps', t) THEN
+            failures := failures || format('finance_importer can %s budget_caps', t);
+        END IF;
+    END LOOP;
     IF NOT has_sequence_privilege('finance_importer', txn_seq, 'USAGE') THEN
         failures := failures || 'finance_importer lacks USAGE on the transactions sequence';
     END IF;
@@ -228,6 +237,7 @@ BEGIN
                              'transactions', 'transaction_categories',
                              'transaction_types', 'account_balance_history',
                              'balance_transfers', 'recurring_transactions',
+                             'budget_caps',
                              'v_transactions_full', 'v_account_balances_current',
                              'v_daily_totals', 'v_audit_log']
     LOOP
