@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseChartDate, formatAxisDate, formatLongDate } from "@/lib/format/dates";
+import { parseChartDate, formatAxisDate, formatLongDate, formatMonthYear } from "@/lib/format/dates";
 
 describe("parseChartDate", () => {
   // The whole reason the helper exists: `new Date("2026-04-19")` is parsed as
@@ -40,5 +40,15 @@ describe("formatLongDate", () => {
 
   it("reports the stored day rather than the UTC-shifted one", () => {
     expect(formatLongDate("2027-01-01")).toBe("Jan 1, 2027");
+  });
+});
+
+describe("formatMonthYear", () => {
+  it("renders the full month and year", () => {
+    expect(formatMonthYear("2026-11-01")).toBe("November 2026");
+  });
+
+  it("reports the stored month rather than the UTC-shifted one", () => {
+    expect(formatMonthYear("2027-01-01")).toBe("January 2027");
   });
 });

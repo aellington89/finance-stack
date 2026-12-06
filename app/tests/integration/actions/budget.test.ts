@@ -3,7 +3,7 @@ import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { auditLog, budgetCaps, transactionCategories } from "@/drizzle/schema";
 import { createBudget, stopBudget, updateBudget } from "@/lib/actions/budget";
-import { capsInForceOn } from "@/lib/queries/budgets";
+import { capsInForceOn, getBudgets } from "@/lib/queries/budgets";
 import type { ActionState } from "@/lib/actions/utils";
 import { maxAuditId } from "../audit-watermark";
 
@@ -110,6 +110,24 @@ describe("createBudget()", () => {
 
     expect(result).toEqual({ success: true, errors: {}, message: "Budget saved" });
     expect(await rowsFor(category)).toEqual([{ startsOn: month.first, period: "month", amount: "600.00" }]);
+  });
+
+  it("lists the saved budget on the Budget tab's read, since this month (AC1)", async () => {
+    const category = await createCategory("Budget Actions Test AC1");
+
+    await createBudget(emptyState, form(category, { period: "year", amount: "7200.5" }));
+
+    // What the page renders after the save's revalidation, or a reload.
+    const listed = (await getBudgets()).filter((b) => b.transactionCategoryId === category);
+    expect(listed).toEqual([
+      {
+        transactionCategoryId: category,
+        category: "Budget Actions Test AC1",
+        period: "year",
+        amount: 7200.5,
+        since: month.first,
+      },
+    ]);
   });
 
   it("saves a yearly budget", async () => {

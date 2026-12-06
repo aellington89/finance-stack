@@ -58,7 +58,7 @@ finance-stack/
 │   │       │   │   ├── expenses/page.tsx     #       Expenses drill-down (stub)
 │   │       │   │   ├── investments/page.tsx  #       Investments drill-down (stub)
 │   │       │   │   ├── cash-flow/page.tsx    #       Cash Flow drill-down (stub)
-│   │       │   │   └── budget/page.tsx       #       Budget drill-down (stub)
+│   │       │   │   └── budget/page.tsx       #       Budget — the budgets in force, with add, edit and stop (#542)
 │   │       │   ├── transactions/         #     Transactions:
 │   │       │   │   ├── page.tsx              #       Overview — filter bar + list + new-transaction form
 │   │       │   │   ├── categories/page.tsx   #       Categories drill-down (stub)
@@ -122,6 +122,11 @@ finance-stack/
 │   │   │   ├── liabilities-timeseries-chart.tsx # Stacked area chart of liability balances by category (Recharts)
 │   │   │   ├── debt-waterfall-chart.tsx  # Debt waterfall (Start → Payments → Interest → Other → End) (Recharts)
 │   │   │   └── gauge-badge.tsx           # Custom SVG semicircular gauge with range segments
+│   │   ├── accounting/                   # Personal Accounting components
+│   │   │   ├── budgets-card.tsx          # The Budget tab: budgets in force + add/edit/stop dialogs (#542)
+│   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
+│   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
+│   │   │   └── budget-view.ts            # Period labels and monthHasTurned(), the dialogs' month check; unit-tested (#542)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
 │   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets (2x2) + Liabilities, with per-type + icon
@@ -189,6 +194,7 @@ finance-stack/
 │   │   ├── actions/categories.ts         # Server actions for category/type create, update, delete
 │   │   ├── actions/balance-transfer.ts   # Server actions for balance transfer create, update, delete (#417)
 │   │   ├── actions/recurring-transaction.ts # Server actions for recurring transaction create, update, delete; a save adds what is already due (#135)
+│   │   ├── actions/budget.ts             # Server actions for budget create, update, stop; each change starts this month (#542)
 │   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, balance-at-date, bound IN-list, promo-active interval)
 │   │   ├── queries/_percent.ts           # Shared percent math (round2, pct, pctOrNull) for the drilldown queries
 │   │   ├── queries/accounts.ts           # Account balance queries (ROLLUP aggregation)
@@ -205,6 +211,7 @@ finance-stack/
 │   │   ├── queries/liability-categories.ts # Pinned transaction_category_ids for debt payments and interest expense
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
 │   │   ├── queries/recurring-transactions.ts # The Recurring tab's template list, and the database's today with when it ends (#135)
+│   │   ├── queries/budgets.ts            # capsInForceOn(), the one in-force rule; the Budget tab's list, and the database's month with when it ends (#542)
 │   │   ├── queries/transactions.ts       # Transaction queries (filtered, sorted, form options)
 │   │   ├── queries/date-range.ts         # Shared dateFrom/dateTo URL-param parsing + 30-day default
 │   │   ├── queries/categories.ts         # Queries for all four reference-data tables
@@ -216,6 +223,7 @@ finance-stack/
 │   │   ├── validations/categories.ts     # Zod schemas for category/type forms
 │   │   ├── validations/balance-transfer.ts # Zod schema + the pure link checker for balance transfers (#417)
 │   │   ├── validations/recurring-transaction.ts # Zod schema + the pure schedule checker for recurring transactions (#135)
+│   │   ├── validations/budget.ts         # Zod schemas for the budget actions, and the periods a cap can cover (#542)
 │   │   ├── validations/date-range.ts     # Canonical dateFrom/dateTo validator (format + ordering) + isValidIsoDate
 │   │   ├── validations/id.ts             # parseEntityId()/isEntityId() — the one positive-int4 check for every ID (#179)
 │   │   ├── validations/search-params.ts  # validateFilterParams() — ID lists, amount, descriptions from the URL (#179)
