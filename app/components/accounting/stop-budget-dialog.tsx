@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, type RefObject } from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
 
@@ -29,6 +29,11 @@ interface StopBudgetDialogProps {
   month: BudgetMonth;
   /** The month ended before the dialog opened, so the stop would be refused. */
   monthTurned: boolean;
+  /**
+   * Where focus goes once the stop succeeds: the row, and the Stop button a
+   * close would return it to, go from the list.
+   */
+  focusAfterStop: RefObject<HTMLElement | null>;
 }
 
 function StopButton({ disabled }: { disabled: boolean }) {
@@ -52,6 +57,7 @@ export function StopBudgetDialog({
   budget,
   month,
   monthTurned,
+  focusAfterStop,
 }: StopBudgetDialogProps) {
   const [state, formAction] = useActionState(action, initialState);
 
@@ -67,7 +73,7 @@ export function StopBudgetDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent finalFocus={state.success ? focusAfterStop : true}>
         <DialogHeader>
           <DialogTitle>Stop this budget?</DialogTitle>
           {monthTurned ? (

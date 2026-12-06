@@ -28,6 +28,7 @@ const renderDialog = (action: Action, monthTurned = false, onOpenChange = vi.fn(
       budget={groceries}
       month={MONTH}
       monthTurned={monthTurned}
+      focusAfterStop={{ current: null }}
     />
   );
 

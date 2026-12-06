@@ -121,4 +121,29 @@ describe("BudgetsCard", () => {
     await waitFor(() => expect(stopAction).toHaveBeenCalledTimes(1));
     expect(stopAction.mock.calls[0][1].get("transactionCategoryId")).toBe("5");
   });
+
+  it("focuses Add budget after a stop, since the row and its Stop button go", async () => {
+    const user = userEvent.setup();
+    // The dialog closes on a success that has a message, as the action's has.
+    const stopAction = vi.fn<Action>(async () => ({ success: true, errors: {}, message: "Budget stopped." }));
+    renderCard([budget()], { stopAction });
+    await user.click(screen.getByRole("button", { name: "Stop budget Groceries" }));
+    const dialog = await screen.findByRole("dialog", { name: "Stop this budget?" });
+    await user.click(within(dialog).getByRole("button", { name: "Stop budget" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add budget" })).toHaveFocus());
+  });
+
+  it("returns focus to the row's Stop button when a stop is cancelled", async () => {
+    const user = userEvent.setup();
+    renderCard([budget()]);
+    const stop = screen.getByRole("button", { name: "Stop budget Groceries" });
+    await user.click(stop);
+    const dialog = await screen.findByRole("dialog", { name: "Stop this budget?" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(stop).toHaveFocus());
+  });
 });
