@@ -1,0 +1,124 @@
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { BudgetsCard } from "@/components/accounting/budgets-card";
+import type { Budget, BudgetMonth } from "@/lib/queries/budgets";
+import type { ActionState } from "@/lib/actions/utils";
+
+// Issue #542. All figures synthetic.
+
+type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
+
+const ok = () => vi.fn<Action>(async () => ({ success: true, errors: {}, message: "" }));
+
+const budget = (overrides: Partial<Budget> = {}): Budget => ({
+  transactionCategoryId: 3,
+  category: "Groceries",
+  period: "month",
+  amount: 600,
+  since: "2026-11-01",
+  ...overrides,
+});
+
+const categories = [
+  { id: 3, name: "Groceries" },
+  { id: 5, name: "Dining" },
+];
+
+// The month the page read, and the instant it ends; the tests run an hour
+// before it unless they move the clock.
+const MONTH: BudgetMonth = { month: "2026-12", label: "December 2026", endsAt: Date.UTC(2027, 0, 1) };
+
+const renderCard = (
+  budgets: Budget[],
+  actions: Partial<Record<"createAction" | "updateAction" | "stopAction", ReturnType<typeof ok>>> = {},
+  options = categories
+) =>
+  render(
+    <BudgetsCard
+      budgets={budgets}
+      categories={options}
+      month={MONTH}
+      createAction={actions.createAction ?? ok()}
+      updateAction={actions.updateAction ?? ok()}
+      stopAction={actions.stopAction ?? ok()}
+    />
+  );
+
+beforeEach(() => {
+  const realNow = Date.now.bind(Date);
+  const shift = realNow() - (MONTH.endsAt - 3_600_000);
+  vi.spyOn(Date, "now").mockImplementation(() => realNow() - shift);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("BudgetsCard", () => {
+  it("says there are no budgets and offers Add budget (AC10)", () => {
+    renderCard([]);
+    expect(screen.getByText(/No budgets yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add budget" })).toBeEnabled();
+  });
+
+  it("lists each budget with its period, cap and the month it started, in the order given", () => {
+    renderCard([
+      budget({ transactionCategoryId: 5, category: "Dining", period: "year", amount: 1200.5, since: "2026-12-01" }),
+      budget(),
+    ]);
+    const rows = within(screen.getByRole("table", { name: "Budgets" })).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Dining", "Groceries"]);
+
+    const groceries = screen.getByTestId("budget-3");
+    expect(groceries).toHaveTextContent("Monthly");
+    expect(groceries).toHaveTextContent("$600.00");
+    expect(groceries).toHaveTextContent("November 2026");
+    const dining = screen.getByTestId("budget-5");
+    expect(dining).toHaveTextContent("Yearly");
+    expect(dining).toHaveTextContent("$1,200.50");
+    expect(dining).toHaveTextContent("December 2026");
+  });
+
+  it("disables Add budget once every category has one, and says why, keeping it in the Tab order", async () => {
+    const user = userEvent.setup();
+    renderCard([budget(), budget({ transactionCategoryId: 5, category: "Dining" })]);
+    const add = screen.getByRole("button", { name: "Add budget" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    expect(add).toHaveAccessibleDescription("Every category has a budget.");
+    expect(screen.getByText("Every category has a budget.")).toBeVisible();
+
+    // Reachable by Tab, so its reason is read, but it opens nothing.
+    await user.tab();
+    expect(add).toHaveFocus();
+    await user.click(add);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("returns focus to the row's Edit button when its dialog is cancelled", async () => {
+    const user = userEvent.setup();
+    renderCard([budget()]);
+    const edit = screen.getByRole("button", { name: "Edit budget Groceries" });
+    await user.click(edit);
+    const dialog = await screen.findByRole("dialog", { name: "Edit budget" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(edit).toHaveFocus());
+  });
+
+  it("asks before stopping, for that row's category (AC4)", async () => {
+    const user = userEvent.setup();
+    const stopAction = ok();
+    renderCard([budget(), budget({ transactionCategoryId: 5, category: "Dining" })], { stopAction });
+    await user.click(screen.getByRole("button", { name: "Stop budget Dining" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Stop this budget?" });
+    expect(dialog).toHaveTextContent("Dining has no budget from December 2026 on.");
+    expect(stopAction).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Stop budget" }));
+    await waitFor(() => expect(stopAction).toHaveBeenCalledTimes(1));
+    expect(stopAction.mock.calls[0][1].get("transactionCategoryId")).toBe("5");
+  });
+});
