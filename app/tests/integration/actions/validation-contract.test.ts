@@ -8,6 +8,8 @@ import * as transactionActions from "@/lib/actions/transaction";
 import * as categoryActions from "@/lib/actions/categories";
 import * as balanceTransferActions from "@/lib/actions/balance-transfer";
 import * as recurringTransactionActions from "@/lib/actions/recurring-transaction";
+import * as budgetActions from "@/lib/actions/budget";
+import { auth } from "@/auth";
 import type { ActionState } from "@/lib/actions/utils";
 
 /**
@@ -76,6 +78,13 @@ const RECURRING_FIELDS = {
 };
 
 const RECURRING_ID_FIELDS = ["accountId", "relatedAccountId", "transactionTypeId", "transactionCategoryId"];
+
+const BUDGET_FIELDS = {
+  transactionCategoryId: "1",
+  period: "month",
+  amount: "600.00",
+  loadedMonth: "2030-01",
+};
 
 const REGISTRY: Record<string, ActionCase> = {
   // ── transactions ──
@@ -223,6 +232,23 @@ const REGISTRY: Record<string, ActionCase> = {
     valid: { recurringTransactionId: "1" },
     idFields: ["recurringTransactionId"],
   },
+
+  // ── budgets (Issue #542) ──
+  createBudget: {
+    action: budgetActions.createBudget,
+    valid: BUDGET_FIELDS,
+    idFields: ["transactionCategoryId"],
+  },
+  updateBudget: {
+    action: budgetActions.updateBudget,
+    valid: BUDGET_FIELDS,
+    idFields: ["transactionCategoryId"],
+  },
+  stopBudget: {
+    action: budgetActions.stopBudget,
+    valid: { transactionCategoryId: "1", loadedMonth: "2030-01" },
+    idFields: ["transactionCategoryId"],
+  },
 };
 
 /**
@@ -268,13 +294,14 @@ function expectCleanRejection(result: ActionState) {
 }
 
 describe("server action validation contract", () => {
-  it("covers every action the five modules export", () => {
+  it("covers every action the six modules export", () => {
     const exported = [
       ...exportedActionNames(accountActions),
       ...exportedActionNames(transactionActions),
       ...exportedActionNames(categoryActions),
       ...exportedActionNames(balanceTransferActions),
       ...exportedActionNames(recurringTransactionActions),
+      ...exportedActionNames(budgetActions),
     ].sort();
 
     // Fails when an action is added without a row above. Add the row (and a
@@ -297,6 +324,19 @@ describe("server action validation contract", () => {
   });
 
   describe.each(Object.entries(REGISTRY))("%s", (name, testCase) => {
+    // The session gate (Issue #120) runs before anything else, so a signed-out
+    // call with a valid payload is refused without reaching the database.
+    it("rejects a signed-out call before touching the database", async () => {
+      vi.mocked(auth).mockResolvedValueOnce(null as never);
+      const result = await testCase.action(emptyState, makeFormData(testCase.valid));
+      expect(result).toEqual({
+        success: false,
+        errors: {},
+        message: "You must be signed in to perform this action.",
+      });
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+
     it("rejects an empty payload without driver text", async () => {
       const result = await testCase.action(emptyState, new FormData());
       expectCleanRejection(result);
