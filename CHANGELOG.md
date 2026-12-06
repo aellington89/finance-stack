@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Migration:** backward-compatible
 
+### Added
+
+- **Budgets: set a monthly or yearly spending cap for a category on Personal Accounting → Budget.** ([Issue #542](https://github.com/aellington89/finance-stack/issues/542)) The Budget tab, which said "coming soon", now lists every budget with its period, its cap, and the month that cap started. **Add budget** sets one for a category that has none, **Edit** changes its period and amount, and **Stop** ends it after asking. A budget carries forward each month until you change it. Every change applies from the current month on, so earlier months keep the cap they had, and changing a budget twice in a month keeps only the last change. A category with a budget can't be deleted until the budget is stopped, and every change is in the audit log.
+
+  The month is the database's, which is in UTC, so a new month starts in the evening in US time zones. A dialog left open across that moment won't save into a month it didn't show: it says "The month has changed. Reload to see this month's budgets." [Database → Budgets](docs/database.md#budgets) has the rules, and [ADR 0008](docs/decisions/0008-budget-caps-are-dated-changes-that-carry-forward.md) the reasons. The new `budget_caps` table is readable by Metabase's `finance_bi` role.
+
 ### Fixed
 
 - **Tab no longer stops on the charts' internal drawing layers.** ([PR #538](https://github.com/aellington89/finance-stack/pull/538)) recharts 3.11.0, which 1.7.0 took, made those layers focusable in Chrome, Edge and other Chromium browsers, so Tab stopped on them with nothing to act on: 12 times on the dashboard's charts, and 11 on Liabilities. recharts 3.11.3 takes them out of the Tab order again, so a full Tab cycle through the dashboard falls from 28 stops to 16, and only a chart that offers keyboard access, like the two on Liabilities, takes a stop. 1.7.0's note that Tab crosses a chart in one stop counted `tabindex` attributes, not real stops. The same bump moves `lucide-react` 1.76.0 → 1.87.0 and `tailwind-merge` 3.7.0 → 3.7.3, all three bundled into `finance-app`, and otherwise nothing looks different: on the test data, all 24 dashboard, account and settings pages and the phone-width menu were pixel-identical before and after. tailwind-merge 3.7.3 now drops `whitespace-nowrap` from the Transactions table's truncated cells and the padding from the phone menu's hidden heading, because `truncate` and `sr-only` set those themselves.

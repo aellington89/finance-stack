@@ -153,7 +153,7 @@ Rent, pay, subscriptions and bills repeat on a schedule (Issue #135). A `recurri
 
 Decision record: [0008](decisions/0008-budget-caps-are-dated-changes-that-carry-forward.md), why a cap is kept as dated changes.
 
-A budget is a spending cap on one transaction category, per month or per year (Issue #542). It carries forward with no setup each month, and an earlier month keeps the cap it had. So `budget_caps` doesn't hold budgets: it holds **changes** to them, each with the month it starts. A row sets a `period` (`month` or `year`) and a positive `amount`, or sets neither, which stops the budget from that month on. The budget actions in [`lib/actions/budget.ts`](../app/lib/actions/budget.ts) write it; Issue #542 adds the **Accounting → Budget** tab that calls them in its last part.
+A budget is a spending cap on one transaction category, per month or per year (Issue #542). It carries forward with no setup each month, and an earlier month keeps the cap it had. So `budget_caps` doesn't hold budgets: it holds **changes** to them, each with the month it starts. A row sets a `period` (`month` or `year`) and a positive `amount`, or sets neither, which stops the budget from that month on. The budget actions in [`lib/actions/budget.ts`](../app/lib/actions/budget.ts) write it, called from the **Personal Accounting → Budget** tab ([Using the app](using-the-app.md#set-a-budget)).
 
 | Column | Holds |
 |---|---|

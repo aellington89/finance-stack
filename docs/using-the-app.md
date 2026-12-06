@@ -200,6 +200,39 @@ date it's due.
 - Deleting a recurring transaction keeps the transactions it already recorded.
 - [Database](database.md#recurring-transactions) has the details.
 
+## Set a budget
+
+Set a spending cap for a category, per month or per year, and change or stop it later. A budget
+carries forward each month until you change it.
+
+1. Open **Dashboard**, then **Personal Accounting**, then the **Budget** tab.
+2. Select **Add budget** on **Budgets**.
+3. Choose a **Category**. Only categories without a budget are listed.
+4. Choose a **Period**, **Monthly** or **Yearly**, and enter the **Amount**.
+5. Select **Add**. The budget is listed with its period, its cap, and **Since**, the month the
+   cap started.
+
+**Tips**
+
+- To change a budget's period or amount, select its edit button, then **Save Changes**. Its
+  category can't change.
+- To stop a budget, select its stop button, then **Stop budget**. You can add one for that
+  category again at any time.
+
+**Good to know**
+
+- Every change applies from the current month on, as the dialog says. Earlier months keep the
+  cap they had, and you can't set a cap for an earlier or a later month.
+- Changing a budget twice in one month keeps only the last change. Changing it back to last
+  month's cap leaves it as if you hadn't changed it.
+- The month is the database's, which is in UTC, so a new month starts in the evening in US time
+  zones. A dialog opened after that says "The month has changed. Reload to see this month's
+  budgets." and doesn't save.
+- **Add budget** is unavailable once every category has a budget.
+- A category with a budget can't be deleted. Stop the budget first, and the category's budget
+  history is deleted with it.
+- [Database](database.md#budgets) has the details.
+
 ## Choose a date range
 
 The **Summary**, **Personal Accounting**, and **Work Expenses** tabs, and the **Transactions**
