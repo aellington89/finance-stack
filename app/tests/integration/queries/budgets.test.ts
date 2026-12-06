@@ -1,0 +1,189 @@
+import { describe, it, expect, afterEach } from "vitest";
+import { eq, inArray, sql } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { budgetCaps, transactionCategories } from "@/drizzle/schema";
+import { capsInForceOn } from "@/lib/queries/budgets";
+
+// Issue #542, part 1: the budget_caps table and the one place its "in force"
+// rule is written (ADR 0008). Nothing in the app writes a row yet, so every
+// history here is inserted by hand. Dated in 2020, outside the mock-data
+// window, on categories this file creates and deletes. Deleting a category
+// cascades to its rows, which is also how each test cleans up.
+
+const createdCategoryIds: number[] = [];
+
+afterEach(async () => {
+  if (createdCategoryIds.length === 0) return;
+  await db
+    .delete(transactionCategories)
+    .where(inArray(transactionCategories.transactionCategoryId, createdCategoryIds));
+  createdCategoryIds.length = 0;
+});
+
+async function createCategory(name = "Budget Caps Test"): Promise<number> {
+  const [row] = await db
+    .insert(transactionCategories)
+    .values({ transactionCategory: name })
+    .returning({ id: transactionCategories.transactionCategoryId });
+  createdCategoryIds.push(row.id);
+  return row.id;
+}
+
+type Change = { startsOn: string; period: string | null; amount: string | null };
+
+async function insertCap(categoryId: number, change: Change) {
+  await db.insert(budgetCaps).values({ transactionCategoryId: categoryId, ...change });
+}
+
+const set = (startsOn: string, period: string, amount: string): Change => ({ startsOn, period, amount });
+const stop = (startsOn: string): Change => ({ startsOn, period: null, amount: null });
+
+type InForce = { transaction_category_id: number; starts_on: string; period: string | null; amount: string | null };
+
+/** The rows capsInForceOn() gives for these categories on a date, by category. */
+async function inForceOn(date: string, categoryIds: number[]): Promise<InForce[]> {
+  const result = await db.execute<InForce>(sql`
+    SELECT c.transaction_category_id, c.starts_on::text AS starts_on, c.period, c.amount::text AS amount
+    FROM ${capsInForceOn(sql`${date}`)} c
+    WHERE c.transaction_category_id IN (${sql.join(categoryIds.map((id) => sql`${id}`), sql`, `)})
+    ORDER BY c.transaction_category_id
+  `);
+  return result.rows;
+}
+
+/** The cap in force for one category on a date, or undefined when it has no row yet. */
+async function capOn(date: string, categoryId: number): Promise<InForce | undefined> {
+  const rows = await inForceOn(date, [categoryId]);
+  expect(rows.length).toBeLessThanOrEqual(1);
+  return rows[0];
+}
+
+describe("capsInForceOn()", () => {
+  it("gives no row for a category with no changes", async () => {
+    const category = await createCategory();
+    expect(await capOn("2020-06-15", category)).toBeUndefined();
+  });
+
+  it("puts a cap in force from its month's first day, and not the day before", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-03-01", "month", "600.00"));
+
+    expect(await capOn("2020-02-29", category)).toBeUndefined();
+    expect(await capOn("2020-03-01", category)).toMatchObject({
+      starts_on: "2020-03-01",
+      period: "month",
+      amount: "600.00",
+    });
+    // And it carries forward with no further rows.
+    expect(await capOn("2021-11-30", category)).toMatchObject({ starts_on: "2020-03-01", amount: "600.00" });
+  });
+
+  it("takes the latest change on or before the date, as a period switch does", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertCap(category, set("2020-04-01", "year", "7000.00"));
+
+    // The last day of a month still sees that month's cap.
+    expect(await capOn("2020-03-31", category)).toMatchObject({ period: "month", amount: "600.00" });
+    expect(await capOn("2020-04-01", category)).toMatchObject({
+      starts_on: "2020-04-01",
+      period: "year",
+      amount: "7000.00",
+    });
+  });
+
+  it("reads a stop as a row with no period and no amount", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertCap(category, stop("2020-03-01"));
+
+    expect(await capOn("2020-03-10", category)).toEqual({
+      transaction_category_id: category,
+      starts_on: "2020-03-01",
+      period: null,
+      amount: null,
+    });
+  });
+
+  it("follows a gap: set, stopped, then set again", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertCap(category, stop("2020-03-01"));
+    await insertCap(category, set("2020-06-01", "month", "450.50"));
+
+    expect(await capOn("2020-02-15", category)).toMatchObject({ starts_on: "2020-01-01", amount: "600.00" });
+    expect(await capOn("2020-04-15", category)).toMatchObject({ starts_on: "2020-03-01", amount: null });
+    expect(await capOn("2020-06-15", category)).toMatchObject({ starts_on: "2020-06-01", amount: "450.50" });
+  });
+
+  it("gives one row per category, each from its own history", async () => {
+    const groceries = await createCategory("Budget Caps Test A");
+    const dining = await createCategory("Budget Caps Test B");
+    await insertCap(groceries, set("2020-01-01", "month", "600.00"));
+    await insertCap(groceries, set("2020-05-01", "month", "650.00"));
+    await insertCap(dining, set("2020-03-01", "year", "1200.00"));
+
+    expect(await inForceOn("2020-04-15", [groceries, dining])).toEqual([
+      { transaction_category_id: groceries, starts_on: "2020-01-01", period: "month", amount: "600.00" },
+      { transaction_category_id: dining, starts_on: "2020-03-01", period: "year", amount: "1200.00" },
+    ]);
+  });
+});
+
+describe("budget_caps constraints", () => {
+  it("refuses a change that doesn't start on the first of a month", async () => {
+    const category = await createCategory();
+    await expect(insertCap(category, set("2020-03-15", "month", "600.00"))).rejects.toMatchObject({
+      cause: { code: "23514", constraint: "budget_caps_starts_on_month" },
+    });
+  });
+
+  it("refuses a period without an amount, and an amount without a period", async () => {
+    const category = await createCategory();
+    await expect(
+      insertCap(category, { startsOn: "2020-03-01", period: "month", amount: null })
+    ).rejects.toMatchObject({ cause: { code: "23514", constraint: "budget_caps_stop_pair" } });
+    await expect(
+      insertCap(category, { startsOn: "2020-03-01", period: null, amount: "600.00" })
+    ).rejects.toMatchObject({ cause: { code: "23514", constraint: "budget_caps_stop_pair" } });
+  });
+
+  it("refuses a period other than month or year", async () => {
+    const category = await createCategory();
+    await expect(insertCap(category, set("2020-03-01", "week", "600.00"))).rejects.toMatchObject({
+      cause: { code: "23514", constraint: "budget_caps_period_check" },
+    });
+  });
+
+  it("refuses an amount of zero or less", async () => {
+    const category = await createCategory();
+    for (const amount of ["0", "-1"]) {
+      await expect(insertCap(category, set("2020-03-01", "month", amount))).rejects.toMatchObject({
+        cause: { code: "23514", constraint: "budget_caps_amount_positive" },
+      });
+    }
+  });
+
+  it("refuses a second change for the same category and month", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-03-01", "month", "600.00"));
+    await expect(insertCap(category, stop("2020-03-01"))).rejects.toMatchObject({
+      cause: { code: "23505", constraint: "budget_caps_category_starts_on_key" },
+    });
+  });
+
+  it("deletes a category's history with the category", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertCap(category, stop("2020-03-01"));
+
+    await db.delete(transactionCategories).where(eq(transactionCategories.transactionCategoryId, category));
+    createdCategoryIds.splice(createdCategoryIds.indexOf(category), 1);
+
+    const left = await db
+      .select({ id: budgetCaps.budgetCapId })
+      .from(budgetCaps)
+      .where(eq(budgetCaps.transactionCategoryId, category));
+    expect(left).toEqual([]);
+  });
+});

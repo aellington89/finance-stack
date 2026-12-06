@@ -352,6 +352,58 @@ export const recurringTransactions = pgTable("recurring_transactions", {
 	check("recurring_transactions_end_not_before_anchor", sql`end_date IS NULL OR end_date >= anchor_date`),
 	check("recurring_transactions_related_differs", sql`related_account_id IS NULL OR related_account_id <> account_id`),
 ]);
+
+// One row per change to a category's budget (Issue #542, ADR 0008): the month
+// the change starts, and either a period and a positive amount, or neither,
+// which stops the budget from that month on. A row is a change, not a budget:
+// a budget carries forward from its row until the category's next one.
+//
+// The cap in force on a date is the category's row with the latest starts_on
+// on or before it; none, or a stop, means no budget. Ask that through
+// capsInForceOn() in lib/queries/budgets.ts rather than restating it. A period
+// is judged by the cap in force on its last day.
+//
+// The app writes only the current month's row (replacing an earlier change
+// this month, or deleting it when the result equals last month's cap), so
+// earlier months keep the cap they had. There is no budget id: a budget's
+// identity is its category.
+//
+// The foreign key is CASCADE, unlike recurring_transactions' RESTRICT: a
+// stopped budget's history must not block deleting its category forever.
+// The budget actions (Issue #542, part 2) also make deleteTransactionCategory()
+// refuse while a budget is in force, inside the delete's transaction. A
+// category in use by any transaction can't be deleted at all, so the history
+// it takes judged only $0 months. The UNIQUE
+// indexes the key and serves the "latest on or before" read, so the table
+// needs no other index.
+export const budgetCaps = pgTable("budget_caps", {
+	budgetCapId: integer("budget_cap_id").primaryKey().generatedAlwaysAsIdentity(),
+	transactionCategoryId: integer("transaction_category_id").notNull(),
+	// Always the first of a month.
+	startsOn: date("starts_on").notNull(),
+	// NULL together with amount: the budget stops from starts_on.
+	period: text(),
+	amount: numeric({ precision: 15, scale: 2 }),
+}, (table) => [
+	unique("budget_caps_category_starts_on_key").on(table.transactionCategoryId, table.startsOn),
+	foreignKey({
+			columns: [table.transactionCategoryId],
+			foreignColumns: [transactionCategories.transactionCategoryId],
+			name: "budget_caps_transaction_category_id_fkey"
+		}).onDelete("cascade"),
+	// Truncated as a timestamp, not the timestamptz a bare date would resolve
+	// to, so the check doesn't depend on the session's TimeZone.
+	check("budget_caps_starts_on_month", sql`starts_on = date_trunc('month', starts_on::timestamp)::date`),
+	// Written as an equality between two booleans, like
+	// import_log_error_text_check, so it rejects both halves.
+	check("budget_caps_stop_pair", sql`(period IS NULL) = (amount IS NULL)`),
+	// Spelled out, for the reason given on
+	// transaction_categories_reporting_role_check: sql.raw is banned repo-wide.
+	// The app's list of periods arrives with the budget actions (Issue #542,
+	// part 2), with a unit test that pins the two lists equal.
+	check("budget_caps_period_check", sql`period = ANY (ARRAY['month'::text, 'year'::text])`),
+	check("budget_caps_amount_positive", sql`amount > 0`),
+]);
 export const vTransactionsFull = pgView("v_transactions_full", {	transactionId: integer("transaction_id"),
 	transactionDescription: text("transaction_description"),
 	transactionDate: date("transaction_date"),
