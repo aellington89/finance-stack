@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   accountTypeCategories,
+  budgetCaps,
   transactionCategories,
   transactionTypes,
 } from "@/drizzle/schema";
@@ -18,6 +19,7 @@ import {
 import { OPENING_BALANCE_CATEGORY } from "@/lib/constants/reference-ids";
 import { REPORTING_ROLE_KEYS } from "@/lib/constants/reporting-roles";
 import { auditRowsSince, maxAuditId } from "../audit-watermark";
+import { gate, waitForBlockedSessions } from "../blocked-sessions";
 
 // Behavioural coverage for the protection guards added in Issue #109. Before
 // this file the six lookup mutators were exercised only by the validation
@@ -409,5 +411,85 @@ describe("protection generalises across the lookup tables", () => {
       .from(accountTypeCategories)
       .where(eq(accountTypeCategories.accountTypeCategoryId, 5));
     expect(row.name).toBe("Current Liability");
+  });
+});
+
+describe("deleteTransactionCategory — budgets (Issue #542, AC7)", () => {
+  const REFUSAL = {
+    success: false,
+    errors: {},
+    message: "Cannot delete: this category has a budget. Stop the budget first.",
+  };
+
+  async function budgetedCategory(changes: { startsOn: string; period: string | null; amount: string | null }[]) {
+    const [row] = await db
+      .insert(transactionCategories)
+      .values({ transactionCategory: "Budget Guard Probe" })
+      .returning({ id: transactionCategories.transactionCategoryId });
+    createdCategoryIds.push(row.id);
+    for (const change of changes) {
+      await db.insert(budgetCaps).values({ transactionCategoryId: row.id, ...change });
+    }
+    return row.id;
+  }
+
+  const capRows = (id: number) =>
+    db.select({ id: budgetCaps.budgetCapId }).from(budgetCaps).where(eq(budgetCaps.transactionCategoryId, id));
+
+  it("refuses while a budget is in force, keeping the category and its history", async () => {
+    // Set in 2020, it carries forward to today.
+    const id = await budgetedCategory([{ startsOn: "2020-01-01", period: "month", amount: "600.00" }]);
+
+    const result = await deleteTransactionCategory(emptyState, makeFormData({ transactionCategoryId: String(id) }));
+
+    expect(result).toEqual(REFUSAL);
+    expect(await categoryName(id)).toBe("Budget Guard Probe");
+    expect(await capRows(id)).toHaveLength(1);
+  });
+
+  it("deletes a category whose budget is stopped, and its budget history with it", async () => {
+    const id = await budgetedCategory([
+      { startsOn: "2020-01-01", period: "month", amount: "600.00" },
+      { startsOn: "2020-03-01", period: null, amount: null },
+    ]);
+
+    const result = await deleteTransactionCategory(emptyState, makeFormData({ transactionCategoryId: String(id) }));
+
+    expect(result).toEqual({ success: true, errors: {}, message: "Category deleted" });
+    expect(await categoryName(id)).toBeUndefined();
+    expect(await capRows(id)).toEqual([]);
+  });
+
+  it("refuses when a budget save holding the category commits while the delete waits", async () => {
+    // The delete must block on the category's lock *before* the cap commits.
+    // Committed first, the cap would be refused by a guard outside the
+    // delete's transaction too; committed after, only a guard inside it, after
+    // its FOR UPDATE, sees the cap rather than cascading it away.
+    const id = await budgetedCategory([]);
+    const holdSave = gate();
+    const saveLocked = gate();
+
+    const save = db.transaction(async (tx) => {
+      await tx.execute(sql`
+        SELECT 1 FROM transaction_categories WHERE transaction_category_id = ${id} FOR NO KEY UPDATE
+      `);
+      await tx.insert(budgetCaps).values({ transactionCategoryId: id, startsOn: "2020-01-01", period: "month", amount: "600.00" });
+      saveLocked.open();
+      await holdSave.wait;
+    });
+
+    await saveLocked.wait;
+    const deleting = deleteTransactionCategory(emptyState, makeFormData({ transactionCategoryId: String(id) }));
+    try {
+      await waitForBlockedSessions(1);
+    } finally {
+      // Released even when the wait fails, or cleanup would block on the lock.
+      holdSave.open();
+      await save;
+    }
+
+    expect(await deleting).toEqual(REFUSAL);
+    expect(await categoryName(id)).toBe("Budget Guard Probe");
+    expect(await capRows(id)).toHaveLength(1);
   });
 });

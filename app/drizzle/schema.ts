@@ -370,12 +370,12 @@ export const recurringTransactions = pgTable("recurring_transactions", {
 //
 // The foreign key is CASCADE, unlike recurring_transactions' RESTRICT: a
 // stopped budget's history must not block deleting its category forever.
-// The budget actions (Issue #542, part 2) also make deleteTransactionCategory()
-// refuse while a budget is in force, inside the delete's transaction. A
-// category in use by any transaction can't be deleted at all, so the history
-// it takes judged only $0 months. The UNIQUE indexes the key, and a backward
-// scan of it serves capsInForceOn()'s DISTINCT ON with no sort, so the table
-// needs no other index.
+// deleteTransactionCategory() refuses while a budget is in force, inside the
+// delete's transaction (lib/actions/categories.ts). A category in use by any
+// transaction can't be deleted at all, so the history it takes judged only $0
+// months. The UNIQUE indexes the key, and a backward scan of it serves
+// capsInForceOn()'s DISTINCT ON with no sort, so the table needs no other
+// index.
 export const budgetCaps = pgTable("budget_caps", {
 	budgetCapId: integer("budget_cap_id").primaryKey().generatedAlwaysAsIdentity(),
 	transactionCategoryId: integer("transaction_category_id").notNull(),
@@ -399,8 +399,8 @@ export const budgetCaps = pgTable("budget_caps", {
 	check("budget_caps_stop_pair", sql`(period IS NULL) = (amount IS NULL)`),
 	// Spelled out, for the reason given on
 	// transaction_categories_reporting_role_check: sql.raw is banned repo-wide.
-	// The app's list of periods arrives with the budget actions (Issue #542,
-	// part 2), with a unit test that pins the two lists equal.
+	// tests/unit/validations/budget.test.ts pins it equal to BUDGET_PERIODS in
+	// lib/validations/budget.ts.
 	check("budget_caps_period_check", sql`period = ANY (ARRAY['month'::text, 'year'::text])`),
 	check("budget_caps_amount_positive", sql`amount > 0`),
 ]);

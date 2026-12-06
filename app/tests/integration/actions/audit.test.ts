@@ -18,7 +18,7 @@ import {
   deleteTransaction,
 } from "@/lib/actions/transaction";
 import { createAccount } from "@/lib/actions/account";
-import { createTransactionCategory } from "@/lib/actions/categories";
+import { createTransactionCategory, deleteTransactionCategory } from "@/lib/actions/categories";
 import {
   createBalanceTransfer,
   updateBalanceTransfer,
@@ -31,6 +31,7 @@ import {
   updateRecurringTransaction,
   deleteRecurringTransaction,
 } from "@/lib/actions/recurring-transaction";
+import { createBudget, stopBudget, updateBudget } from "@/lib/actions/budget";
 import { maxAuditId } from "../audit-watermark";
 
 // The session vitest-setup.ts installs by default.
@@ -556,8 +557,8 @@ describe("audit logging — recurring transactions (Issue #135)", () => {
 });
 
 describe("audit logging — budget caps (Issue #542)", () => {
-  // The trigger alone, from the test's own connection: the budget actions and
-  // the category delete that attribute these rows to a user come in part 2.
+  // The trigger alone, from the test's own connection. The cases after it go
+  // through the actions, which name the signed-in user.
   it("audits each insert, update and delete on budget_caps, a cascaded delete included", async () => {
     const [category] = await db
       .insert(transactionCategories)
@@ -581,5 +582,71 @@ describe("audit logging — budget caps (Issue #542)", () => {
     });
     expect(rows[1].changedColumns).toEqual(["amount"]);
     expect(rows[2].beforeData).toMatchObject({ budget_cap_id: cap.id, transaction_category_id: category.id });
+  });
+
+  async function auditCategory(): Promise<number> {
+    const [category] = await db
+      .insert(transactionCategories)
+      .values({ transactionCategory: CATEGORY_NAME })
+      .returning({ id: transactionCategories.transactionCategoryId });
+    return category.id;
+  }
+
+  function expectSessionActor(rows: { actorSource: string; actorUserId: string | null; actorLabel: string | null }[]) {
+    for (const row of rows) {
+      expect(row.actorSource).toBe("app");
+      expect(row.actorUserId).toBe(SESSION_USER_ID);
+      expect(row.actorLabel).toBe(SESSION_USER_NAME);
+    }
+  }
+
+  it("attributes each budget action's row to the signed-in user (AC8)", async () => {
+    const categoryId = await auditCategory();
+    const loaded = await db.execute<{ month: string }>(sql`SELECT to_char(CURRENT_DATE, 'YYYY-MM') AS month`);
+    const fields = { transactionCategoryId: String(categoryId), loadedMonth: loaded.rows[0].month };
+
+    // With no cap last month: added (INSERT), edited (the upsert's UPDATE), then
+    // stopped, which leaves no change this month (DELETE).
+    expect(await createBudget(emptyState, makeFormData({ ...fields, period: "month", amount: "600" }))).toMatchObject({
+      success: true,
+    });
+    expect(await updateBudget(emptyState, makeFormData({ ...fields, period: "year", amount: "7200" }))).toMatchObject({
+      success: true,
+    });
+    expect(await stopBudget(emptyState, makeFormData(fields))).toMatchObject({ success: true });
+
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.tableName, "budget_caps"), gt(auditLog.auditId, auditWatermark)))
+      .orderBy(auditLog.auditId);
+    expect(rows.map((r) => r.action)).toEqual(["INSERT", "UPDATE", "DELETE"]);
+    expect(new Set(rows.map((r) => r.rowPk)).size).toBe(1);
+    expectSessionActor(rows);
+    expect(rows[0].afterData).toMatchObject({ transaction_category_id: categoryId, period: "month" });
+    expect(rows[1].changedColumns).toEqual(["amount", "period"]);
+  });
+
+  it("attributes a delete's cascade to its caps to the signed-in user (AC8)", async () => {
+    const categoryId = await auditCategory();
+    await db.insert(budgetCaps).values([
+      { transactionCategoryId: categoryId, startsOn: "2020-01-01", period: "month", amount: "600.00" },
+      { transactionCategoryId: categoryId, startsOn: "2020-03-01", period: null, amount: null },
+    ]);
+    const watermark = await maxAuditId();
+
+    const result = await deleteTransactionCategory(
+      emptyState,
+      makeFormData({ transactionCategoryId: String(categoryId) })
+    );
+    expect(result.success).toBe(true);
+
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.tableName, "budget_caps"), gt(auditLog.auditId, watermark)))
+      .orderBy(auditLog.auditId);
+    expect(rows.map((r) => r.action)).toEqual(["DELETE", "DELETE"]);
+    expectSessionActor(rows);
   });
 });
