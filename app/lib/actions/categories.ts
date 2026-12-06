@@ -12,7 +12,7 @@ import {
   accounts,
   recurringTransactions,
 } from "@/drizzle/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   entityNameSchema,
   accountTypeSchema,
@@ -23,6 +23,7 @@ import { type ActionState, buildFieldErrors } from "@/lib/actions/utils";
 import { actionFailure } from "@/lib/actions/failure";
 import { requireActionUser, requireAdminUser } from "@/lib/auth/guard";
 import { protectionFor, protectionRefusal } from "@/lib/constants/protected-rows";
+import { capsInForceOn } from "@/lib/queries/budgets";
 
 // Every write below goes through auditedTransaction() even where it is a single
 // statement: that helper is what names the actor for the audit trigger, and a
@@ -188,9 +189,35 @@ export async function deleteTransactionCategory(
       };
     }
 
+    // Budgets (Issue #542) are the one check inside the delete's transaction.
+    // The checks above have RESTRICT behind them; budget_caps is CASCADE, so a
+    // budget saved between a check here and the DELETE would vanish with the
+    // category. Locking the row first makes this delete and a budget save
+    // (which takes FOR NO KEY UPDATE) take turns: a save that commits first is
+    // seen below, and one that comes after finds the category gone. A stopped
+    // budget's history cascades away with the category.
+    let hasBudget = false;
     await auditedTransaction(async (tx) => {
+      await tx.execute(sql`
+        SELECT 1 FROM transaction_categories WHERE transaction_category_id = ${id} FOR UPDATE
+      `);
+      const inForce = await tx.execute(sql`
+        SELECT 1 FROM ${capsInForceOn(sql`CURRENT_DATE`)} c
+        WHERE c.transaction_category_id = ${id} AND c.amount IS NOT NULL
+      `);
+      hasBudget = inForce.rows.length > 0;
+      if (hasBudget) return;
+
       await tx.delete(transactionCategories).where(eq(transactionCategories.transactionCategoryId, id));
     });
+
+    if (hasBudget) {
+      return {
+        success: false,
+        errors: {},
+        message: "Cannot delete: this category has a budget. Stop the budget first.",
+      };
+    }
   } catch (error) {
     return actionFailure("deleteTransactionCategory", error, "Failed to delete category. Please try again.");
   }
