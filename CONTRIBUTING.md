@@ -446,9 +446,10 @@ the other three's findings in the same run rather than across four.
    importer image stopped shipping pip, and the last six, copies npm itself
    vendors inside `finance-migrate`, went when a pinned npm shipped fixed ones
    ([#441](https://github.com/aellington89/finance-stack/issues/441)). It holds
-   nineteen today, all for the tar that npm vendors, which no npm release had
+   twenty today, all for the tar that npm vendors, which no npm release had
    fixed when [PR #520](https://github.com/aellington89/finance-stack/pull/520)
-   added seventeen of them; two more followed on 2026-12-04. Read those before
+   added seventeen of them; two more followed on 2026-12-04 and one on
+   2026-12-06. Read those before
    adding another — yours may already be covered, as three of the four added in
    [#291](https://github.com/aellington89/finance-stack/issues/291) were by an
    entry already sitting there for the same fixed version.
