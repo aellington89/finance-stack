@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { sql } from "drizzle-orm";
 import { auditedTransaction, type Tx } from "@/lib/db/audited";
 import { budgetCaps } from "@/drizzle/schema";
-import { budgetFormSchema, budgetStopSchema, type BudgetPeriod } from "@/lib/validations/budget";
+import {
+  MONTH_CHANGED_MESSAGE,
+  budgetFormSchema,
+  budgetStopSchema,
+  type BudgetPeriod,
+} from "@/lib/validations/budget";
 import { capsInForceOn } from "@/lib/queries/budgets";
 import { type ActionState, buildFieldErrors } from "@/lib/actions/utils";
 import { actionFailure } from "@/lib/actions/failure";
@@ -32,8 +37,6 @@ import { requireActionUser } from "@/lib/auth/guard";
 // registry row.
 
 const BUDGET_PATH = "/dashboard/accounting/budget";
-
-const MONTH_CHANGED = "The month has changed. Reload to see this month's budgets.";
 
 /** The first day of the month holding CURRENT_DATE, independent of TimeZone. */
 const THIS_MONTH = sql`date_trunc('month', CURRENT_DATE::timestamp)::date`;
@@ -65,7 +68,7 @@ async function saveChange(
 ): Promise<ActionState | null> {
   const month = await tx.execute<{ month: string }>(sql`SELECT to_char(CURRENT_DATE, 'YYYY-MM') AS month`);
   if (month.rows[0].month !== loadedMonth) {
-    return { success: false, errors: {}, message: MONTH_CHANGED };
+    return { success: false, errors: {}, message: MONTH_CHANGED_MESSAGE };
   }
 
   const category = await tx.execute(sql`

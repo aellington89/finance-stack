@@ -2,11 +2,11 @@ import { describe, it, expect, afterEach } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { budgetCaps, transactionCategories } from "@/drizzle/schema";
-import { capsInForceOn } from "@/lib/queries/budgets";
+import { capsInForceOn, getBudgetMonth, getBudgets } from "@/lib/queries/budgets";
 
-// Issue #542, part 1: the budget_caps table and the one place its "in force"
-// rule is written (ADR 0008). Nothing in the app writes a row yet, so every
-// history here is inserted by hand. Dated in 2020, outside the mock-data
+// Issue #542: the budget_caps table, the one place its "in force" rule is
+// written (ADR 0008), and the Budget tab's reads. Every history here is
+// inserted by hand, so a test can place a change in any month. Dated in 2020, outside the mock-data
 // window, on categories this file creates and deletes. Deleting a category
 // cascades to its rows, which is also how each test cleans up.
 
@@ -217,5 +217,61 @@ describe("budget_caps constraints", () => {
       .from(budgetCaps)
       .where(eq(budgetCaps.transactionCategoryId, category));
     expect(left).toEqual([]);
+  });
+});
+
+/** This month's first day, as CURRENT_DATE gives it. */
+async function thisMonthFirst(): Promise<string> {
+  const result = await db.execute<{ first: string }>(
+    sql`SELECT date_trunc('month', CURRENT_DATE::timestamp)::date::text AS first`
+  );
+  return result.rows[0].first;
+}
+
+describe("getBudgets() (AC1)", () => {
+  it("lists the caps in force today by category name, leaving out stops and categories never set", async () => {
+    const first = await thisMonthFirst();
+    const zulu = await createCategory("Budget Caps Test Zulu");
+    const alpha = await createCategory("Budget Caps Test Alpha");
+    const stopped = await createCategory("Budget Caps Test Stopped");
+    const never = await createCategory("Budget Caps Test Never");
+    // Set long ago and carried forward with no further rows.
+    await insertCap(zulu, set("2020-01-01", "month", "600.00"));
+    // Changed this month: "Since" is this month.
+    await insertCap(alpha, set("2020-01-01", "month", "100.00"));
+    await insertCap(alpha, set(first, "year", "7200.50"));
+    await insertCap(stopped, set("2020-01-01", "month", "50.00"));
+    await insertCap(stopped, stop("2021-01-01"));
+
+    const mine = [zulu, alpha, stopped, never];
+    const listed = (await getBudgets()).filter((b) => mine.includes(b.transactionCategoryId));
+    expect(listed).toEqual([
+      { transactionCategoryId: alpha, category: "Budget Caps Test Alpha", period: "year", amount: 7200.5, since: first },
+      { transactionCategoryId: zulu, category: "Budget Caps Test Zulu", period: "month", amount: 600, since: "2020-01-01" },
+    ]);
+  });
+});
+
+describe("getBudgetMonth()", () => {
+  it("is CURRENT_DATE's month, its name, and the instant the next month starts in the database's time zone", async () => {
+    const { month, label, endsAt } = await getBudgetMonth();
+
+    const expected = await db.execute<{ month: string; label: string; before: string; at: string }>(sql`
+      SELECT to_char(CURRENT_DATE, 'YYYY-MM') AS month,
+             to_char(CURRENT_DATE, 'FMMonth YYYY') AS label,
+             to_char(to_timestamp(${endsAt - 1}::float8 / 1000), 'YYYY-MM') AS before,
+             to_char(to_timestamp(${endsAt}::float8 / 1000), 'YYYY-MM-DD HH24:MI:SS.MS') AS at
+    `);
+    const row = expected.rows[0];
+    expect(month).toBe(row.month);
+    expect(label).toBe(row.label);
+    expect(label).toMatch(/^[A-Z][a-z]+ \d{4}$/);
+    // A millisecond before endsAt is still this month; endsAt is midnight on
+    // the next month's first day.
+    expect(row.before).toBe(month);
+    const [y, m] = month.split("-").map(Number);
+    const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+    expect(row.at).toBe(`${next}-01 00:00:00.000`);
+    expect(endsAt).toBeGreaterThan(Date.now());
   });
 });

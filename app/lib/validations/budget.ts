@@ -18,6 +18,12 @@ export const BUDGET_PERIODS = ["month", "year"] as const;
 
 export type BudgetPeriod = (typeof BUDGET_PERIODS)[number];
 
+/**
+ * Why a save for a month that has since ended is refused: the actions return
+ * it, and a dialog opened after the month ends shows it in place of saving.
+ */
+export const MONTH_CHANGED_MESSAGE = "The month has changed. Reload to see this month's budgets.";
+
 const AMOUNT_MESSAGE = "Enter a positive dollar amount (e.g. 600 or 99.50)";
 const RELOAD_MESSAGE = "Reload the page and try again";
 

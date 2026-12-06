@@ -25,3 +25,10 @@ export const formatAxisDate = (dateStr: string): string =>
  */
 export const formatLongDate = (dateStr: string): string =>
   format(parseChartDate(dateStr), "MMM d, yyyy");
+
+/**
+ * The month and year — "November 2026" — for a month-start date, such as the
+ * month a budget's cap started (Issue #542).
+ */
+export const formatMonthYear = (dateStr: string): string =>
+  format(parseChartDate(dateStr), "MMMM yyyy");
