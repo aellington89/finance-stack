@@ -177,7 +177,7 @@ FROM (
            transaction_category_id, starts_on, period, amount
     FROM budget_caps
     WHERE starts_on <= CURRENT_DATE
-    ORDER BY transaction_category_id, starts_on DESC
+    ORDER BY transaction_category_id DESC, starts_on DESC
 ) c
 JOIN transaction_categories tc USING (transaction_category_id)
 WHERE c.amount IS NOT NULL

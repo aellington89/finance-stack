@@ -128,6 +128,38 @@ describe("capsInForceOn()", () => {
       { transaction_category_id: dining, starts_on: "2020-03-01", period: "year", amount: "1200.00" },
     ]);
   });
+
+  it("takes a date expression whole, as last month's last day is written", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-03-01", "month", "600.00"));
+    await insertCap(category, set("2020-04-01", "month", "650.00"));
+
+    // Without parentheses around the argument, the cast binds to the 1 alone
+    // (`… - 1::date`), and Postgres can't cast an integer to a date.
+    const lastDayOfMarch = sql`date_trunc('month', ${"2020-04-15"}::date)::date - 1`;
+    const result = await db.execute<{ starts_on: string; amount: string }>(sql`
+      SELECT c.starts_on::text AS starts_on, c.amount::text AS amount
+      FROM ${capsInForceOn(lastDayOfMarch)} c
+      WHERE c.transaction_category_id = ${category}
+    `);
+    expect(result.rows).toEqual([{ starts_on: "2020-03-01", amount: "600.00" }]);
+  });
+
+  it("reads the UNIQUE's index in order, with no sort", async () => {
+    // On a near-empty table the planner would pick a sequential or bitmap
+    // scan, so both are turned off for this transaction only: the question is
+    // whether the index's order serves the DISTINCT ON, not what's cheapest.
+    const plan = await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+      await tx.execute(sql`SET LOCAL enable_bitmapscan = off`);
+      const result = await tx.execute<{ "QUERY PLAN": string }>(
+        sql`EXPLAIN SELECT * FROM ${capsInForceOn(sql`${"2020-06-15"}`)} c`,
+      );
+      return result.rows.map((row) => row["QUERY PLAN"]).join("\n");
+    });
+    expect(plan).toContain("budget_caps_category_starts_on_key");
+    expect(plan).not.toMatch(/Sort/);
+  });
 });
 
 describe("budget_caps constraints", () => {
