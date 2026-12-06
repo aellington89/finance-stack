@@ -117,9 +117,21 @@ describe("BudgetDialog", () => {
       loadedMonth: "2026-12",
     });
 
+    // Groceries is yearly here, so Monthly is a change.
+    await user.click(within(dialog).getByLabelText("Period *"));
+    await user.click(await screen.findByRole("option", { name: "Monthly" }));
+    const amount = within(dialog).getByLabelText("Amount *");
+    await user.clear(amount);
+    await user.type(amount, "7200");
+
     await user.click(within(dialog).getByRole("button", { name: "Save Changes" }));
     await waitFor(() => expect(updateAction).toHaveBeenCalledTimes(1));
-    expect(updateAction.mock.calls[0][1].get("transactionCategoryId")).toBe("3");
+    expect(Object.fromEntries(updateAction.mock.calls[0][1].entries())).toEqual({
+      loadedMonth: "2026-12",
+      transactionCategoryId: "3",
+      period: "month",
+      amount: "7200.00",
+    });
   });
 
   it("says the month has changed, and won't save, when opened after it ends (AC11)", async () => {
