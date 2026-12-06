@@ -198,6 +198,7 @@ erDiagram
     transaction_types ||--o{ recurring_transactions : classifies
     transaction_categories ||--o{ recurring_transactions : categorizes
     recurring_transactions |o..o{ transactions : "added, by id and date"
+    transaction_categories ||--o{ budget_caps : "is capped by"
     users {
         int user_id PK
         text username

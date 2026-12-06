@@ -87,6 +87,10 @@ closed account. Saving a template adds whatever is already due in the same
 transaction, so those rows, like the template's own insert, update and delete,
 are attributed to the person saving.
 
+`budget_caps` (Issue #542, migration 0012) is audited too, a row a category
+delete cascades to included: `ON DELETE CASCADE` deletes row by row, so the
+trigger fires for each, attributed to whoever deleted the category.
+
 Two deliberate exclusions:
 
 - **`account_balance_history`** is derived, not entered. `rebuildAccountBalance()`

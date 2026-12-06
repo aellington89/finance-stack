@@ -86,6 +86,7 @@ finance-stack/
 │   │       ├── 0004_add_audit_log.sql    # audit_log + the audit_row_change() trigger, hand-appended (#180)
 │   │       ├── 0010_add_balance_transfers.sql # balance_transfers + its audit trigger, hand-appended (#417)
 │   │       ├── 0011_add_recurring_transactions.sql # recurring_transactions + the transactions link pair and its UNIQUE; audit trigger hand-appended (#135)
+│   │       ├── 0012_add_budget_caps.sql      # budget_caps, dated changes to each category's cap; audit trigger hand-appended (#542)
 │   │       └── meta/                     # Drizzle migration journal and snapshots
 │   │           ├── _journal.json         # Ordered list of applied migrations (idx, tag, breakpoints)
 │   │           └── 0000_snapshot.json    # Full schema snapshot at the 0000_baseline migration

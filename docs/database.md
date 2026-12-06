@@ -18,6 +18,7 @@ Covers the schema, views, balance-history table, first-launch initialization, th
 | `import_log` | One row per file the importer has attempted, with its sha256 and outcome. Append-only; drives import idempotency and quarantine — see [Importer](importer.md#idempotency) |
 | `balance_transfers` | One row per balance transfer on a liability card: the promo's end date and APR, a link to the transfer's posting, and an optional link to its fee. Everything else is read from the posting — see [Balance transfers](#balance-transfers) |
 | `recurring_transactions` | One row per recurring transaction template (Issue #135) — rent, pay, a subscription: the six fields every transaction it adds will carry, a cadence with an "every N" interval, and the next date it's due. Deleting an account, category or type that a template uses is refused — see [Recurring transactions](#recurring-transactions) |
+| `budget_caps` | One row per change to a category's budget (Issue #542): the month it starts, and a period (`month` or `year`) with a cap, or neither to stop the budget. The cap in force on a date is the category's latest change on or before it — see [Budgets](#budgets) |
 
 ## Views
 
@@ -148,6 +149,43 @@ Rent, pay, subscriptions and bills repeat on a schedule (Issue #135). A `recurri
 
 **If rows stop appearing,** check that `finance-app` is running and that its log says `recurring scheduler started`, then a `recurring schedule ran` line every hour, then look for reported errors. A template that fails is reported as `recurring-schedule failed`, with its `recurring_transaction_id`, and the others still run. Then look for templates that are paused, ended, or on a closed account. One whose `next_run_date` was edited by hand to a date that isn't an occurrence of its anchor fails every run and stays due, until its next date is set back to an occurrence.
 
+## Budgets
+
+Decision record: [0008](decisions/0008-budget-caps-are-dated-changes-that-carry-forward.md), why a cap is kept as dated changes.
+
+A budget is a spending cap on one transaction category, per month or per year (Issue #542). It carries forward with no setup each month, and an earlier month keeps the cap it had. So `budget_caps` doesn't hold budgets: it holds **changes** to them, each with the month it starts. A row sets a `period` (`month` or `year`) and a positive `amount`, or sets neither, which stops the budget from that month on. Issue #542 adds the actions that write it and the **Accounting → Budget** tab in its later parts; until then nothing writes the table.
+
+| Column | Holds |
+|---|---|
+| `transaction_category_id` | The category. A budget has no id of its own: its identity is its category |
+| `starts_on` | The first of the month the change applies from (`budget_caps_starts_on_month`) |
+| `period` | `month` or `year`, or `NULL` with `amount` for a stop (`budget_caps_stop_pair`) |
+| `amount` | The cap, greater than zero (`budget_caps_amount_positive`), or `NULL` for a stop |
+
+**The cap in force** on a date is the category's row with the latest `starts_on` on or before it. None, or a stop, means no budget. A `UNIQUE (transaction_category_id, starts_on)` allows one change per category per month, so a category has at most one cap in force. The rule is written once, as `capsInForceOn()` in [`lib/queries/budgets.ts`](../app/lib/queries/budgets.ts), and every read of "the budgets" goes through it. A month or a year is judged by the cap in force on its last day, or today's for the current one.
+
+**Every change starts this month.** Adding, editing and stopping a budget write the row for the month that holds `CURRENT_DATE` (Postgres's "today", so the month turns at UTC midnight), replacing any change already made this month. When the result equals the cap in force at the end of last month, this month's row is deleted instead, so undoing an edit, or stopping a budget added this month, leaves no history. The app never writes a row for an earlier or later month.
+
+**Deleting a category** with a budget in force will be refused when the budget actions arrive. Once its budget is stopped, the delete cascades to its `budget_caps` rows (`ON DELETE CASCADE`): a category used by any transaction can't be deleted at all, so that history only ever judged $0 months. Every row written or deleted, a cascaded one included, is in the [audit log](audit-log.md#what-is-covered).
+
+**The budgets in force today, in SQL** (Metabase's `finance_bi` can read the table):
+
+```sql
+SELECT tc.transaction_category, c.period, c.amount, c.starts_on AS since
+FROM (
+    SELECT DISTINCT ON (transaction_category_id)
+           transaction_category_id, starts_on, period, amount
+    FROM budget_caps
+    WHERE starts_on <= CURRENT_DATE
+    ORDER BY transaction_category_id, starts_on DESC
+) c
+JOIN transaction_categories tc USING (transaction_category_id)
+WHERE c.amount IS NOT NULL
+ORDER BY tc.transaction_category;
+```
+
+For another month, replace `CURRENT_DATE` with that month's last day.
+
 ## First-launch database initialization
 
 Everything comes from the `migrate` Compose service, which runs after postgres is healthy. The `postgres` container itself does nothing but start a server: it has no initdb hook and no bind mount, only its data volume (Issue #225).
@@ -231,6 +269,7 @@ The top-right cell is the one that matters. It is not a bucket you file things i
 | `account_types` rows | Pure user data | `liquidity_class` gets a seeded *default* per known name, via `UPDATE … WHERE liquidity_class IS NULL`, but the rows are yours |
 | `balance_transfers` rows | Pure user data | Nothing depends on a specific row. "This card is promotional" is read from the table's dates, not from an account type the user named, which is where a "Balance Transfer Card" type would have put it: the defect cell (Issue #417) |
 | `recurring_transactions` rows | Pure user data | Not seeded, in `Finances_Test` either: the scheduler would run a seeded template on every dev server, and move the fixture's totals as its dates came due (Issue #135) |
+| `budget_caps` rows | Pure user data | Not seeded, in `Finances_Test` either: integration tests add their own, and a seeded row would collide with them on the `UNIQUE` (Issue #542) |
 
 **The case that used to be unresolved.** The Liabilities drilldown filtered on specific `transaction_category_id` values to identify debt payments and accrued interest. Those rows are user data — whether you carry a HELOC is your business — but the queries treated them as app-owned reference data, which put them squarely in the top-right cell. Shipping them was rejected: it would bake one person's loan portfolio into every install and still leave the set unextensible without a code change.
 
@@ -383,7 +422,7 @@ The long-running services do **not** connect as the `postgres` superuser (Issue 
 |---|---|---|
 | `finance_app` | `finance-app` | `SELECT`/`INSERT`/`UPDATE`/`DELETE` on every table **except `users` and `audit_log`, which are `SELECT`-only**; `SELECT` on the views; `USAGE` on the sequences |
 | `finance_importer` | `importer` | `SELECT` + `INSERT` on `transactions` and on `import_log`; `SELECT` on `accounts`, `transaction_categories`, `transaction_types`. No `UPDATE`, no `DELETE` |
-| `finance_bi` | Metabase's Finances connection | `SELECT` on the nine core base tables and the four views. **Nothing on `users` or `audit_log`**, and no write anywhere |
+| `finance_bi` | Metabase's Finances connection | `SELECT` on the ten core base tables and the four views. **Nothing on `users` or `audit_log`**, and no write anywhere |
 
 **What `finance_bi` deliberately does *not* get is `users` and `audit_log`.** Reusing `finance_app` would have served the same questions — it already holds `SELECT` on everything — but it can read `users.password_hash`, and Metabase permits native SQL, so hiding a table in its admin UI is a display setting rather than a privilege boundary (Issue #249).
 
