@@ -89,7 +89,9 @@ are attributed to the person saving.
 
 `budget_caps` (Issue #542, migration 0012) is audited too, a row a category
 delete cascades to included: `ON DELETE CASCADE` deletes row by row, so the
-trigger fires for each, attributed to whoever deleted the category.
+trigger fires for each, attributed to whoever deleted the category. Adding,
+editing or stopping a budget writes at most one row change, attributed to the
+person saving, and an edit that changes nothing writes none.
 
 Two deliberate exclusions:
 

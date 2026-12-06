@@ -12,7 +12,7 @@ The rules every server action and page boundary follows, and the two CI gates th
 
 ## The validation checklist
 
-All 25 mutating actions, all green. Each also opens with `requireActionUser()` ([Issue #120](https://github.com/aellington89/finance-stack/issues/120)) — the session gate is a separate concern and is not repeated in the table.
+All 28 mutating actions, all green. Each also opens with `requireActionUser()` ([Issue #120](https://github.com/aellington89/finance-stack/issues/120)) — the session gate is a separate concern and is not repeated in the table.
 
 Six of them open with `requireAdminUser()` instead, which composes it ([Issue #87](https://github.com/aellington89/finance-stack/issues/87)): the three `*TransactionType()` and the three `*AccountTypeCategory()` actions. Those two tables are the basis of every KPI, so they are reachable only from `/settings/admin` and only by an admin. `createTransactionType()` was removed entirely by [Issue #109](https://github.com/aellington89/finance-stack/issues/109) and restored here behind that gate, which is where that issue said a legitimate insert belonged.
 
@@ -45,8 +45,11 @@ Six of them open with `requireAdminUser()` instead, which composes it ([Issue #8
 | `createRecurringTransaction()` | `recurringTransactionFormSchema` + `checkRecurringSchedule()` | — | Failed to save recurring transaction. Please try again. |
 | `updateRecurringTransaction()` | `recurringTransactionFormSchema` + `checkRecurringSchedule()` | `recurringTransactionId` | Failed to update recurring transaction. Please try again. |
 | `deleteRecurringTransaction()` | — | `recurringTransactionId` | Failed to delete recurring transaction. Please try again. |
+| `createBudget()` | `budgetFormSchema` | — | Failed to save budget. Please try again. |
+| `updateBudget()` | `budgetFormSchema` | — | Failed to update budget. Please try again. |
+| `stopBudget()` | `budgetStopSchema` | — | Failed to stop budget. Please try again. |
 
-**This table is a gate, not a note.** [`tests/integration/actions/validation-contract.test.ts`](../app/tests/integration/actions/validation-contract.test.ts) parses the rows out of it and asserts they exactly match the exported functions of the five action modules. Add an action without a row here and the suite fails.
+**This table is a gate, not a note.** [`tests/integration/actions/validation-contract.test.ts`](../app/tests/integration/actions/validation-contract.test.ts) parses the rows out of it and asserts they exactly match the exported functions of the six action modules. Add an action without a row here and the suite fails.
 
 ### The two exemptions
 
