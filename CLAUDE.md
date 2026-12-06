@@ -42,9 +42,20 @@ with the shared dev process (Dev process, below).
 - A write that changes several accounts rebuilds them with `rebuildAccountBalances`, which
   locks them in ascending id order; a hand-rolled loop over `rebuildAccountBalance` can
   deadlock (`app/lib/queries/rebuild-balance.ts`, Issue #463).
+- A guard against deleting a parent with `ON DELETE CASCADE` children runs inside the delete's
+  transaction, after `FOR UPDATE` on the parent; a save of a child locks the parent `FOR NO KEY
+  UPDATE`, since `FOR UPDATE` blocks the `FOR KEY SHARE` every other child's FK write takes
+  (`categories.ts` and `lib/actions/budget.ts`, Issue #542). Its race test commits only after
+  `waitForBlockedSessions()` sees the delete waiting; committing first passes without the lock.
+- The audit trigger logs an `UPDATE` that changes nothing: a save that may be a no-op compares in
+  SQL (`IS NOT DISTINCT FROM`, cast to `numeric`, so `600` equals `600.00`) and returns before
+  writing (`runChange()` in `lib/actions/budget.ts`).
 - "Today" for anything a save counts from is Postgres's `CURRENT_DATE`, read by the page, never
   the browser's date; a client that must notice the day turning uses the instant it ends
-  (`getRecurringToday()` and `todayAsOf()`, Issue #135).
+  (`getRecurringToday()` and `todayAsOf()`, Issue #135). A month's first day is
+  `date_trunc('month', CURRENT_DATE::timestamp)::date`: on a bare `date` it takes the
+  `timestamptz` overload and the session TimeZone. An `sql` helper casts an interpolated
+  fragment as `(${date})::date`, or `… - 1` binds to the cast (`capsInForceOn()`, PR #545).
 - An edit form for a row a background job also writes posts the value it loaded, so a form left
   open isn't read as an edit (`loadedNextRunDate` in `app/lib/actions/recurring-transaction.ts`).
 - Account pickers list open accounts only. An edit form keeps the row's own closed account
@@ -58,6 +69,9 @@ with the shared dev process (Dev process, below).
   (`date-range-macros.ts`). Read on the client, a cookie paints wrong and then shifts (#106, #118).
 - Content moved off-screen rather than unmounted is `inert`, or Tab reaches it ahead of the
   page (the collapsed `sidebar-container` in `components/ui/sidebar.tsx`, #118).
+- A dialog whose success removes the control that opened it (a row's Stop or Delete) sends focus
+  to one that stays through `finalFocus`, or it falls to `<body>` (`stop-budget-dialog.tsx`, PR
+  #547). The Recurring tab's delete still drops it.
 - An integration test that reads `audit_log` filters on a watermark from `maxAuditId()`, taken
   before the action; `row_pk` alone matches stale rows once a test database reuses ids
   (`app/tests/integration/audit-watermark.ts`, PR #486).

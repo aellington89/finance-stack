@@ -32,7 +32,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       in both `docker-compose.yml` and `deploy/compose.yml`.
 - [ ] The delivery plan's size counts tests and docs, not only app code. A new Playwright spec
       and its docs/testing.md entry are about 170 lines (#118 estimated 150 and shipped 440, 69
-      of them app code).
+      of them app code). Estimate a part from the merged PR it mirrors, not a file list: #542
+      planned 400, 600 and 650 lines and shipped 478, 1,039 and 1,320, while #477, the tab its
+      Part 3 mirrored, had shipped about 1,100. A server-action part runs about two lines of
+      test per line of code, and a page with a card and dialogs about one.
 
 ## Definition of Done additions
 
@@ -64,6 +67,12 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   (docs/input-validation.md, and the README's "Security").
 - No secret in code, logs, or images (docs/secrets.md); the secret scan runs on every push.
 - Every action is pinned by commit SHA.
+
+### Tests
+
+- A component test cited for an edit changes every editable field and asserts the whole posted
+  form. One that checks only the prefill passes with a field unwired (`budget-dialog.test.tsx`,
+  PR #547).
 
 ## Testing
 
