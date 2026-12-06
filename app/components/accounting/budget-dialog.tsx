@@ -31,19 +31,26 @@ import type { Budget, BudgetMonth } from "@/lib/queries/budgets";
 
 const initialState: ActionState = { success: false, errors: {}, message: "" };
 
-interface BudgetDialogProps {
+type BudgetDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   action: (prevState: ActionState, formData: FormData) => Promise<ActionState>;
-  /** The categories an add may pick: those with no budget in force. */
-  categories: LookupOption[];
-  /** The budget being edited. Absent when adding one. */
-  budget?: Budget;
   /** The month the page read: the one the change applies from. */
   month: BudgetMonth;
   /** The month ended before the dialog opened, so a save would be refused. */
   monthTurned: boolean;
-}
+} & (
+  | {
+      /** Adding: the categories it may pick, those with no budget in force. */
+      categories: LookupOption[];
+      budget?: undefined;
+    }
+  | {
+      /** Editing: the budget, whose category is shown, not picked. */
+      budget: Budget;
+      categories?: undefined;
+    }
+);
 
 const MONTH_CHANGED_ID = "budget-month-changed";
 

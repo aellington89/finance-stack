@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { CircleStop, Pencil } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,7 @@ export function BudgetsCard({
   }, [budgets, categories]);
   const allBudgeted = unbudgeted.length === 0;
 
+  const addButtonRef = useRef<HTMLButtonElement>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Budget | null>(null);
   const [stopTarget, setStopTarget] = useState<Budget | null>(null);
@@ -108,6 +109,7 @@ export function BudgetsCard({
           </CardDescription>
           <CardAction className="flex flex-col items-end gap-1">
             <Button
+              ref={addButtonRef}
               variant="outline"
               size="sm"
               onClick={openAdd}
@@ -202,7 +204,6 @@ export function BudgetsCard({
           open={!!editTarget}
           onOpenChange={closeEdit}
           action={updateAction}
-          categories={unbudgeted}
           budget={editTarget}
           month={month}
           monthTurned={monthTurned}
@@ -218,6 +219,7 @@ export function BudgetsCard({
           budget={stopTarget}
           month={month}
           monthTurned={monthTurned}
+          focusAfterStop={addButtonRef}
         />
       )}
     </>
