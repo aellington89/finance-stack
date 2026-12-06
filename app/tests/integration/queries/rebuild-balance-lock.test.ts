@@ -10,6 +10,7 @@ import {
   rebuildAccountBalances,
 } from "@/lib/queries/rebuild-balance";
 import { reportError } from "@/lib/report";
+import { gate, waitForBlockedSessions } from "../blocked-sessions";
 
 /**
  * The balance-rebuild lock (Issue #463). Every test here sets up an
@@ -39,30 +40,11 @@ const insertRow = (accountId: number, amount: string) => ({
   transactionCategoryId: 1,
 });
 
-function gate(): { open: () => void; wait: Promise<void> } {
-  let open!: () => void;
-  const wait = new Promise<void>((resolve) => (open = resolve));
-  return { open, wait };
-}
-
-/**
- * Polls until `n` sessions in this database are blocked on a lock: any lock,
- * not only the rebuild lock. That matters for the race test: with the lock
- * removed, the second writer still blocks (on the first one's uncommitted
- * balance rows), and the test then shows what the lock prevents, a silently
- * wrong balance, rather than failing on its own setup.
- */
-async function waitForBlockedSessions(n: number): Promise<void> {
-  for (let i = 0; i < 100; i++) {
-    const result = await db.execute<{ waiting: number }>(sql`
-      SELECT count(*)::int AS waiting FROM pg_stat_activity
-      WHERE datname = current_database() AND wait_event_type = 'Lock'
-    `);
-    if (result.rows[0].waiting >= n) return;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error(`Timed out waiting for ${n} blocked session(s)`);
-}
+// waitForBlockedSessions() counts sessions blocked on any lock, not only the
+// rebuild lock. That matters for the race test: with the lock removed, the
+// second writer still blocks (on the first one's uncommitted balance rows),
+// and the test then shows what the lock prevents, a silently wrong balance,
+// rather than failing on its own setup.
 
 /** How many sessions are waiting on a rebuild lock specifically. */
 async function rebuildLockWaiters(): Promise<number> {
