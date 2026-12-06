@@ -170,9 +170,9 @@
 #      nothing here.
 
 # NPM'S VENDORED TAR, NO NPM RELEASE SHIPS A FIX YET (PR #520, 2026-12-02).
-# Nineteen HIGH advisories against tar 7.5.22, at
+# Twenty HIGH advisories against tar 7.5.22, at
 # usr/local/lib/node_modules/npm/node_modules/tar in finance-migrate only (the
-# runner stage deletes npm). Eighteen are fixed only in tar 8.0.0 to 8.0.2, a new
+# runner stage deletes npm). Nineteen are fixed only in tar 8.0.0 to 8.0.2, a new
 # major, and CVE-2026-140242 in 7.5.24. The pinned npm 11.21.3 vendors 7.5.22,
 # and so do the newest npm, 12.2.3, and npm/cli's own `latest` branch on
 # 2026-12-02, so bumping the pin (this section's usual fix) clears none of them,
@@ -186,13 +186,16 @@
 # node_modules it was built with, and installs nothing. What unblocks removing
 # them: an npm release whose package-lock.json vendors tar 8.0.2 or later
 # (`packages["node_modules/tar"]` at its tag); bump app/Dockerfile's pin to it
-# and delete this block. One expiry for all nineteen, a month out, so the
+# and delete this block. One expiry for all twenty, a month out, so the
 # finding returns for a fresh look if no such npm has shipped by then.
 #
 # CVE-2026-140230 and CVE-2026-140231 (both fixed in tar 8.0.0) were published
 # after PR #520 and turned `image` red on 2026-12-04. The same reasoning holds:
 # npm 11.21.3, 12.2.3, and every other npm dist-tag still declare tar ^7.5.22 or
 # older on 2026-12-04, so they take the block's expiry rather than their own.
+# CVE-2026-140229 (fixed in tar 8.0.0) followed on 2026-12-06, when every npm
+# dist-tag still declared tar ^7.5.22 or older, and takes the same expiry.
+CVE-2026-140229 exp:2027-01-02
 CVE-2026-140230 exp:2027-01-02
 CVE-2026-140231 exp:2027-01-02
 CVE-2026-140234 exp:2027-01-02
