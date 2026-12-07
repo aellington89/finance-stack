@@ -1,3 +1,4 @@
+import { RANGE_COLORS } from "@/components/charts/range-colors";
 import type { BudgetPeriod } from "@/lib/validations/budget";
 
 /** How the Budget tab names each period (Issue #542). */
@@ -5,6 +6,19 @@ export const PERIOD_LABELS: Record<BudgetPeriod, string> = {
   month: "Monthly",
   year: "Yearly",
 };
+
+/** The budget gauge's scale: percent of the cap, pinned at its end past 150 %. */
+export const BUDGET_GAUGE_MAX = 150;
+
+/**
+ * Green to 80 %, yellow above it to the cap, red past the cap. GaugeBadge's
+ * bounds are inclusive, so these agree with `budgetStatus()`'s states.
+ */
+export const BUDGET_GAUGE_SEGMENTS = [
+  { max: 80, color: RANGE_COLORS.green },
+  { max: 100, color: RANGE_COLORS.yellow },
+  { max: BUDGET_GAUGE_MAX, color: RANGE_COLORS.red },
+];
 
 /** How a budget stands against its cap (Issue #543). */
 export interface BudgetStatus {

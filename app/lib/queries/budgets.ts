@@ -172,7 +172,16 @@ export async function budgetProgressOn(asOf: SQL): Promise<BudgetProgress[]> {
   }));
 }
 
-/** The Budget tab's spending figures: each budget in force today (CURRENT_DATE). */
-export function getBudgetProgress(): Promise<BudgetProgress[]> {
-  return budgetProgressOn(sql`CURRENT_DATE`);
+/**
+ * The Budget tab's spending figures: each budget in force today
+ * (CURRENT_DATE), or in `month` (`YYYY-MM`) when given. The page passes the
+ * month `getBudgetMonth()` read, so the card's labels and figures can't fall
+ * either side of a month's turn. Its first day stands for the whole month: a
+ * cap always starts on a month's first day (`budget_caps_starts_on_month`), so
+ * the caps in force and the periods are the same on every day of it.
+ */
+export function getBudgetProgress(month?: string): Promise<BudgetProgress[]> {
+  return budgetProgressOn(
+    month === undefined ? sql`CURRENT_DATE` : sql`to_date(${month}, 'YYYY-MM')`
+  );
 }

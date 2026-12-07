@@ -480,4 +480,31 @@ describe("getBudgetProgress() (AC2)", () => {
       },
     ]);
   });
+
+  it("reads the month it's given, the same as any day in it", async () => {
+    // The page passes the month getBudgetMonth() read, so the card's labels and
+    // figures can't fall either side of a month's turn. A cap starts on a
+    // month's first day, so that day has the same caps and windows as the rest.
+    const account = await createAccount();
+    const monthly = await createCategory();
+    const yearly = await createCategory();
+    await insertCap(monthly, set("2020-01-01", "month", "600.00"));
+    await insertCap(monthly, set("2020-03-01", "month", "650.00"));
+    await insertCap(yearly, set("2020-03-01", "year", "5000.00"));
+    await insertTxn(account, monthly, "2020-03-31", "-40.00");
+    await insertTxn(account, monthly, "2020-02-29", "-99.00");
+    await insertTxn(account, yearly, "2020-01-02", "-300.00");
+    await insertTxn(account, yearly, "2021-01-01", "-99.00");
+
+    const mine = (rows: BudgetProgress[]) =>
+      rows
+        .filter((r) => r.transactionCategoryId === monthly || r.transactionCategoryId === yearly)
+        .sort((a, b) => a.transactionCategoryId - b.transactionCategoryId);
+    const given = mine(await getBudgetProgress("2020-03"));
+    expect(given).toEqual(await progressOn("2020-03-31", [monthly, yearly]).then(mine));
+    expect(given).toEqual([
+      expect.objectContaining({ transactionCategoryId: monthly, cap: 650, actual: 40 }),
+      expect.objectContaining({ transactionCategoryId: yearly, cap: 5000, actual: 300 }),
+    ]);
+  });
 });
