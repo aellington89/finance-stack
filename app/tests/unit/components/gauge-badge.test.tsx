@@ -37,6 +37,18 @@ describe("GaugeBadge", () => {
     );
   });
 
+  it("truncates a long title within its width, keeping the full name (Issue #543)", () => {
+    const name = "Home Improvement and Garden Supplies, Seasonal";
+    render(<GaugeBadge title={name} label="64%" value={64} max={100} segments={segments} />);
+
+    // The visible title is clipped to the gauge's 240 px rather than widening
+    // it; hovering shows the whole name, and the SVG's name still holds it.
+    const title = screen.getByText(name);
+    expect(title).toHaveClass("truncate", "max-w-60");
+    expect(title).toHaveAttribute("title", name);
+    expect(screen.getByRole("img", { name: `${name}: 64%` })).toBeInTheDocument();
+  });
+
   it("renders the SVG once mounted", () => {
     // The component renders nothing until its mount effect runs — a guard
     // against SSR/client float mismatch in the path coordinates.

@@ -74,7 +74,14 @@ export function GaugeBadge({
 
   return (
     <div className="flex flex-col items-center gap-1">
-      <span className="text-base font-medium text-muted-foreground text-center leading-tight whitespace-nowrap">
+      {/* Truncated to the gauge's width, so a long name can't widen it; the
+          title attribute and the SVG's <title> keep the full name (Issue #543).
+          The padding keeps a glyph's antialiased overhang, such as the "A" of
+          the dashboard's "Assets per $ of Debt", inside the clip. */}
+      <span
+        className="max-w-60 truncate px-0.5 text-base font-medium text-muted-foreground text-center leading-tight"
+        title={title}
+      >
         {title}
       </span>
       <div style={{ width: SVG_W, height: SVG_H }}>
