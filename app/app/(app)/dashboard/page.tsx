@@ -6,6 +6,7 @@ import {
 } from "@/lib/queries/dashboard";
 import { TimeSeriesChart } from "@/components/charts/net-worth-chart";
 import { GaugeBadge } from "@/components/charts/gauge-badge";
+import { RANGE_COLORS } from "@/components/charts/range-colors";
 import { DrilldownTabs } from "@/components/dashboard/drilldown-tabs";
 import { DashboardDateRangeFilter } from "@/components/dashboard/date-range-filter";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
@@ -28,14 +29,6 @@ const COLORS = {
   netWorth: "#2eb88a",
   assets: "#2662d9",
   liabilities: "#e23670",
-};
-
-// Gauge color ranges (red → yellow → green → blue)
-const RANGE_COLORS = {
-  red: "#e23670",
-  yellow: "#eab308",
-  green: "#2eb88a",
-  blue: "#2662d9",
 };
 
 const formatCurrency = (n: number) =>

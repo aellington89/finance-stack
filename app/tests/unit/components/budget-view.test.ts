@@ -1,10 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
+  BUDGET_GAUGE_MAX,
+  BUDGET_GAUGE_SEGMENTS,
   PERIOD_LABELS,
   budgetStatus,
   monthHasTurned,
   sortByUrgency,
 } from "@/components/accounting/budget-view";
+import { RANGE_COLORS } from "@/components/charts/range-colors";
 
 // Issue #542. The instant the database's month ends, as getBudgetMonth() gives it.
 const ENDS_AT = Date.UTC(2026, 11, 1);
@@ -117,5 +120,18 @@ describe("sortByUrgency", () => {
     const sorted = sortByUrgency(rows);
     expect(sorted).not.toBe(rows);
     expect(rows.map((r) => r.category)).toEqual(["B", "A"]);
+  });
+});
+
+describe("BUDGET_GAUGE_SEGMENTS", () => {
+  // Issue #543: green to 80 %, yellow to the cap, red past it to the scale's end.
+  // GaugeBadge's bounds are inclusive, so these match budgetStatus()'s states.
+  it("runs green, yellow, red at 80, 100 and the end of the scale", () => {
+    expect(BUDGET_GAUGE_MAX).toBe(150);
+    expect(BUDGET_GAUGE_SEGMENTS).toEqual([
+      { max: 80, color: RANGE_COLORS.green },
+      { max: 100, color: RANGE_COLORS.yellow },
+      { max: BUDGET_GAUGE_MAX, color: RANGE_COLORS.red },
+    ]);
   });
 });

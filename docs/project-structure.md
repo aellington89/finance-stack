@@ -121,12 +121,14 @@ finance-stack/
 │   │   │   ├── liability-allocation-chart.tsx # Treemap of liabilities by category → account type (Recharts)
 │   │   │   ├── liabilities-timeseries-chart.tsx # Stacked area chart of liability balances by category (Recharts)
 │   │   │   ├── debt-waterfall-chart.tsx  # Debt waterfall (Start → Payments → Interest → Other → End) (Recharts)
-│   │   │   └── gauge-badge.tsx           # Custom SVG semicircular gauge with range segments
+│   │   │   ├── gauge-badge.tsx           # Custom SVG semicircular gauge with range segments; long titles truncate (#543)
+│   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab (#543)
 │   │   ├── accounting/                   # Personal Accounting components
+│   │   │   ├── budget-progress-card.tsx  # Spending vs. budget: a gauge per budget, most used first (#543)
 │   │   │   ├── budgets-card.tsx          # The Budget tab: budgets in force + add/edit/stop dialogs (#542)
 │   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
 │   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
-│   │   │   └── budget-view.ts            # Period labels and monthHasTurned(), the dialogs' month check; unit-tested (#542)
+│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency() and the gauge's scale; unit-tested (#542, #543)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
 │   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets (2x2) + Liabilities, with per-type + icon
