@@ -136,11 +136,13 @@ interface BudgetProgressRow {
  * no other type counts. It reads `transactions`, since no joined name is needed.
  *
  * `asOf` may be any date expression, cast whole as `capsInForceOn()` casts it.
- * The page passes CURRENT_DATE (`getBudgetProgress()`); a look back at an
- * earlier month passes its last day. The windows truncate a `timestamp`: on a
- * bare `date`, `date_trunc` takes the `timestamptz` overload and the session
- * TimeZone. `period` is `month` or `year`, both a `date_trunc` unit and an
- * interval unit. The rows come in no order; the caller orders its own.
+ * `getBudgetProgress()` passes CURRENT_DATE, or the first day of the month it's
+ * given; any day of a month gives the same caps and windows, since a cap starts
+ * on a month's first day. A look back at an earlier month passes its last day.
+ * The windows truncate a `timestamp`: on a bare `date`, `date_trunc` takes the
+ * `timestamptz` overload and the session TimeZone. `period` is `month` or
+ * `year`, both a `date_trunc` unit and an interval unit. The rows come in no
+ * order; the caller orders its own.
  */
 export async function budgetProgressOn(asOf: SQL): Promise<BudgetProgress[]> {
   const result = await db.execute<BudgetProgressRow>(sql`
