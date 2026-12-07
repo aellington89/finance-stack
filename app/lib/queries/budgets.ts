@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { EXPENSE_TYPE, REFUND_TYPE } from "@/lib/constants/reference-ids";
 import type { BudgetPeriod } from "@/lib/validations/budget";
 
 /**
@@ -102,4 +103,76 @@ export async function getBudgetMonth(): Promise<BudgetMonth> {
   `);
   const row = result.rows[0];
   return { month: row.month, label: row.label, endsAt: Number(row.ends_at) };
+}
+
+/** What one budget in force has spent in its current period (Issue #543). */
+export interface BudgetProgress {
+  transactionCategoryId: number;
+  category: string;
+  period: BudgetPeriod;
+  cap: number;
+  /** Expense minus Refund, as magnitudes; negative when refunds exceed spending. */
+  actual: number;
+}
+
+interface BudgetProgressRow {
+  [key: string]: unknown;
+  transaction_category_id: number;
+  category: string;
+  period: BudgetPeriod;
+  cap: string;
+  actual: string;
+}
+
+/**
+ * Each budget in force on `asOf` (`capsInForceOn()`), and what its category
+ * spent in the period holding that date: the calendar month for a monthly
+ * budget, the calendar year for a yearly one. The whole period counts, so a
+ * transaction dated after `asOf` in it does too, and the period is judged by
+ * the cap in force on `asOf` (ADR 0008).
+ *
+ * Spending is the category's Expense transactions minus its Refund ones, each
+ * taken as a magnitude as the Expenses KPI takes them (`sumAmountByType()`);
+ * no other type counts. It reads `transactions`, since no joined name is needed.
+ *
+ * `asOf` may be any date expression, cast whole as `capsInForceOn()` casts it.
+ * The page passes CURRENT_DATE (`getBudgetProgress()`); a look back at an
+ * earlier month passes its last day. The windows truncate a `timestamp`: on a
+ * bare `date`, `date_trunc` takes the `timestamptz` overload and the session
+ * TimeZone. `period` is `month` or `year`, both a `date_trunc` unit and an
+ * interval unit. The rows come in no order; the caller orders its own.
+ */
+export async function budgetProgressOn(asOf: SQL): Promise<BudgetProgress[]> {
+  const result = await db.execute<BudgetProgressRow>(sql`
+    SELECT b.transaction_category_id,
+           tc.transaction_category AS category,
+           b.period,
+           b.amount::text AS cap,
+           COALESCE(SUM(CASE t.transaction_type_id
+                          WHEN ${EXPENSE_TYPE.id} THEN ABS(t.amount)
+                          WHEN ${REFUND_TYPE.id} THEN -ABS(t.amount) END), 0)::text AS actual
+    FROM ${capsInForceOn(asOf)} b
+    JOIN transaction_categories tc USING (transaction_category_id)
+    LEFT JOIN transactions t
+      ON t.transaction_category_id = b.transaction_category_id
+     AND t.transaction_type_id IN (${EXPENSE_TYPE.id}, ${REFUND_TYPE.id})
+     AND t.transaction_date >= date_trunc(b.period, (${asOf})::date::timestamp)::date
+     AND t.transaction_date <  (date_trunc(b.period, (${asOf})::date::timestamp)
+                                + ('1 ' || b.period)::interval)::date
+    WHERE b.amount IS NOT NULL
+    GROUP BY b.transaction_category_id, tc.transaction_category, b.period, b.amount
+  `);
+
+  return result.rows.map((r) => ({
+    transactionCategoryId: r.transaction_category_id,
+    category: r.category,
+    period: r.period,
+    cap: Number(r.cap),
+    actual: Number(r.actual),
+  }));
+}
+
+/** The Budget tab's spending figures: each budget in force today (CURRENT_DATE). */
+export function getBudgetProgress(): Promise<BudgetProgress[]> {
+  return budgetProgressOn(sql`CURRENT_DATE`);
 }

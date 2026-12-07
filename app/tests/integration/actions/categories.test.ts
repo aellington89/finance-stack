@@ -367,17 +367,17 @@ describe("user-owned rows stay editable", () => {
 
 describe("protection generalises across the lookup tables", () => {
   it("refuses a shipped transaction_type that no code names", async () => {
-    // id 3 'Refund' is in no SEED_REFERENCES group and pinned by no query. It
-    // is protected purely because it ships — the difference between
-    // SHIPPED_ROWS and SEED_REFERENCES, exercised end to end.
+    // id 11 'Asset Re-Evaluation' is in no SEED_REFERENCES group and pinned
+    // by no query. It is protected purely because it ships — the difference
+    // between SHIPPED_ROWS and SEED_REFERENCES, exercised end to end.
     const result = await updateTransactionType(
       emptyState,
-      makeFormData({ transactionTypeId: "3", name: "Rebate" })
+      makeFormData({ transactionTypeId: "11", name: "Revaluation" })
     );
 
     expect(result.success).toBe(false);
     expect(result.message).toMatch(/protected/i);
-    expect(await typeName(3)).toBe("Refund");
+    expect(await typeName(11)).toBe("Asset Re-Evaluation");
   });
 
   it("refuses to delete a shipped transaction_type", async () => {

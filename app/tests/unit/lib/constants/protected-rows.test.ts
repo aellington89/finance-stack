@@ -27,17 +27,17 @@ describe("protectionFor — app-owned rows", () => {
   });
 
   it("protects a shipped row that code never names", () => {
-    // transaction_types id 3 'Refund' is in no SEED_REFERENCES group and no
-    // query pins it — it is protected because it ships, which is the whole
-    // difference between SHIPPED_ROWS and SEED_REFERENCES.
+    // transaction_types id 11 'Asset Re-Evaluation' is in no SEED_REFERENCES
+    // group and no query pins it — it is protected because it ships, which is
+    // the whole difference between SHIPPED_ROWS and SEED_REFERENCES.
     const named = new Set(
       SEED_REFERENCES.flatMap((g) =>
         g.table === "transaction_types" ? g.expected.map((r) => r.id) : []
       )
     );
-    expect(named.has(3)).toBe(false);
+    expect(named.has(11)).toBe(false);
 
-    const protection = protectionFor("transaction_types", 3);
+    const protection = protectionFor("transaction_types", 11);
     expect(protection?.reason).toBe("app-owned");
   });
 
