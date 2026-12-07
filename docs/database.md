@@ -186,7 +186,7 @@ ORDER BY tc.transaction_category;
 
 For another month, replace `CURRENT_DATE` with that month's last day.
 
-**Spending against a cap** (Issue #543) is the category's **Expense** transactions minus its **Refund** transactions, each taken as a magnitude as the Expenses KPI takes them, dated in the budget's current period: the calendar month holding the date for a monthly budget, the calendar year for a yearly one. The whole period counts, so a transaction already entered for a later day in it does too. No other type counts, so it can be negative when refunds exceed spending. The period is judged by the cap in force on the date, so a cap edited this month judges the whole month. `budgetProgressOn()` in [`lib/queries/budgets.ts`](../app/lib/queries/budgets.ts) writes it once; Refund became a seed reference (`REFUND_TYPE`) for it, so `/api/health/seed-data` reports a renamed Refund type as drift.
+**Spending against a cap** (Issue #543) is the category's **Expense** transactions minus its **Refund** transactions, each taken as a magnitude as the Expenses KPI takes them, dated in the budget's current period: the calendar month holding the date for a monthly budget, the calendar year for a yearly one. The whole period counts, so a transaction already entered for a later day in it does too. No other type counts. Refunds are subtracted, so the total is negative when they exceed spending. The period is judged by the cap in force on the date, so a cap edited this month judges the whole month, and a yearly cap edited or added this year judges the whole year, January included. `budgetProgressOn()` in [`lib/queries/budgets.ts`](../app/lib/queries/budgets.ts) writes it once; Refund became a seed reference (`REFUND_TYPE`) for it, so `/api/health/seed-data` reports a renamed Refund type as drift.
 
 ```sql
 SELECT tc.transaction_category, b.period, b.amount AS cap,
@@ -211,6 +211,8 @@ WHERE b.amount IS NOT NULL
 GROUP BY b.transaction_category_id, tc.transaction_category, b.period, b.amount
 ORDER BY tc.transaction_category;
 ```
+
+For another month, replace each `CURRENT_DATE` with that month's last day.
 
 ## First-launch database initialization
 
