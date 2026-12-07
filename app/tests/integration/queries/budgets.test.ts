@@ -1,8 +1,21 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { budgetCaps, transactionCategories } from "@/drizzle/schema";
-import { capsInForceOn, getBudgetMonth, getBudgets } from "@/lib/queries/budgets";
+import { accounts, budgetCaps, transactionCategories, transactions } from "@/drizzle/schema";
+import {
+  budgetProgressOn,
+  capsInForceOn,
+  getBudgetMonth,
+  getBudgetProgress,
+  getBudgets,
+  type BudgetProgress,
+} from "@/lib/queries/budgets";
+import {
+  EXPENSE_TYPE,
+  INTERNAL_TRANSFER_TYPE,
+  REFUND_TYPE,
+  WORK_EXPENSE_TYPE,
+} from "@/lib/constants/reference-ids";
 
 // Issue #542: the budget_caps table, the one place its "in force" rule is
 // written (ADR 0008), and the Budget tab's reads. Every history here is
@@ -11,8 +24,15 @@ import { capsInForceOn, getBudgetMonth, getBudgets } from "@/lib/queries/budgets
 // cascades to its rows, which is also how each test cleans up.
 
 const createdCategoryIds: number[] = [];
+const createdAccountIds: number[] = [];
 
 afterEach(async () => {
+  // Transactions first: their category foreign key is ON DELETE RESTRICT.
+  if (createdAccountIds.length > 0) {
+    await db.delete(transactions).where(inArray(transactions.accountId, createdAccountIds));
+    await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
+    createdAccountIds.length = 0;
+  }
   if (createdCategoryIds.length === 0) return;
   await db
     .delete(transactionCategories)
@@ -273,5 +293,172 @@ describe("getBudgetMonth()", () => {
     const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
     expect(row.at).toBe(`${next}-01 00:00:00.000`);
     expect(endsAt).toBeGreaterThan(Date.now());
+  });
+});
+
+// Issue #543: what each budget in force has spent in its current period.
+// Accounts and transactions are made as accounting.test.ts makes them, on an
+// account this file creates, so no seeded row is counted.
+
+const TYPE_CASH = 1; // account_types row guaranteed by vitest-setup.ts
+
+async function createAccount(): Promise<number> {
+  const [row] = await db
+    .insert(accounts)
+    .values({ accountName: "Budget Progress Test Acct", accountTypeId: TYPE_CASH })
+    .returning({ accountId: accounts.accountId });
+  createdAccountIds.push(row.accountId);
+  return row.accountId;
+}
+
+async function insertTxn(
+  accountId: number,
+  categoryId: number,
+  date: string,
+  amount: string,
+  typeId: number = EXPENSE_TYPE.id,
+) {
+  await db.insert(transactions).values({
+    transactionDescription: "budget progress txn",
+    transactionDate: date,
+    accountId,
+    amount,
+    transactionTypeId: typeId,
+    transactionCategoryId: categoryId,
+  });
+}
+
+/** budgetProgressOn() for a date, cut to these categories and ordered by id. */
+async function progressOn(date: string, categoryIds: number[]): Promise<BudgetProgress[]> {
+  const rows = await budgetProgressOn(sql`${date}`);
+  return rows
+    .filter((r) => categoryIds.includes(r.transactionCategoryId))
+    .sort((a, b) => a.transactionCategoryId - b.transactionCategoryId);
+}
+
+describe("budgetProgressOn() (AC2)", () => {
+  it("counts the month's Expense minus its Refund, later-dated rows included, and nothing else", async () => {
+    const account = await createAccount();
+    const groceries = await createCategory("Budget Progress Test Groceries");
+    const unbudgeted = await createCategory("Budget Progress Test Unbudgeted");
+    await insertCap(groceries, set("2020-01-01", "month", "600.00"));
+
+    await insertTxn(account, groceries, "2020-03-01", "-100.00");
+    // After the date asked about, but in its month.
+    await insertTxn(account, groceries, "2020-03-31", "-50.00");
+    await insertTxn(account, groceries, "2020-03-10", "30.00", REFUND_TYPE.id);
+    // Outside the month.
+    await insertTxn(account, groceries, "2020-02-29", "-1000.00");
+    await insertTxn(account, groceries, "2020-04-01", "-1000.00");
+    // Other types.
+    await insertTxn(account, groceries, "2020-03-12", "-1000.00", WORK_EXPENSE_TYPE.id);
+    await insertTxn(account, groceries, "2020-03-13", "-1000.00", INTERNAL_TRANSFER_TYPE.id);
+    // Another category.
+    await insertTxn(account, unbudgeted, "2020-03-14", "-1000.00");
+
+    expect(await progressOn("2020-03-15", [groceries, unbudgeted])).toEqual([
+      {
+        transactionCategoryId: groceries,
+        category: "Budget Progress Test Groceries",
+        period: "month",
+        cap: 600,
+        actual: 120,
+      },
+    ]);
+  });
+
+  it("takes amounts as magnitudes, whichever sign they were stored with", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertTxn(account, category, "2020-03-02", "-40.25");
+    await insertTxn(account, category, "2020-03-03", "10.50");
+    await insertTxn(account, category, "2020-03-04", "-5.00", REFUND_TYPE.id);
+    await insertTxn(account, category, "2020-03-05", "2.25", REFUND_TYPE.id);
+
+    const [row] = await progressOn("2020-03-15", [category]);
+    expect(row.actual).toBe(43.5);
+  });
+
+  it("counts the calendar year for a yearly budget", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "year", "7200.00"));
+    await insertTxn(account, category, "2020-01-01", "-100.00");
+    await insertTxn(account, category, "2020-12-31", "-200.00");
+    await insertTxn(account, category, "2019-12-31", "-1000.00");
+    await insertTxn(account, category, "2021-01-01", "-1000.00");
+
+    expect(await progressOn("2020-03-15", [category])).toEqual([
+      expect.objectContaining({ period: "year", cap: 7200, actual: 300 }),
+    ]);
+  });
+
+  it("judges the period by the cap in force on the date, not an earlier month's", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertCap(category, set("2020-03-01", "month", "650.00"));
+    await insertTxn(account, category, "2020-03-02", "-700.00");
+
+    expect(await progressOn("2020-03-15", [category])).toEqual([
+      expect.objectContaining({ cap: 650, actual: 700 }),
+    ]);
+    expect(await progressOn("2020-02-15", [category])).toEqual([
+      expect.objectContaining({ cap: 600, actual: 0 }),
+    ]);
+  });
+
+  it("leaves out a stopped budget, and gives 0 for a budget with nothing spent", async () => {
+    const account = await createAccount();
+    const stopped = await createCategory("Budget Progress Test Stopped");
+    const idle = await createCategory("Budget Progress Test Idle");
+    await insertCap(stopped, set("2020-01-01", "month", "600.00"));
+    await insertCap(stopped, stop("2020-03-01"));
+    await insertTxn(account, stopped, "2020-03-02", "-100.00");
+    await insertCap(idle, set("2020-01-01", "month", "50.00"));
+
+    expect(await progressOn("2020-03-15", [stopped, idle])).toEqual([
+      expect.objectContaining({ transactionCategoryId: idle, cap: 50, actual: 0 }),
+    ]);
+  });
+
+  it("gives the negative net when refunds exceed spending (AC6)", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertTxn(account, category, "2020-03-02", "20.00", REFUND_TYPE.id);
+
+    expect(await progressOn("2020-03-15", [category])).toEqual([
+      expect.objectContaining({ cap: 600, actual: -20 }),
+    ]);
+  });
+});
+
+describe("getBudgetProgress() (AC2)", () => {
+  it("reads the budgets in force on CURRENT_DATE and this period's spending", async () => {
+    // Both read in one statement, so they can't fall either side of a month's
+    // turn; the call below still can, as getBudgets()'s case can.
+    const { first, today } = (
+      await db.execute<{ first: string; today: string }>(sql`
+        SELECT date_trunc('month', CURRENT_DATE::timestamp)::date::text AS first,
+               CURRENT_DATE::text AS today
+      `)
+    ).rows[0];
+    const account = await createAccount();
+    const category = await createCategory("Budget Progress Test Today");
+    await insertCap(category, set(first, "month", "300.00"));
+    await insertTxn(account, category, today, "-75.40");
+
+    const mine = (await getBudgetProgress()).filter((r) => r.transactionCategoryId === category);
+    expect(mine).toEqual([
+      {
+        transactionCategoryId: category,
+        category: "Budget Progress Test Today",
+        period: "month",
+        cap: 300,
+        actual: 75.4,
+      },
+    ]);
   });
 });

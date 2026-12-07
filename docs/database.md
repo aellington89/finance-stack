@@ -186,6 +186,32 @@ ORDER BY tc.transaction_category;
 
 For another month, replace `CURRENT_DATE` with that month's last day.
 
+**Spending against a cap** (Issue #543) is the category's **Expense** transactions minus its **Refund** transactions, each taken as a magnitude as the Expenses KPI takes them, dated in the budget's current period: the calendar month holding the date for a monthly budget, the calendar year for a yearly one. The whole period counts, so a transaction already entered for a later day in it does too. No other type counts, so it can be negative when refunds exceed spending. The period is judged by the cap in force on the date, so a cap edited this month judges the whole month. `budgetProgressOn()` in [`lib/queries/budgets.ts`](../app/lib/queries/budgets.ts) writes it once; Refund became a seed reference (`REFUND_TYPE`) for it, so `/api/health/seed-data` reports a renamed Refund type as drift.
+
+```sql
+SELECT tc.transaction_category, b.period, b.amount AS cap,
+       COALESCE(SUM(CASE t.transaction_type_id
+                      WHEN 2 THEN ABS(t.amount)    -- Expense
+                      WHEN 3 THEN -ABS(t.amount)   -- Refund
+                    END), 0) AS actual
+FROM (
+    SELECT DISTINCT ON (transaction_category_id)
+           transaction_category_id, starts_on, period, amount
+    FROM budget_caps
+    WHERE starts_on <= CURRENT_DATE
+    ORDER BY transaction_category_id DESC, starts_on DESC
+) b
+JOIN transaction_categories tc USING (transaction_category_id)
+LEFT JOIN transactions t
+  ON t.transaction_category_id = b.transaction_category_id
+ AND t.transaction_type_id IN (2, 3)
+ AND t.transaction_date >= date_trunc(b.period, CURRENT_DATE::timestamp)::date
+ AND t.transaction_date <  (date_trunc(b.period, CURRENT_DATE::timestamp) + ('1 ' || b.period)::interval)::date
+WHERE b.amount IS NOT NULL
+GROUP BY b.transaction_category_id, tc.transaction_category, b.period, b.amount
+ORDER BY tc.transaction_category;
+```
+
 ## First-launch database initialization
 
 Everything comes from the `migrate` Compose service, which runs after postgres is healthy. The `postgres` container itself does nothing but start a server: it has no initdb hook and no bind mount, only its data volume (Issue #225).
@@ -355,7 +381,7 @@ One rule, in [`lib/constants/protected-rows.ts`](../app/lib/constants/protected-
 | --- | --- | --- |
 | **App-owned** | id | Every row `shared-lookups.sql` ships — all 12 `transaction_types`, all 6 `account_type_categories`, `transaction_categories` id 6. Declared as `SHIPPED_ROWS` in [`reference-ids.ts`](../app/lib/constants/reference-ids.ts). |
 
-**Shipping is the criterion, not being named by code.** `transaction_types` id 3 `Refund` is in no `SEED_REFERENCES` group and no query pins it, but it arrives identically on every install and renaming it buys nothing but divergence. `SEED_REFERENCES` stays the narrower "code depends on this specific row" list that drives the health check; `SHIPPED_ROWS` is a superset of it.
+**Shipping is the criterion, not being named by code.** `transaction_types` id 11 `Asset Re-Evaluation` is in no `SEED_REFERENCES` group and no query pins it, but it arrives identically on every install and renaming it buys nothing but divergence. `SEED_REFERENCES` stays the narrower "code depends on this specific row" list that drives the health check; `SHIPPED_ROWS` is a superset of it.
 
 **There used to be a second rule, and Issue #111 removed it.** *Liability pin* locked the ~15 `transaction_categories` rows the Debt Service and Debt Waterfall queries named by id — matched on id **and** current name, so that protection was self-limiting on an install where those ids held unrelated rows. It existed only because the queries had no better handle on those rows. Now that `reporting_role` carries the meaning, renaming "Mortgage Principle" drops it out of nothing, so there is nothing left to protect it from. **Those fifteen categories are fully editable and deletable again** — they are the user's rows, which is what the taxonomy always said they were.
 

@@ -7,6 +7,8 @@
 
 export const INTERNAL_TRANSFER_TYPE = { id: 1, name: "Internal Transfer" } as const;
 export const EXPENSE_TYPE = { id: 2, name: "Expense" } as const;
+// Netted against Expense in a budget's spending (Issue #543).
+export const REFUND_TYPE = { id: 3, name: "Refund" } as const;
 export const INCOME_TYPE = { id: 4, name: "Income" } as const;
 export const WORK_EXPENSE_TYPE = { id: 5, name: "Work Expense" } as const;
 export const WORK_EXPENSE_REIMBURSEMENT_TYPE = {
@@ -75,10 +77,10 @@ export interface SeedReferenceGroup {
 // SHIPPED_ROWS answers "does this row ship with the application?" — it is the
 // full contents of init-db/seeds/shared-lookups.sql, and it is what
 // lib/constants/protected-rows.ts locks against edit and delete. Shipping is
-// the lock criterion, not being named: transaction_types id 3 'Refund' is
-// nobody's constant, but it arrives identically on every install and a user
-// renaming it puts their database out of step with every other one for no
-// benefit.
+// the lock criterion, not being named: transaction_types id 11 'Asset
+// Re-Evaluation' is nobody's constant, but it arrives identically on every
+// install and a user renaming it puts their database out of step with every
+// other one for no benefit.
 //
 // SEED_REFERENCES is therefore a subset of SHIPPED_ROWS (asserted in
 // tests/unit/lib/constants/protected-rows.test.ts), and the two are kept
@@ -99,6 +101,7 @@ export const SEED_REFERENCES: ReadonlyArray<SeedReferenceGroup> = [
     expected: [
       INTERNAL_TRANSFER_TYPE,
       EXPENSE_TYPE,
+      REFUND_TYPE,
       INCOME_TYPE,
       WORK_EXPENSE_TYPE,
       WORK_EXPENSE_REIMBURSEMENT_TYPE,
@@ -138,7 +141,7 @@ export const SHIPPED_ROWS: ReadonlyArray<SeedReferenceGroup> = [
     expected: [
       INTERNAL_TRANSFER_TYPE,
       EXPENSE_TYPE,
-      { id: 3, name: "Refund" },
+      REFUND_TYPE,
       INCOME_TYPE,
       WORK_EXPENSE_TYPE,
       WORK_EXPENSE_REIMBURSEMENT_TYPE,

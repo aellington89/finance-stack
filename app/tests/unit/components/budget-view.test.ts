@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { PERIOD_LABELS, monthHasTurned } from "@/components/accounting/budget-view";
+import {
+  PERIOD_LABELS,
+  budgetStatus,
+  monthHasTurned,
+  sortByUrgency,
+} from "@/components/accounting/budget-view";
 
 // Issue #542. The instant the database's month ends, as getBudgetMonth() gives it.
 const ENDS_AT = Date.UTC(2026, 11, 1);
@@ -18,5 +23,99 @@ describe("monthHasTurned", () => {
 describe("PERIOD_LABELS", () => {
   it("names each period as the tab shows it", () => {
     expect(PERIOD_LABELS).toEqual({ month: "Monthly", year: "Yearly" });
+  });
+});
+
+// Issue #543: a budget's figures against its cap.
+describe("budgetStatus", () => {
+  it("is under at 80% and below, labelled with the whole percent", () => {
+    expect(budgetStatus(80, 100)).toEqual({
+      percent: 80,
+      percentLabel: "80%",
+      remaining: 20,
+      overBy: 0,
+      state: "under",
+    });
+  });
+
+  it("is near above 80% and up to the cap (AC4)", () => {
+    expect(budgetStatus(80.01, 100).state).toBe("near");
+    expect(budgetStatus(80.5, 100)).toMatchObject({ percent: 80.5, percentLabel: "80%", state: "near" });
+  });
+
+  it("reads 100% only exactly at the cap, which isn't over (AC4)", () => {
+    expect(budgetStatus(100, 100)).toEqual({
+      percent: 100,
+      percentLabel: "100%",
+      remaining: 0,
+      overBy: 0,
+      state: "near",
+    });
+    expect(budgetStatus(99.95, 100).percentLabel).toBe("99%");
+    expect(budgetStatus(599.7, 600).percentLabel).toBe("99%");
+  });
+
+  it("rounds up once over the cap, so the label never reads 100% beside an overage (AC4)", () => {
+    expect(budgetStatus(100.01, 100)).toMatchObject({ percentLabel: "101%", state: "over" });
+    expect(budgetStatus(600.5, 600)).toMatchObject({
+      percentLabel: "101%",
+      remaining: 0,
+      overBy: 0.5,
+      state: "over",
+    });
+  });
+
+  it("works in whole cents, so no float error reaches a figure", () => {
+    // actualCents / capCents * 100 would give 28.999999999999996, and "28%".
+    expect(budgetStatus(29, 100)).toMatchObject({ percent: 29, percentLabel: "29%" });
+    expect(budgetStatus(472.1, 600)).toMatchObject({ remaining: 127.9, overBy: 0 });
+    expect(budgetStatus(672.4, 600)).toMatchObject({ remaining: 0, overBy: 72.4 });
+  });
+
+  it("gives the real percent past the gauge's end (AC5)", () => {
+    expect(budgetStatus(212, 100)).toMatchObject({ percent: 212, percentLabel: "212%", state: "over" });
+  });
+
+  it("reads 0% when refunds exceed spending, with the whole cap and more left (AC6)", () => {
+    expect(budgetStatus(-20, 600)).toEqual({
+      percent: 0,
+      percentLabel: "0%",
+      remaining: 620,
+      overBy: 0,
+      state: "under",
+    });
+  });
+});
+
+describe("sortByUrgency", () => {
+  const row = (category: string, actual: number, cap: number) => ({ category, actual, cap });
+
+  it("lists the highest percent used first, so every budget over its cap comes first (AC3)", () => {
+    const rows = [
+      row("Groceries", 300, 600),
+      row("Dining", 130, 100),
+      row("Travel", -20, 600),
+      row("Fuel", 95, 100),
+      row("Gifts", 2120, 1000),
+    ];
+    expect(sortByUrgency(rows).map((r) => r.category)).toEqual([
+      "Gifts",
+      "Dining",
+      "Fuel",
+      "Groceries",
+      "Travel",
+    ]);
+  });
+
+  it("breaks ties by category name, negative nets included at 0%", () => {
+    const rows = [row("Zoo", 50, 100), row("Apples", 500, 1000), row("Mail", -5, 10), row("Books", 0, 10)];
+    expect(sortByUrgency(rows).map((r) => r.category)).toEqual(["Apples", "Zoo", "Books", "Mail"]);
+  });
+
+  it("returns a new array and leaves its input alone", () => {
+    const rows = [row("B", 10, 100), row("A", 90, 100)];
+    const sorted = sortByUrgency(rows);
+    expect(sorted).not.toBe(rows);
+    expect(rows.map((r) => r.category)).toEqual(["B", "A"]);
   });
 });
