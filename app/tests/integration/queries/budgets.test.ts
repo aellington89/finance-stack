@@ -394,6 +394,25 @@ describe("budgetProgressOn() (AC2)", () => {
     ]);
   });
 
+  it("counts the whole calendar year for a yearly cap that started after January", async () => {
+    const account = await createAccount();
+    const added = await createCategory("Budget Progress Test Added In March");
+    const switched = await createCategory("Budget Progress Test Switched In March");
+    await insertCap(added, set("2020-03-01", "year", "7200.00"));
+    await insertCap(switched, set("2020-01-01", "month", "600.00"));
+    await insertCap(switched, set("2020-03-01", "year", "7200.00"));
+    for (const category of [added, switched]) {
+      // Before the cap started, but in its year.
+      await insertTxn(account, category, "2020-01-15", "-100.00");
+      await insertTxn(account, category, "2020-03-02", "-200.00");
+    }
+
+    expect(await progressOn("2020-03-15", [added, switched])).toEqual([
+      expect.objectContaining({ transactionCategoryId: added, period: "year", actual: 300 }),
+      expect.objectContaining({ transactionCategoryId: switched, period: "year", actual: 300 }),
+    ]);
+  });
+
   it("judges the period by the cap in force on the date, not an earlier month's", async () => {
     const account = await createAccount();
     const category = await createCategory();
