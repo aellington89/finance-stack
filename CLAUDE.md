@@ -56,9 +56,9 @@ with the shared dev process (Dev process, below).
   `date_trunc('month', CURRENT_DATE::timestamp)::date`: on a bare `date` it takes the
   `timestamptz` overload and the session TimeZone. An `sql` helper casts an interpolated
   fragment as `(${date})::date`, or `… - 1` binds to the cast (`capsInForceOn()`, PR #545).
-  A page whose queries each depend on the day reads it once and passes it on: two
-  `CURRENT_DATE`s in one `Promise.all` can fall either side of midnight UTC
-  (`getBudgetProgress(month)` in `dashboard/accounting/budget/page.tsx`, PR #558).
+  A page that shows one query's figures under a label from another's day reads the day once
+  and passes it on: two `CURRENT_DATE`s in one `Promise.all` can fall either side of midnight
+  UTC (`getBudgetProgress(month)` in `dashboard/accounting/budget/page.tsx`, PR #558).
 - An edit form for a row a background job also writes posts the value it loaded, so a form left
   open isn't read as an edit (`loadedNextRunDate` in `app/lib/actions/recurring-transaction.ts`).
 - Account pickers list open accounts only. An edit form keeps the row's own closed account
@@ -76,7 +76,8 @@ with the shared dev process (Dev process, below).
   to one that stays through `finalFocus`, or it falls to `<body>` (`stop-budget-dialog.tsx`, PR
   #547). The Recurring tab's delete still drops it.
 - A `<ul>` gets `role="list"`: Tailwind's preflight removes its bullets, and VoiceOver in Safari
-  then drops the list (`budget-progress-card.tsx`, PR #558).
+  then drops the list (`budget-progress-card.tsx`, PR #558). `balance-transfers-card.tsx`'s
+  list and the vendored sidebar's `SidebarMenu` and `SidebarMenuSub` still lack it.
 - Text made `truncate` that used to overflow freely gets `px-0.5`, or `overflow: hidden` clips
   an antialiased pixel off its first or last letter; only a pixel comparison shows it
   (`GaugeBadge`'s title, PR #558).
