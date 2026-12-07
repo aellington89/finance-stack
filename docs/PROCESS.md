@@ -35,7 +35,8 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       of them app code). Estimate a part from the merged PR it mirrors, not a file list: #542
       planned 400, 600 and 650 lines and shipped 478, 1,039 and 1,320, while #477, the tab its
       Part 3 mirrored, had shipped about 1,100. A server-action part runs about two lines of
-      test per line of code, and a page with a card and dialogs about one.
+      test per line of code, and a page with a card and dialogs about one. Estimated that way,
+      #543 planned 500 and 400 lines and shipped 497 and 404.
 
 ## Definition of Done additions
 
@@ -73,6 +74,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 - A component test cited for an edit changes every editable field and asserts the whole posted
   form. One that checks only the prefill passes with a field unwired (`budget-dialog.test.tsx`,
   PR #547).
+- A test of a date window has a row that starts inside the window, not on its first day: a
+  yearly cap from March, with January spending. While every fixture starts on the window's
+  first day, a window that starts at the row's own date passes too (`budgets.test.ts`, PR #557).
+  To check a case like this, change the boundary in the code and see which test fails.
 
 ## Testing
 
