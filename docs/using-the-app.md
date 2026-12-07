@@ -233,6 +233,42 @@ carries forward each month until you change it.
   history is deleted with it.
 - [Database](database.md#budgets) has the details.
 
+## See spending against your budgets
+
+See how much of each budget you've spent this month, or this year for a yearly one.
+
+1. Open **Dashboard**, then **Personal Accounting**, then the **Budget** tab.
+2. Read **Spending vs. budget**, above **Budgets**. Each budget has a gauge with its category
+   and the percent of its cap you've used. Under it are what you've spent, the cap and the
+   period, such as "$472.10 of $600.00 · Monthly", and then what's left, such as "$127.90 left".
+3. A budget you've gone over shows an alert icon and **Over by**, such as "Over by $72.40". The
+   gauges are listed by the percent used, highest first, so every budget you've gone over comes
+   first.
+
+**Tips**
+
+- The gauge is green up to 80 %, yellow above 80 % up to the cap, and red past it.
+- The card's description names the period each kind of budget covers, such as "Monthly budgets:
+  December 2026. Yearly budgets: 2026."
+
+**Good to know**
+
+- Spending is the category's **Expense** transactions minus its **Refund** transactions, dated in
+  the current calendar month for a monthly budget, or the calendar year for a yearly one. A
+  transaction already entered for a later day in that period counts. No other type counts, so
+  **Work Expense** and **Internal Transfer** transactions don't.
+- The period is judged by today's cap, so a cap you changed this month judges the whole month.
+- The percent rounds toward the cap: it reads "100%" only exactly at the cap, and $600.50 of
+  $600.00 reads "101%".
+- Past 150 %, the gauge stays at its end, and the percent still shows how far over you are.
+- When refunds exceed spending, the gauge reads 0 %, the spending shows as a negative amount,
+  and more than the cap is left.
+- The card doesn't appear until a category has a budget. It shows only the current month and
+  year: the date range you choose on the other **Personal Accounting** tabs doesn't change it.
+- The month is the database's, which is in UTC, so a new month starts in the evening in US time
+  zones.
+- [Database](database.md#budgets) has the details.
+
 ## Choose a date range
 
 The **Summary**, **Personal Accounting**, and **Work Expenses** tabs, and the **Transactions**
