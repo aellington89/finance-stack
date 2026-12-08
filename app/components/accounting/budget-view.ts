@@ -80,3 +80,14 @@ export function sortByUrgency<T extends { category: string; actual: number; cap:
 export function monthHasTurned(endsAt: number, now: number = Date.now()): boolean {
   return now >= endsAt;
 }
+
+/**
+ * The `YYYY-MM` month `by` months from `month` (Issue #544), for the spending
+ * card's ‹ and › links. Pure string arithmetic, with no clock or time zone.
+ */
+export function shiftMonth(month: string, by: number): string {
+  const [year, m] = month.split("-").map(Number);
+  const index = year * 12 + (m - 1) + by;
+  const shiftedYear = Math.floor(index / 12);
+  return `${shiftedYear}-${String(index - shiftedYear * 12 + 1).padStart(2, "0")}`;
+}

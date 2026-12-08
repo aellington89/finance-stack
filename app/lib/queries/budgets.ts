@@ -7,6 +7,8 @@ import type { BudgetPeriod } from "@/lib/validations/budget";
  * The budget caps in force on a date (Issue #542, ADR 0008): for each category
  * with any change on or before it, the latest one. This is the only place that
  * rule is written; read budgets through it, never from budget_caps rows.
+ * The one exception reads the history's extent, not budgets:
+ * `getEarliestBudgetMonth()` (Issue #544).
  *
  * Returns a parenthesized subquery with the columns `transaction_category_id`,
  * `starts_on`, `period` and `amount`, for the caller to alias:
@@ -135,16 +137,21 @@ interface BudgetProgressRow {
  * taken as a magnitude as the Expenses KPI takes them (`sumAmountByType()`);
  * no other type counts. It reads `transactions`, since no joined name is needed.
  *
- * `asOf` may be any date expression, cast whole as `capsInForceOn()` casts it.
- * `getBudgetProgress()` passes CURRENT_DATE, or the first day of the month it's
- * given; any day of a month gives the same caps and windows, since a cap starts
- * on a month's first day. A look back at an earlier month passes its last day.
+ * `before`, when given, is an exclusive end: a transaction then counts only
+ * when it's also dated before it. `getBudgetProgressThrough()` passes the next
+ * month's first day, so a yearly budget counts its year to date; a monthly
+ * one's window ends there anyway. Without it, the whole period counts (#543).
+ *
+ * `asOf` and `before` may be any date expressions, each cast whole as
+ * `capsInForceOn()` casts it. `getBudgetProgress()` passes CURRENT_DATE, or the
+ * first day of the month it's given; any day of a month gives the same caps
+ * and windows, since a cap starts on a month's first day.
  * The windows truncate a `timestamp`: on a bare `date`, `date_trunc` takes the
  * `timestamptz` overload and the session TimeZone. `period` is `month` or
  * `year`, both a `date_trunc` unit and an interval unit. The rows come in no
  * order; the caller orders its own.
  */
-export async function budgetProgressOn(asOf: SQL): Promise<BudgetProgress[]> {
+export async function budgetProgressOn(asOf: SQL, before?: SQL): Promise<BudgetProgress[]> {
   const result = await db.execute<BudgetProgressRow>(sql`
     SELECT b.transaction_category_id,
            tc.transaction_category AS category,
@@ -161,6 +168,7 @@ export async function budgetProgressOn(asOf: SQL): Promise<BudgetProgress[]> {
      AND t.transaction_date >= date_trunc(b.period, (${asOf})::date::timestamp)::date
      AND t.transaction_date <  (date_trunc(b.period, (${asOf})::date::timestamp)
                                 + ('1 ' || b.period)::interval)::date
+     ${before === undefined ? sql`` : sql`AND t.transaction_date < (${before})::date`}
     WHERE b.amount IS NOT NULL
     GROUP BY b.transaction_category_id, tc.transaction_category, b.period, b.amount
   `);
@@ -186,4 +194,35 @@ export function getBudgetProgress(month?: string): Promise<BudgetProgress[]> {
   return budgetProgressOn(
     month === undefined ? sql`CURRENT_DATE` : sql`to_date(${month}, 'YYYY-MM')`
   );
+}
+
+/**
+ * How an earlier month (`YYYY-MM`) stood at its end (Issue #544): each budget
+ * in force in it, with a monthly budget's spending in the month and a yearly
+ * one's from January 1 through the month's last day. A cap added, edited or
+ * stopped later doesn't change it, and a yearly cap set later in the year
+ * isn't in it. The month's first day stands for its caps, as in
+ * `getBudgetProgress()`; the next month's first day ends the windows.
+ */
+export function getBudgetProgressThrough(month: string): Promise<BudgetProgress[]> {
+  return budgetProgressOn(
+    sql`to_date(${month}, 'YYYY-MM')`,
+    sql`to_date(${month}, 'YYYY-MM') + interval '1 month'`
+  );
+}
+
+/**
+ * The month (`YYYY-MM`) of the earliest budget change, a stop included, or
+ * `null` when no budget has ever been set (Issue #544): the furthest back the
+ * Budget tab can page. It reads the history's extent, not budgets, so it's the
+ * one read of `budget_caps` that doesn't go through `capsInForceOn()`.
+ * `executor` lets a test read it inside a transaction.
+ */
+export async function getEarliestBudgetMonth(
+  executor: Pick<typeof db, "execute"> = db
+): Promise<string | null> {
+  const result = await executor.execute<{ month: string | null }>(
+    sql`SELECT to_char(min(starts_on), 'YYYY-MM') AS month FROM budget_caps`
+  );
+  return result.rows[0].month;
 }
