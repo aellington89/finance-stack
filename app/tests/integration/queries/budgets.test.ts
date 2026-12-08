@@ -7,7 +7,9 @@ import {
   capsInForceOn,
   getBudgetMonth,
   getBudgetProgress,
+  getBudgetProgressThrough,
   getBudgets,
+  getEarliestBudgetMonth,
   type BudgetProgress,
 } from "@/lib/queries/budgets";
 import {
@@ -19,9 +21,10 @@ import {
 
 // Issue #542: the budget_caps table, the one place its "in force" rule is
 // written (ADR 0008), and the Budget tab's reads. Every history here is
-// inserted by hand, so a test can place a change in any month. Dated in 2020, outside the mock-data
-// window, on categories this file creates and deletes. Deleting a category
-// cascades to its rows, which is also how each test cleans up.
+// inserted by hand, so a test can place a change in any month. Dated in 2020
+// (1990 where a test needs the earliest change), outside the mock-data window,
+// on categories this file creates and deletes. Deleting a category cascades to
+// its rows, which is also how each test cleans up.
 
 const createdCategoryIds: number[] = [];
 const createdAccountIds: number[] = [];
@@ -506,5 +509,172 @@ describe("getBudgetProgress() (AC2)", () => {
       expect.objectContaining({ transactionCategoryId: monthly, cap: 650, actual: 40 }),
       expect.objectContaining({ transactionCategoryId: yearly, cap: 5000, actual: 300 }),
     ]);
+  });
+});
+
+// Issue #544: how an earlier month stood at its end. Each budget is judged by
+// the cap in force in that month; a monthly one on the month's spending, a
+// yearly one on its year to date (January 1 through the month's last day).
+
+/** getBudgetProgressThrough() for a month, cut to these categories and ordered by id. */
+async function progressThrough(month: string, categoryIds: number[]): Promise<BudgetProgress[]> {
+  const rows = await getBudgetProgressThrough(month);
+  return rows
+    .filter((r) => categoryIds.includes(r.transactionCategoryId))
+    .sort((a, b) => a.transactionCategoryId - b.transactionCategoryId);
+}
+
+describe("budgetProgressOn() with an end (AC2, AC8)", () => {
+  it("counts a monthly budget's month and a yearly budget's year up to the end, and nothing from it on", async () => {
+    const account = await createAccount();
+    const monthly = await createCategory("Budget Progress Test Monthly");
+    const yearly = await createCategory("Budget Progress Test Yearly");
+    await insertCap(monthly, set("2020-01-01", "month", "600.00"));
+    await insertCap(yearly, set("2020-01-01", "year", "7200.00"));
+    for (const category of [monthly, yearly]) {
+      await insertTxn(account, category, "2019-12-31", "-1000.00");
+      await insertTxn(account, category, "2020-01-01", "-1.00");
+      await insertTxn(account, category, "2020-02-29", "-10.00");
+      await insertTxn(account, category, "2020-03-01", "-100.00");
+      await insertTxn(account, category, "2020-03-31", "-200.00");
+      // From the end on.
+      await insertTxn(account, category, "2020-04-01", "-1000.00");
+      await insertTxn(account, category, "2020-12-31", "-1000.00");
+    }
+
+    const rows = await budgetProgressOn(sql`${"2020-03-01"}`, sql`${"2020-04-01"}`);
+    const mine = rows
+      .filter((r) => r.transactionCategoryId === monthly || r.transactionCategoryId === yearly)
+      .sort((a, b) => a.transactionCategoryId - b.transactionCategoryId);
+    expect(mine).toEqual([
+      expect.objectContaining({ transactionCategoryId: monthly, period: "month", cap: 600, actual: 300 }),
+      expect.objectContaining({ transactionCategoryId: yearly, period: "year", cap: 7200, actual: 311 }),
+    ]);
+  });
+
+  it("without an end, still counts the whole year, later-dated spending included", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "year", "7200.00"));
+    await insertTxn(account, category, "2020-02-01", "-100.00");
+    await insertTxn(account, category, "2020-11-30", "-200.00");
+
+    expect(await progressOn("2020-03-01", [category])).toEqual([
+      expect.objectContaining({ period: "year", actual: 300 }),
+    ]);
+  });
+});
+
+describe("getBudgetProgressThrough() (AC2, AC3, AC4)", () => {
+  it("judges each earlier month on its own spending, and a yearly budget on its year to date", async () => {
+    const account = await createAccount();
+    const monthly = await createCategory("Budget Progress Test Monthly");
+    const yearly = await createCategory("Budget Progress Test Yearly");
+    await insertCap(monthly, set("2020-01-01", "month", "600.00"));
+    await insertCap(monthly, set("2020-03-01", "month", "650.00"));
+    await insertCap(yearly, set("2020-01-01", "year", "7000.00"));
+    await insertCap(yearly, set("2020-03-01", "year", "7200.00"));
+    for (const category of [monthly, yearly]) {
+      await insertTxn(account, category, "2020-01-31", "-1.00");
+      await insertTxn(account, category, "2020-02-01", "-10.00");
+      await insertTxn(account, category, "2020-02-29", "-20.00");
+      await insertTxn(account, category, "2020-03-01", "-100.00");
+      await insertTxn(account, category, "2020-03-31", "-200.00");
+      await insertTxn(account, category, "2020-04-01", "-1000.00");
+    }
+
+    expect(await progressThrough("2020-02", [monthly, yearly])).toEqual([
+      expect.objectContaining({ transactionCategoryId: monthly, period: "month", cap: 600, actual: 30 }),
+      expect.objectContaining({ transactionCategoryId: yearly, period: "year", cap: 7000, actual: 31 }),
+    ]);
+    expect(await progressThrough("2020-03", [monthly, yearly])).toEqual([
+      expect.objectContaining({ transactionCategoryId: monthly, period: "month", cap: 650, actual: 300 }),
+      expect.objectContaining({ transactionCategoryId: yearly, period: "year", cap: 7200, actual: 331 }),
+    ]);
+  });
+
+  it("counts a yearly cap's year from January 1, though the cap started in March", async () => {
+    const account = await createAccount();
+    const category = await createCategory("Budget Progress Test Added In March");
+    await insertCap(category, set("2020-03-01", "year", "7200.00"));
+    await insertTxn(account, category, "2020-01-15", "-100.00");
+    await insertTxn(account, category, "2020-03-02", "-200.00");
+    await insertTxn(account, category, "2019-12-31", "-1000.00");
+
+    expect(await progressThrough("2020-03", [category])).toEqual([
+      expect.objectContaining({ period: "year", cap: 7200, actual: 300 }),
+    ]);
+  });
+
+  it("leaves out a yearly cap set later in the year", async () => {
+    const account = await createAccount();
+    const category = await createCategory("Budget Progress Test Added In July");
+    await insertCap(category, set("2020-07-01", "year", "7200.00"));
+    await insertTxn(account, category, "2020-03-02", "-200.00");
+
+    expect(await progressThrough("2020-03", [category])).toEqual([]);
+    expect(await progressThrough("2020-07", [category])).toEqual([
+      expect.objectContaining({ period: "year", actual: 200 }),
+    ]);
+  });
+
+  it("keeps an earlier month's figures through a later add, edit and stop", async () => {
+    const account = await createAccount();
+    const edited = await createCategory("Budget Progress Test Edited");
+    const stopped = await createCategory("Budget Progress Test Stopped");
+    const added = await createCategory("Budget Progress Test Added");
+    await insertCap(edited, set("2020-01-01", "month", "600.00"));
+    await insertCap(stopped, set("2020-01-01", "year", "5000.00"));
+    for (const category of [edited, stopped, added]) {
+      await insertTxn(account, category, "2020-03-10", "-100.00");
+    }
+    const mine = [edited, stopped, added];
+    const before = await progressThrough("2020-03", mine);
+    expect(before).toEqual([
+      expect.objectContaining({ transactionCategoryId: edited, period: "month", cap: 600, actual: 100 }),
+      expect.objectContaining({ transactionCategoryId: stopped, period: "year", cap: 5000, actual: 100 }),
+    ]);
+
+    await insertCap(edited, set("2020-04-01", "year", "9000.00"));
+    await insertCap(stopped, stop("2020-04-01"));
+    await insertCap(added, set("2020-04-01", "month", "50.00"));
+
+    expect(await progressThrough("2020-03", mine)).toEqual(before);
+  });
+
+  it("gives no row for a month in which no budget was in force", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertCap(category, stop("2020-03-01"));
+    await insertCap(category, set("2020-06-01", "month", "450.50"));
+
+    expect(await progressThrough("2020-04", [category])).toEqual([]);
+    expect(await progressThrough("2020-06", [category])).toEqual([
+      expect.objectContaining({ cap: 450.5, actual: 0 }),
+    ]);
+  });
+});
+
+describe("getEarliestBudgetMonth() (AC4)", () => {
+  it("is the month of the earliest change, a stop or a cap", async () => {
+    // Well before any other test's history, so this change is the earliest.
+    const category = await createCategory();
+    await insertCap(category, set("1990-02-01", "month", "600.00"));
+    await insertCap(category, stop("1990-05-01"));
+
+    expect(await getEarliestBudgetMonth()).toBe("1990-02");
+  });
+
+  it("is null with no budget history", async () => {
+    // Another session's budgets may be on this database, so the table is
+    // emptied inside a transaction that's always rolled back.
+    const rolledBack = new Error("rolled back");
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.execute(sql`DELETE FROM budget_caps`);
+        expect(await getEarliestBudgetMonth(tx)).toBeNull();
+        throw rolledBack;
+      })
+    ).rejects.toBe(rolledBack);
   });
 });

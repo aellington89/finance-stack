@@ -76,6 +76,7 @@ Search params and route segments reach the query layer the same way form fields 
 
 - **Dates** — [`validateDateRange()`](../app/lib/validations/date-range.ts) owns `dateFrom` / `dateTo` for every dashboard page ([Issue #150](https://github.com/aellington89/finance-stack/issues/150)).
 - **Filters** — [`validateFilterParams()`](../app/lib/validations/search-params.ts) owns `accountIds` / `typeIds` / `categoryIds` / `amount` / `descriptions`. Both return the same discriminated union, and a page renders `DateRangeError` instead of its data when either rejects.
+- **Budget month** — [`parseBudgetMonth()`](../app/lib/validations/budget-month.ts) owns the Budget tab's `month`: a real `YYYY-MM` from the earliest budget change's month to the current one, or an error naming that range ([Issue #544](https://github.com/aellington89/finance-stack/issues/544)). With no budget history, any `month` is ignored.
 - **Route segments** — `parseEntityId()` again; `/accounts/1.5/edit` is a 404, not an error boundary.
 
 One deliberate behavior choice: an ID list with a bad entry is **rejected whole**, not filtered down to its valid entries. Silently querying the remainder answers a question the user did not ask — and the filtering it replaced (`.filter((n) => !isNaN(n))`) is exactly what let `1.5` through, since `Number("1.5")` is not `NaN`.

@@ -212,7 +212,7 @@ GROUP BY b.transaction_category_id, tc.transaction_category, b.period, b.amount
 ORDER BY tc.transaction_category;
 ```
 
-For another month, replace each `CURRENT_DATE` with that month's last day.
+**An earlier month** (Issue #544) is a view of how it stood at its end, not a judgment of its year. Each budget is the one in force in that month, so a cap added, edited or stopped later doesn't change how the month reads, and a yearly cap set later in the year isn't in it. A monthly budget is judged on the month's spending, and a yearly one on its year to date: January 1 through the month's last day, so a past December shows its whole year. `getBudgetProgressThrough()` reads it, passing `budgetProgressOn()` the month's first day and, as an exclusive end, the next month's. In the SQL above, replace each `CURRENT_DATE` with the month's last day and add `AND t.transaction_date <= '<that day>'` to the join. The Budget tab can page back to the month of the earliest change in `budget_caps` (`getEarliestBudgetMonth()`), and no further: months before a budget existed aren't judged ([ADR 0008](decisions/0008-budget-caps-are-dated-changes-that-carry-forward.md)).
 
 ## First-launch database initialization
 

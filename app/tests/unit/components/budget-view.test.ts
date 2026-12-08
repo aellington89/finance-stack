@@ -5,6 +5,7 @@ import {
   PERIOD_LABELS,
   budgetStatus,
   monthHasTurned,
+  shiftMonth,
   sortByUrgency,
 } from "@/components/accounting/budget-view";
 import { RANGE_COLORS } from "@/components/charts/range-colors";
@@ -133,5 +134,25 @@ describe("BUDGET_GAUGE_SEGMENTS", () => {
       { max: 100, color: RANGE_COLORS.yellow },
       { max: BUDGET_GAUGE_MAX, color: RANGE_COLORS.red },
     ]);
+  });
+});
+
+// Issue #544: the month controls' ‹ and › targets, worked on the string.
+describe("shiftMonth", () => {
+  it("moves a month either way within a year", () => {
+    expect(shiftMonth("2026-05", 1)).toBe("2026-06");
+    expect(shiftMonth("2026-05", -1)).toBe("2026-04");
+    expect(shiftMonth("2026-09", 1)).toBe("2026-10");
+  });
+
+  it("turns the year at both ends", () => {
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+  });
+
+  it("moves a whole year, and nowhere for 0", () => {
+    expect(shiftMonth("2026-03", 12)).toBe("2027-03");
+    expect(shiftMonth("2026-03", -12)).toBe("2025-03");
+    expect(shiftMonth("2026-03", 0)).toBe("2026-03");
   });
 });
