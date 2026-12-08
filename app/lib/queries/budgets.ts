@@ -188,7 +188,9 @@ export async function budgetProgressOn(asOf: SQL, before?: SQL): Promise<BudgetP
  * month `getBudgetMonth()` read, so the card's labels and figures can't fall
  * either side of a month's turn. Its first day stands for the whole month: a
  * cap always starts on a month's first day (`budget_caps_starts_on_month`), so
- * the caps in force and the periods are the same on every day of it.
+ * the caps in force and the periods are the same on every day of it. This is
+ * the current month's query: for an earlier month,
+ * `getBudgetProgressThrough()`.
  */
 export function getBudgetProgress(month?: string): Promise<BudgetProgress[]> {
   return budgetProgressOn(

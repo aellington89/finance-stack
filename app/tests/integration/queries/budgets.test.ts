@@ -21,9 +21,10 @@ import {
 
 // Issue #542: the budget_caps table, the one place its "in force" rule is
 // written (ADR 0008), and the Budget tab's reads. Every history here is
-// inserted by hand, so a test can place a change in any month. Dated in 2020, outside the mock-data
-// window, on categories this file creates and deletes. Deleting a category
-// cascades to its rows, which is also how each test cleans up.
+// inserted by hand, so a test can place a change in any month. Dated in 2020
+// (1990 where a test needs the earliest change), outside the mock-data window,
+// on categories this file creates and deletes. Deleting a category cascades to
+// its rows, which is also how each test cleans up.
 
 const createdCategoryIds: number[] = [];
 const createdAccountIds: number[] = [];
