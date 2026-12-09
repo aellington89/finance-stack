@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Metabase moves to v0.58.44** (from v0.58.42). ([PR #537](https://github.com/aellington89/finance-stack/pull/537)) Two patches on the 0.58 LTS line. Neither fixes a published advisory, and neither changes Metabase's metadata database, so rolling back by re-pinning v0.58.42 is safe. 58.43 refuses three more Postgres connection options that make the driver load a Java class: `authenticationPluginClassName`, `connectExecutor` and `datatype.*`. The `Finances` connection that docs/database.md describes uses none of them. 58.43 also runs **Sync database schema now** as a queued job, one at a time for each database. It makes a password reset choose a password that differs from the current one, and matches allowed iframe hosts on whole domains. Its new default would let custom maps load GeoJSON from private-network hosts, so both compose files set `MB_GEOJSON_ALLOWED_NETWORKS: external-only`: custom maps still load only from public hosts, as on 58.42, and built-in maps don't depend on it. To allow a host on your own network, set `allow-private` in `compose.override.yml`. 58.44 changes only the Security Center, which the open-source image doesn't include. `deploy/compose.yml` moved together with `docker-compose.yml`, so an upgrade picks both up by itself.
 
+### Internal
+
+- **The shared dev process moves to 3.0.0.** ([PR #563](https://github.com/aellington89/finance-stack/pull/563)) An open issue's status now follows its stage label, and the GitHub project's Status column follows the issue's status. The Triage workflow sets the status when the issue opens or a label changes, and sets it back when someone changes the status to one the label disagrees with. The project's Status options become the seven that sync from an issue (Backlog, Todo, In progress, In review, Done, Not planned, and Duplicate), so the older Ready option goes, and a new **Board** view groups the project's issues by Status.
+
 ## [1.7.1] - 2026-12-02
 
 **Migration:** none
