@@ -4,15 +4,24 @@ name: Triage
 # https://github.com/aellington89/dev_process/blob/main/standards/labels.md says it opens with,
 # when whoever opened it didn't: the repository's owner as assignee, labels from its title, and,
 # on a pull request someone else opened (Dependabot's, say), a review request for the owner, which
-# puts it in the owner's pull requests Inbox. Anything already set is left alone. The logic is in
-# scripts/dev-process/triage.mjs.
+# puts it in the owner's pull requests Inbox. Anything already set is left alone. It also sets an
+# open issue's status from its stage label (the labels standard's "Stage and status"). The logic
+# is in scripts/dev-process/triage.mjs.
+#
+# It runs on every label change of an issue, area and priority labels included, and when an
+# issue is reopened, assigned, or its status changes, so a status that disagrees with the label is
+# set back. Each such run only reads the issue and, at most, sets its status. Changes it makes
+# with its own GITHUB_TOKEN start no new run, so it can't loop. Those runs share a group per
+# issue, where a newer pending run replaces an older one, which is safe since each reads the
+# issue's newest state. The run for a new issue or pull request has a group of its own, so they
+# can never cancel it.
 #
 # Dependabot's pull requests get a read-only token unless the workflow asks for more, which the
 # permissions below do. The script comes from the default branch, never from the pull request.
 
 on:
   issues:
-    types: [opened]
+    types: [opened, labeled, unlabeled, reopened, assigned, status_changed]
   pull_request:
     types: [opened]
 
@@ -21,9 +30,13 @@ permissions:
   issues: write
   pull-requests: write
 
+concurrency:
+  group: ${{ github.event_name == 'issues' && github.event.action != 'opened' && format('triage-status-{0}', github.event.issue.number) || format('triage-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
   triage:
-    name: Assign and label
+    name: Assign, label, and set status
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

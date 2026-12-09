@@ -9,6 +9,10 @@
 // Anything already set is left alone. Putting a new issue on the repository's GitHub project is
 // the GitHub project's own Auto-add workflow's job: a workflow's GITHUB_TOKEN can't reach projects.
 //
+// It also keeps an open issue's status where its stage label puts it (the labels standard's
+// "Stage and status"): when the issue opens, and on every later event of the issue's, where it
+// only sets the status. It leaves a closed issue's status alone, since closing sets it.
+//
 // In CI, it reads the issues or pull_request event ($GITHUB_EVENT_PATH) and calls the GitHub API
 // with $GITHUB_TOKEN:
 //   node scripts/dev-process/triage.mjs
@@ -31,6 +35,13 @@ const PR_LABELS = [
   [/^Chore: \S/, ['type: chore']],
 ]
 const ISSUE_PR = /^Issue (#\d+(?:, #\d+)*) - \S/
+const STAGE_STATUS = {
+  'stage: research': 'Todo',
+  'stage: design': 'Todo',
+  'stage: ready': 'Todo',
+  'stage: in progress': 'In progress',
+  'stage: review': 'In review',
+}
 
 /**
  * The issues an Issue pull request's title names, in order: `Issue #12 - Tag Filter` (or one of
@@ -53,29 +64,131 @@ export function labelsFor({ pullRequest, title, issueLabels = [] }) {
 }
 
 /**
- * What to change on a new issue or pull request:
- * { assignee, labels, reviewer, notes }, where assignee and reviewer are a login or null.
- * `current` is its state now ({ assignees, labels }, as names), which may be newer than the event.
+ * The status an issue's stage label puts it at: Backlog with no stage label, otherwise the one
+ * the labels standard maps it to. Null for a closed issue, whose close reason sets its status,
+ * and for one with more than one stage label, or a stage the mapping doesn't know.
+ */
+export function statusFor({ state, labels }) {
+  if (state === 'closed') return null
+  const stages = labels.filter((name) => name.startsWith('stage: '))
+  if (stages.length === 0) return 'Backlog'
+  return stages.length === 1 ? (STAGE_STATUS[stages[0]] ?? null) : null
+}
+
+const sameStatus = (status, name) => status?.name?.toLowerCase() === name.toLowerCase()
+
+/**
+ * What to change on an issue or pull request:
+ * { assignee, labels, reviewer, status, notes }, where assignee and reviewer are a login or null,
+ * and status is the name to set, or null.
+ * `current` is its state now ({ state, status, assignees, labels }, as names), which may be newer
+ * than the event. A `status` key that's missing means statuses aren't available; null means it
+ * has none yet.
  * `issueLabels` are the labels of the issues an Issue pull request names, together.
+ * Only an `opened` event assigns and labels; any other event of an issue only sets its status.
  */
 export function plan(event, current, issueLabels = []) {
   const pullRequest = Boolean(event.pull_request)
   const item = event.pull_request ?? event.issue
   const owner = event.repository.owner
+  const opened = event.action === 'opened'
   const notes = []
   const personal = owner.type !== 'Organization'
-  if (!personal) notes.push(`${owner.login} is an organization, so no one is assigned`)
+  if (opened && !personal) notes.push(`${owner.login} is an organization, so no one is assigned`)
 
-  const assignee = personal && current.assignees.length === 0 ? owner.login : null
-  const labels = current.labels.length
-    ? []
-    : labelsFor({ pullRequest, title: item.title, issueLabels })
-  if (!current.labels.length && !labels.length) {
+  const assignee = opened && personal && current.assignees.length === 0 ? owner.login : null
+  const titleLabels = labelsFor({ pullRequest, title: item.title, issueLabels })
+  const labels = opened && !current.labels.length ? titleLabels : []
+  if (opened && !current.labels.length && !labels.length) {
     notes.push(`no labels from its title, so ${pullRequest ? 'add them' : '/triage adds them'}`)
   }
   const author = item.user?.login
   const reviewer = pullRequest && personal && author !== owner.login ? owner.login : null
-  return { assignee, labels, reviewer, notes }
+
+  let status = null
+  if (!pullRequest) {
+    // With no labels at all, map from what the opened run adds, so a run that reads the issue
+    // before that one labels it doesn't set a status nothing would correct.
+    const mapped = statusFor({
+      state: current.state,
+      labels: current.labels.length ? current.labels : titleLabels,
+    })
+    if (!('status' in current)) notes.push("issue statuses aren't available here, so none is set")
+    else if (current.state === 'closed') notes.push('it is closed, so its status is left alone')
+    else if (!mapped) notes.push("its stage labels don't map to one status, so its status waits")
+    // Assigning moves an issue to Todo, so a run that assigns sends its status too, even one it
+    // already has.
+    else if (assignee || !sameStatus(current.status, mapped)) status = mapped
+  }
+  return { assignee, labels, reviewer, status, notes }
+}
+
+/**
+ * Sends `body` (a status, assignees, or both) to an issue. When the API rejects the status name
+ * (422), as in a repository with statuses of its own, it sends the rest without it and returns a
+ * note instead of failing. Any other error fails, as does a 422 to a body with no status.
+ */
+export async function setStatus(api, issuePath, body) {
+  try {
+    await api('PATCH', issuePath, body)
+    return null
+  } catch (error) {
+    if (error.status !== 422 || !('status' in body)) throw error
+    const { status, ...rest } = body
+    if (Object.keys(rest).length) await api('PATCH', issuePath, rest)
+    return `status ${status} isn't one of this repository's statuses, so none is set`
+  }
+}
+
+/**
+ * Applies the plan for `event` with `api`, or, with `dryRun`, only says what it would do. An
+ * opened issue is labeled first, then assigned and given its status in one call, so GitHub's own
+ * move to Todo on assignment has no separate assignment to follow; it's read back once in case
+ * that move landed anyway.
+ */
+export async function triage(event, { api, current, issueLabels = [], dryRun = false, log }) {
+  const item = event.pull_request ?? event.issue
+  const kind = event.pull_request ? 'pull request' : 'issue'
+  const repo = event.repository.full_name
+  const issuePath = `/repos/${repo}/issues/${item.number}`
+  const { assignee, labels, reviewer, status, notes } = plan(event, current, issueLabels)
+  const say = (summary) =>
+    log(`triage: ${dryRun ? 'would ' : ''}${summary} on ${kind} #${item.number}`)
+  let acted = false
+
+  if (labels.length) {
+    if (!dryRun) await api('POST', `${issuePath}/labels`, { labels })
+    say(`label ${labels.join(', ')}`)
+    acted = true
+  }
+  if (assignee && event.pull_request) {
+    if (!dryRun) await api('POST', `${issuePath}/assignees`, { assignees: [assignee] })
+    say(`assign ${assignee}`)
+    acted = true
+  } else if (assignee || status) {
+    const body = { ...(assignee ? { assignees: [assignee] } : {}), ...(status ? { status } : {}) }
+    const note = dryRun ? null : await setStatus(api, issuePath, body)
+    if (assignee) say(`assign ${assignee}`)
+    if (note) notes.push(note)
+    else if (status) say(`set status ${status}`)
+    acted = true
+    if (status && !note && !dryRun && event.action === 'opened') {
+      const after = (await api('GET', issuePath)).status
+      if (!sameStatus(after, status)) {
+        const again = await setStatus(api, issuePath, { status })
+        log(`triage: GitHub moved it to ${after?.name ?? 'no status'}, so set ${status} again`)
+        if (again) notes.push(again)
+      }
+    }
+  }
+  if (reviewer) {
+    const path = `/repos/${repo}/pulls/${item.number}/requested_reviewers`
+    if (!dryRun) await api('POST', path, { reviewers: [reviewer] })
+    say(`request a review from ${reviewer}`)
+    acted = true
+  }
+  for (const note of notes) log(`triage: ${note}`)
+  if (!acted) log(`triage: ${kind} #${item.number} already has what it needs`)
 }
 
 function option(name) {
@@ -84,6 +197,16 @@ function option(name) {
 }
 
 const names = (list = []) => list.map((entry) => entry.login ?? entry.name)
+
+/** An issue's state as plan() reads it; `status` is left out where the API has none. */
+function stateOf(issue) {
+  const state = {
+    state: issue.state,
+    assignees: names(issue.assignees),
+    labels: names(issue.labels),
+  }
+  return 'status' in issue ? { ...state, status: issue.status } : state
+}
 
 async function main() {
   const eventPath = option('event') ?? process.env.GITHUB_EVENT_PATH
@@ -97,12 +220,11 @@ async function main() {
     console.error('triage: the event is neither an issue nor a pull request')
     process.exit(2)
   }
-  const kind = event.pull_request ? 'pull request' : 'issue'
   const dryRun = process.argv.includes('--dry-run')
   const repo = event.repository.full_name
   const linked = event.pull_request ? linkedIssues(item.title) : []
 
-  let current = { assignees: names(item.assignees), labels: names(item.labels) }
+  let current = stateOf(item)
   let issueLabels = []
   let api
   if (!dryRun) {
@@ -112,8 +234,7 @@ async function main() {
       process.exit(2)
     }
     api = github(token)
-    const fresh = await api('GET', `/repos/${repo}/issues/${item.number}`)
-    current = { assignees: names(fresh.assignees), labels: names(fresh.labels) }
+    current = stateOf(await api('GET', `/repos/${repo}/issues/${item.number}`))
     for (const number of linked) {
       try {
         issueLabels.push(...names((await api('GET', `/repos/${repo}/issues/${number}`)).labels))
@@ -122,25 +243,7 @@ async function main() {
       }
     }
   }
-
-  const { assignee, labels, reviewer, notes } = plan(event, current, issueLabels)
-  const issuePath = `/repos/${repo}/issues/${item.number}`
-  const actions = []
-  if (assignee) {
-    actions.push([`assign ${assignee}`, `${issuePath}/assignees`, { assignees: [assignee] }])
-  }
-  if (labels.length) actions.push([`label ${labels.join(', ')}`, `${issuePath}/labels`, { labels }])
-  if (reviewer) {
-    const path = `/repos/${repo}/pulls/${item.number}/requested_reviewers`
-    actions.push([`request a review from ${reviewer}`, path, { reviewers: [reviewer] }])
-  }
-
-  for (const [summary, path, body] of actions) {
-    if (!dryRun) await api('POST', path, body)
-    console.log(`triage: ${dryRun ? 'would ' : ''}${summary} on ${kind} #${item.number}`)
-  }
-  for (const note of notes) console.log(`triage: ${note}`)
-  if (!actions.length) console.log(`triage: ${kind} #${item.number} already has what it needs`)
+  await triage(event, { api, current, issueLabels, dryRun, log: console.log })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
