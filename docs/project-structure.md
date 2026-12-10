@@ -125,11 +125,11 @@ finance-stack/
 │   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab (#543)
 │   │   ├── accounting/                   # Personal Accounting components
 │   │   │   ├── budget-progress-card.tsx  # Spending vs. budget: a gauge per budget, most used first, for the current or an earlier month (#543, #544)
-│   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links (#544)
+│   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links, keeping focus across a month change (#544)
 │   │   │   ├── budgets-card.tsx          # Current budgets: the budgets in force + add/edit/stop dialogs (#542, #544)
 │   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
 │   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
-│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), shiftMonth() and the gauge's scale; unit-tested (#542, #543, #544)
+│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), shiftMonth(), readBudgetProgress() and the gauge's scale; unit-tested (#542, #543, #544)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
 │   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets (2x2) + Liabilities, with per-type + icon

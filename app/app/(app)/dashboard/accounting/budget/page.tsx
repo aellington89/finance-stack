@@ -2,6 +2,7 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { DrilldownTabs } from "@/components/dashboard/drilldown-tabs";
 import { BudgetsCard } from "@/components/accounting/budgets-card";
 import { BudgetProgressCard } from "@/components/accounting/budget-progress-card";
+import { readBudgetProgress } from "@/components/accounting/budget-view";
 import {
   getBudgetMonth,
   getBudgetProgress,
@@ -36,11 +37,10 @@ export default async function AccountingBudgetPage({
       parseBudgetMonth(params.month, { current, earliest })
   );
   const progressRead = Promise.all([shownRead, monthRead]).then(([shown, { month: current }]) =>
-    !shown.ok
-      ? null
-      : shown.month === null
-        ? getBudgetProgress(current)
-        : getBudgetProgressThrough(shown.month)
+    readBudgetProgress(shown, current, {
+      current: getBudgetProgress,
+      through: getBudgetProgressThrough,
+    })
   );
   const [budgets, { categories }, month, earliest, shown, progress] = await Promise.all([
     getBudgets(),

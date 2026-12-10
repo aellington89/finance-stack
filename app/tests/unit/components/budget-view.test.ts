@@ -1,10 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   BUDGET_GAUGE_MAX,
   BUDGET_GAUGE_SEGMENTS,
   PERIOD_LABELS,
   budgetStatus,
   monthHasTurned,
+  readBudgetProgress,
   shiftMonth,
   sortByUrgency,
 } from "@/components/accounting/budget-view";
@@ -154,5 +155,34 @@ describe("shiftMonth", () => {
     expect(shiftMonth("2026-03", 12)).toBe("2027-03");
     expect(shiftMonth("2026-03", -12)).toBe("2025-03");
     expect(shiftMonth("2026-03", 0)).toBe("2026-03");
+  });
+});
+
+// Issue #544: the page's one choice of spending read for the month it shows.
+describe("readBudgetProgress", () => {
+  const reads = () => ({
+    current: vi.fn((month: string) => `current:${month}`),
+    through: vi.fn((month: string) => `through:${month}`),
+  });
+
+  it("reads the current month as #543 does when no earlier month is asked for", () => {
+    const r = reads();
+    expect(readBudgetProgress({ ok: true, month: null }, "2026-12", r)).toBe("current:2026-12");
+    expect(r.through).not.toHaveBeenCalled();
+  });
+
+  it("reads an earlier month as it stood at its end", () => {
+    const r = reads();
+    expect(readBudgetProgress({ ok: true, month: "2026-09" }, "2026-12", r)).toBe(
+      "through:2026-09"
+    );
+    expect(r.current).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing for a month that can't be shown", () => {
+    const r = reads();
+    expect(readBudgetProgress({ ok: false, error: "Choose a month." }, "2026-12", r)).toBeNull();
+    expect(r.current).not.toHaveBeenCalled();
+    expect(r.through).not.toHaveBeenCalled();
   });
 });
