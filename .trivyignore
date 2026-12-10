@@ -80,7 +80,9 @@
 # OpenSSL findings (CVE-2026-107494 and CVE-2026-124709 in libssl3t64, openssl and
 # openssl-provider-legacy, 3.5.9-1~deb13u1 in finance-importer and 3.5.7-1~deb13u3
 # in finance-backup, DSA-6682-1): both Dockerfiles take all three from
-# trixie-security in the same layer.
+# trixie-security in the same layer. Nor was the glibc finding in finance-backup
+# (CVE-2026-136270 in libc6, libc-bin, libc-l10n and locales, 2.41-12+deb13u4,
+# DSA-6693-1): scripts/Dockerfile takes all four from trixie-security there too.
 #
 # EMPTIED ONCE BEFORE THAT, BECAUSE THE BASE CAUGHT UP. Before the apt entry,
 # this block held three entries from #352,

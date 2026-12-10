@@ -21,7 +21,7 @@
 # merged together — see CONTRIBUTING.md "Dependabot PRs".
 FROM postgres:18.6
 
-# ZLIB, KRB5, ZSTD AND OPENSSL COME FROM TRIXIE-SECURITY, NOT FROM THE BASE.
+# ZLIB, KRB5, ZSTD, OPENSSL AND GLIBC COME FROM TRIXIE-SECURITY, NOT FROM THE BASE.
 #
 # zlib (DSA-6613-1): the same CVE-2026-76844 / CVE-2026-85091 finding, fix and
 # reasoning as the identical layer in importer/Dockerfile, which explains it in
@@ -50,6 +50,14 @@ FROM postgres:18.6
 # libssl3t64, so it can't be removed. Drop the three from this layer once
 # postgres:18.6 ships 3.5.10-1~deb13u1.
 #
+# glibc (DSA-6693-1): libc6, libc-bin, libc-l10n and locales 2.41-12+deb13u4
+# report CVE-2026-136270 (HIGH, an unsanitized OUTPUT_CHARSET environment
+# variable), fixed in 2.41-12+deb13u6. postgres:18.6, pulled 2026-12-09, still
+# carries -deb13u4, so re-running the scan can't clear it. Everything links
+# libc6, so it can't be removed. The four come from one source package and
+# depend on each other's exact version, so they move together. Drop them from
+# this layer once postgres:18.6 ships -deb13u6.
+#
 # `--only-upgrade` moves only the packages it names, so it cannot pull
 # postgresql-18 forward from the pgdg repository and break the pg_dump version
 # match described above, and the build fails unless every fixed version
@@ -58,7 +66,7 @@ FROM postgres:18.6
 RUN apt-get -o Acquire::Retries=0 update \
  && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y --only-upgrade \
       zlib1g libkrb5-3 libgssapi-krb5-2 libk5crypto3 libkrb5support0 libzstd1 zstd \
-      libssl3t64 openssl openssl-provider-legacy \
+      libssl3t64 openssl openssl-provider-legacy libc6 libc-bin libc-l10n locales \
  && rm -rf /var/lib/apt/lists/* \
  && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge '1:1.3.dfsg+really1.3.1-1+deb13u1' \
  && for p in libkrb5-3 libgssapi-krb5-2 libk5crypto3 libkrb5support0; do \
@@ -69,6 +77,9 @@ RUN apt-get -o Acquire::Retries=0 update \
     done \
  && for p in libssl3t64 openssl openssl-provider-legacy; do \
       dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$p")" ge '3.5.10-1~deb13u1' || exit 1; \
+    done \
+ && for p in libc6 libc-bin libc-l10n locales; do \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$p")" ge '2.41-12+deb13u6' || exit 1; \
     done
 
 COPY backup.sh restore.sh /scripts/
