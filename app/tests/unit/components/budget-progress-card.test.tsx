@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { BudgetProgressCard } from "@/components/accounting/budget-progress-card";
 import { RANGE_COLORS } from "@/components/charts/range-colors";
 import type { BudgetProgress } from "@/lib/queries/budgets";
@@ -138,6 +139,45 @@ describe("BudgetProgressCard", () => {
     );
     expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  describe("keeps focus in the card after the error's This month (#544 AC7)", () => {
+    // Enter on This month, then the current month's figures, as Next renders
+    // them on arrival: the error, and the link with it, are gone.
+    const pressThisMonthFromError = async (earliest: string) => {
+      const user = userEvent.setup();
+      const bounds = { current: BOUNDS.current, earliest };
+      const { rerender } = render(
+        <BudgetProgressCard
+          state={{ kind: "error", message: "Choose a month." }}
+          month={BOUNDS.current}
+          {...bounds}
+        />
+      );
+      screen.getByRole("link", { name: "This month" }).focus();
+      await user.keyboard("{Enter}");
+      rerender(
+        <BudgetProgressCard
+          state={{ kind: "figures", rows: [row()] }}
+          month={BOUNDS.current}
+          {...bounds}
+        />
+      );
+    };
+
+    it("moves focus to ‹", async () => {
+      await pressThisMonthFromError(BOUNDS.earliest);
+      expect(screen.getByRole("link", { name: "Previous month: November 2026" })).toHaveFocus();
+    });
+
+    it("moves focus to the month when both arrows are disabled", async () => {
+      await pressThisMonthFromError(BOUNDS.current);
+      expect(
+        within(screen.getByRole("navigation", { name: "Budget month" })).getByText(
+          "December 2026"
+        )
+      ).toHaveFocus();
+    });
   });
 
   it("says a budget over its cap is over in words and an icon, not only color (AC3)", () => {

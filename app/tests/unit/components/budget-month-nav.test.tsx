@@ -96,6 +96,56 @@ describe("BudgetMonthNav", () => {
     expect(screen.getByRole("link", { name: "This month" })).toHaveFocus();
   });
 
+  // Pressing a control that the next month doesn't render (This month, or an
+  // arrow landing on a bound) would drop focus to <body>; the nav moves it to
+  // a control that stays. Each case presses Enter, then re-renders the month
+  // the link goes to, as Next does on arrival.
+  describe("keeps focus in the nav after a press (AC7)", () => {
+    const pressAndArrive = async (
+      linkName: string,
+      from: { month: string; earliest?: string },
+      to: string
+    ) => {
+      const user = userEvent.setup();
+      const { rerender } = renderNav(from.month, from.earliest);
+      screen.getByRole("link", { name: linkName }).focus();
+      await user.keyboard("{Enter}");
+      rerender(
+        <BudgetMonthNav month={to} current="2026-12" earliest={from.earliest ?? "2026-03"} />
+      );
+    };
+
+    it("moves focus to ‹ when This month lands on the current month", async () => {
+      await pressAndArrive("This month", { month: "2026-10" }, "2026-12");
+      expect(screen.getByRole("link", { name: "Previous month: November 2026" })).toHaveFocus();
+    });
+
+    it("moves focus to ‹ when › lands on the current month", async () => {
+      await pressAndArrive("Next month: December 2026", { month: "2026-11" }, "2026-12");
+      expect(screen.getByRole("link", { name: "Previous month: November 2026" })).toHaveFocus();
+    });
+
+    it("moves focus to › when ‹ lands on the earliest month", async () => {
+      await pressAndArrive("Previous month: March 2026", { month: "2026-04" }, "2026-03");
+      expect(screen.getByRole("link", { name: "Next month: April 2026" })).toHaveFocus();
+    });
+
+    it("leaves focus on the arrow when a press lands between the bounds", async () => {
+      await pressAndArrive("Previous month: September 2026", { month: "2026-10" }, "2026-09");
+      expect(screen.getByRole("link", { name: "Previous month: August 2026" })).toHaveFocus();
+    });
+
+    it("doesn't take focus on a first render", () => {
+      renderNav("2026-12");
+      expect(document.body).toHaveFocus();
+    });
+  });
+
+  it("announces the month shown as it changes", () => {
+    renderNav("2026-11");
+    expect(within(nav()).getByText("November 2026")).toHaveAttribute("aria-live", "polite");
+  });
+
   it("draws its links with the outline's border, not the base's transparent one", () => {
     // buttonVariants() unmerged keeps border-transparent beside border-border,
     // and the stylesheet's order then hides the outline in the light theme.

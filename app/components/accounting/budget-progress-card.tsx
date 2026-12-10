@@ -66,7 +66,7 @@ export function BudgetProgressCard({ state, month, current, earliest }: BudgetPr
         </CardHeader>
         <CardContent className="space-y-3">
           <DateRangeError title="That month can't be shown" message={state.message} />
-          <ThisMonthLink />
+          <ThisMonthLink current={current} />
         </CardContent>
       </Card>
     );
