@@ -72,9 +72,17 @@ with the shared dev process (Dev process, below).
   (`date-range-macros.ts`). Read on the client, a cookie paints wrong and then shifts (#106, #118).
 - Content moved off-screen rather than unmounted is `inert`, or Tab reaches it ahead of the
   page (the collapsed `sidebar-container` in `components/ui/sidebar.tsx`, #118).
-- A dialog whose success removes the control that opened it (a row's Stop or Delete) sends focus
-  to one that stays through `finalFocus`, or it falls to `<body>` (`stop-budget-dialog.tsx`, PR
-  #547). The Recurring tab's delete still drops it.
+- A control whose success removes or replaces it sends focus to one that stays, or it falls to
+  `<body>`: a dialog's row action through `finalFocus` (`stop-budget-dialog.tsx`, PR #547; the
+  Recurring tab's delete still drops it), and a pager's link that lands on its bound or on **This
+  month** through a module-level press record, since the next state may mount a fresh nav; it
+  acts only when the pressed control is gone, as Safari's mouse click doesn't focus a link
+  (`budget-month-nav.tsx`, PR #566).
+- A `next/link` styled as a button is a client component calling `cn(buttonVariants(…))`: a
+  server component can't call the `"use client"` `button.tsx`, `<Button render={<Link/>}>` makes
+  it `role="button"`, and bare `buttonVariants()` lets `border-transparent` hide the outline in
+  the light theme. A link that changes only the search params takes `scroll={false}`, or each
+  click scrolls a phone back to the top (`budget-month-nav.tsx`, PR #566).
 - A `<ul>` gets `role="list"`: Tailwind's preflight removes its bullets, and VoiceOver in Safari
   then drops the list (`budget-progress-card.tsx`, PR #558). `balance-transfers-card.tsx`'s
   list and the vendored sidebar's `SidebarMenu` and `SidebarMenuSub` still lack it.

@@ -36,7 +36,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       planned 400, 600 and 650 lines and shipped 478, 1,039 and 1,320, while #477, the tab its
       Part 3 mirrored, had shipped about 1,100. A server-action part runs about two lines of
       test per line of code, and a page with a card and dialogs about one. Estimated that way,
-      #543 planned 500 and 400 lines and shipped 497 and 404.
+      #543 planned 500 and 400 lines and shipped 497 and 404. A part that adds a new
+      keyboard-operable control counts it on its own, with its focus tests, at about 350:
+      #544's Part 2 mirrored #558's 404, planned 420, and opened at 590 (the nav and its test
+      were 338) before review's focus fix took it to 807.
 
 ## Definition of Done additions
 
@@ -78,6 +81,17 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   yearly cap from March, with January spending. While every fixture starts on the window's
   first day, a window that starts at the row's own date passes too (`budgets.test.ts`, PR #557).
   To check a case like this, change the boundary in the code and see which test fails.
+- A page's choice among reads (by a search parameter, say) sits in a pure helper with unit
+  tests, not inline in `page.tsx`: no test renders a page, so swapping its branches passes
+  (`readBudgetProgress()` in `budget-view.ts`, PR #566).
+
+### Accessibility
+
+- A control that unmounts or turns into another element when pressed (a row's Delete, a link
+  that becomes a disabled button at a bound, a **This month** that only an earlier month shows)
+  sends focus to one that stays, with a test that presses it, re-renders the result, and asserts
+  `document.activeElement`. Both PR #547 and PR #566 were found dropping focus to `<body>` in
+  review, after specs that named the Tab order but not where focus goes after a press.
 
 ## Testing
 
