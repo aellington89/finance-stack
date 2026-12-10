@@ -206,7 +206,7 @@ Set a spending cap for a category, per month or per year, and change or stop it 
 carries forward each month until you change it.
 
 1. Open **Dashboard**, then **Personal Accounting**, then the **Budget** tab.
-2. Select **Add budget** on **Budgets**.
+2. Select **Add budget** on **Current budgets**.
 3. Choose a **Category**. Only categories without a budget are listed.
 4. Choose a **Period**, **Monthly** or **Yearly**, and enter the **Amount**.
 5. Select **Add**. The budget is listed with its period, its cap, and **Since**, the month the
@@ -217,7 +217,8 @@ carries forward each month until you change it.
 - To change a budget's period or amount, select its edit button, then **Save Changes**. Its
   category can't change.
 - To stop a budget, select its stop button, then **Stop budget**. You can add one for that
-  category again at any time.
+  category again at any time. Once every budget is stopped, the list says so, and **Spending vs.
+  budget** still lets you look back at earlier months.
 
 **Good to know**
 
@@ -235,21 +236,28 @@ carries forward each month until you change it.
 
 ## See spending against your budgets
 
-See how much of each budget you've spent this month, or this year for a yearly one.
+See how much of each budget you've spent this month, or this year for a yearly one, and look back
+at how an earlier month ended.
 
 1. Open **Dashboard**, then **Personal Accounting**, then the **Budget** tab.
-2. Read **Spending vs. budget**, above **Budgets**. Each budget has a gauge with its category
+2. Read **Spending vs. budget**, above **Current budgets**. Each budget has a gauge with its category
    and the percent of its cap you've used. Under it are what you've spent, the cap and the
    period, such as "$472.10 of $600.00 · Monthly", and then what's left, such as "$127.90 left".
 3. A budget you've gone over shows an alert icon and **Over by**, such as "Over by $72.40". The
    gauges are listed by the percent used, highest first, so every budget you've gone over comes
    first.
+4. To look back, select **Previous month** (**‹**) under the card's title, and **Next month**
+   (**›**) to come forward. The month shown is between them. On an earlier month, **This month**
+   returns to the current one.
 
 **Tips**
 
 - The gauge is green up to 80 %, yellow above 80 % up to the cap, and red past it.
 - The card's description names the period each kind of budget covers, such as "Monthly budgets:
-  December 2026. Yearly budgets: 2026."
+  December 2026. Yearly budgets: 2026." On an earlier month it reads, for example, "Monthly
+  budgets: November 2026. Yearly budgets: January–November 2026."
+- The month is in the page's address, such as `?month=2026-11`, so you can bookmark it, reload
+  it, or go back to it.
 
 **Good to know**
 
@@ -263,8 +271,23 @@ See how much of each budget you've spent this month, or this year for a yearly o
 - Past 150 %, the gauge stays at its end, and the percent still shows how far over you are.
 - When refunds exceed spending, the gauge reads 0 %, the spending shows as a negative amount,
   and more than the cap is left.
-- The card doesn't appear until a category has a budget. It shows only the current month and
-  year: the date range you choose on the other **Personal Accounting** tabs doesn't change it.
+- An earlier month shows how it stood at its end. Each budget is judged by the cap it had then,
+  so a cap you add, change or stop later doesn't change how the month reads. A monthly budget
+  counts that month's spending, and a yearly one counts January 1 through the month's last day,
+  so a yearly cap you set later in the year doesn't appear. To see a whole past year, look at its
+  December.
+- **›** is unavailable on the current month, and **‹** on the earliest month with a budget
+  change: months before you set a budget aren't judged.
+- A month with no budget in force says so, such as "No budgets were in force in March 2026.",
+  and keeps the month controls. Once every budget is stopped, the current month says "No budgets
+  are in force in December 2026."
+- A month in the address that isn't a real month, is in the future, or is before your first
+  budget shows "That month can't be shown" with the months you can choose, and a **This month**
+  link. **Current budgets** still shows below it.
+- **Current budgets** always lists the budgets in force today, whichever month the card shows,
+  and a change there applies from this month on.
+- The card doesn't appear until a category has had a budget. The date range you choose on the
+  other **Personal Accounting** tabs doesn't change it.
 - The month is the database's, which is in UTC, so a new month starts in the evening in US time
   zones.
 - [Database](database.md#budgets) has the details.
