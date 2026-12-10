@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { BudgetProgressCard } from "@/components/accounting/budget-progress-card";
 import { RANGE_COLORS } from "@/components/charts/range-colors";
 import type { BudgetProgress } from "@/lib/queries/budgets";
 
-// Issue #543. All figures synthetic.
+// Issues #543 and #544; untagged ACs are #543's. All figures synthetic.
 
 let nextId = 1;
 const row = (overrides: Partial<BudgetProgress> = {}): BudgetProgress => ({
@@ -16,8 +17,12 @@ const row = (overrides: Partial<BudgetProgress> = {}): BudgetProgress => ({
   ...overrides,
 });
 
-const renderCard = (rows: BudgetProgress[]) =>
-  render(<BudgetProgressCard rows={rows} monthLabel="December 2026" year="2026" />);
+// The current month is December 2026, and budgets go back to March.
+const BOUNDS = { current: "2026-12", earliest: "2026-03" };
+
+/** The card on a month (the current one unless given), with these figures. */
+const renderCard = (rows: BudgetProgress[], month = BOUNDS.current) =>
+  render(<BudgetProgressCard state={{ kind: "figures", rows }} month={month} {...BOUNDS} />);
 
 /** Each budget's list item, in the order the card shows them. */
 const items = () => screen.getAllByRole("listitem");
@@ -59,9 +64,120 @@ describe("BudgetProgressCard", () => {
     expect(screen.queryByText(/Monthly budgets/)).not.toBeInTheDocument();
   });
 
-  it("renders nothing with no budgets, leaving the tab to the Budgets card", () => {
-    const { container } = renderCard([]);
+  it("renders nothing with no budget ever set, leaving the tab to the list (#544 AC4)", () => {
+    const { container } = render(
+      <BudgetProgressCard
+        state={{ kind: "figures", rows: [] }}
+        month="2026-12"
+        current="2026-12"
+        earliest={null}
+      />
+    );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps #543's description and figures on the current month (#544 AC8)", () => {
+    renderCard([row(), row({ category: "Travel", period: "year", cap: 5000, actual: 1200 })]);
+    expect(
+      screen.getByText("Monthly budgets: December 2026. Yearly budgets: 2026.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Groceries: 78%" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Budget month" })).toBeInTheDocument();
+  });
+
+  it("names an earlier month's windows: the month, and its year to date (#544 AC2)", () => {
+    renderCard([row(), row({ category: "Travel", period: "year", cap: 5000, actual: 1200 })], "2026-11");
+    expect(
+      screen.getByText("Monthly budgets: November 2026. Yearly budgets: January–November 2026.")
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("navigation", { name: "Budget month" })).getByText("November 2026")
+    ).toBeInTheDocument();
+  });
+
+  it("names a January's yearly window as the month alone (#544 AC2)", () => {
+    render(
+      <BudgetProgressCard
+        state={{ kind: "figures", rows: [row({ period: "year" })] }}
+        month="2026-01"
+        current="2026-12"
+        earliest="2025-06"
+      />
+    );
+    expect(screen.getByText("Yearly budgets: January 2026.")).toBeInTheDocument();
+  });
+
+  it("says an earlier month had no budget in force, and keeps the month controls (#544 AC4)", () => {
+    renderCard([], "2026-04");
+    expect(screen.getByText("No budgets were in force in April 2026.")).toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Previous month: March 2026" })).toBeInTheDocument();
+  });
+
+  it("says no budget is in force this month once every one is stopped, keeping ‹ (#544 AC4)", () => {
+    renderCard([]);
+    expect(screen.getByText("No budgets are in force in December 2026.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Previous month: November 2026" })).toBeInTheDocument();
+  });
+
+  it("shows a month that can't be shown as an error with a This month link (#544 AC5)", () => {
+    render(
+      <BudgetProgressCard
+        state={{ kind: "error", message: "Choose a month from March 2026 to December 2026." }}
+        month="2026-12"
+        {...BOUNDS}
+      />
+    );
+    const alert = screen.getByRole("alert");
+    expect(within(alert).getByText("That month can't be shown")).toBeInTheDocument();
+    expect(
+      within(alert).getByText("Choose a month from March 2026 to December 2026.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "This month" })).toHaveAttribute(
+      "href",
+      "/dashboard/accounting/budget"
+    );
+    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  describe("keeps focus in the card after the error's This month (#544 AC7)", () => {
+    // Enter on This month, then the current month's figures, as Next renders
+    // them on arrival: the error, and the link with it, are gone.
+    const pressThisMonthFromError = async (earliest: string) => {
+      const user = userEvent.setup();
+      const bounds = { current: BOUNDS.current, earliest };
+      const { rerender } = render(
+        <BudgetProgressCard
+          state={{ kind: "error", message: "Choose a month." }}
+          month={BOUNDS.current}
+          {...bounds}
+        />
+      );
+      screen.getByRole("link", { name: "This month" }).focus();
+      await user.keyboard("{Enter}");
+      rerender(
+        <BudgetProgressCard
+          state={{ kind: "figures", rows: [row()] }}
+          month={BOUNDS.current}
+          {...bounds}
+        />
+      );
+    };
+
+    it("moves focus to ‹", async () => {
+      await pressThisMonthFromError(BOUNDS.earliest);
+      expect(screen.getByRole("link", { name: "Previous month: November 2026" })).toHaveFocus();
+    });
+
+    it("moves focus to the month when both arrows are disabled", async () => {
+      await pressThisMonthFromError(BOUNDS.current);
+      expect(
+        within(screen.getByRole("navigation", { name: "Budget month" })).getByText(
+          "December 2026"
+        )
+      ).toHaveFocus();
+    });
   });
 
   it("says a budget over its cap is over in words and an icon, not only color (AC3)", () => {

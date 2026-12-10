@@ -38,6 +38,11 @@ interface BudgetsCardProps {
   categories: LookupOption[];
   /** The month a change applies to, and the instant it ends (`getBudgetMonth()`). */
   month: BudgetMonth;
+  /**
+   * Whether any budget has ever been set (`getEarliestBudgetMonth()` isn't
+   * `null`), so an empty list can say every budget was stopped (Issue #544).
+   */
+  hasHistory: boolean;
   createAction: Action;
   updateAction: Action;
   stopAction: Action;
@@ -54,6 +59,7 @@ export function BudgetsCard({
   budgets,
   categories,
   month,
+  hasHistory,
   createAction,
   updateAction,
   stopAction,
@@ -101,7 +107,7 @@ export function BudgetsCard({
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Budgets</CardTitle>
+          <CardTitle>Current budgets</CardTitle>
           <CardDescription>
             A spending cap for a category, per month or per year. Each carries
             forward until you change it, and a change applies from this month
@@ -129,8 +135,11 @@ export function BudgetsCard({
         <CardContent>
           {budgets.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No budgets yet. Use Add budget to set a monthly or yearly cap for a
-              category.
+              {/* The control is named as a screen reader announces it, since
+                  the glyph alone reads as a quotation mark. */}
+              {hasHistory
+                ? "No budgets are in force. Earlier months keep the budgets they had: use Previous month (‹) on the spending card to look back, or Add budget to set a new one."
+                : "No budgets yet. Use Add budget to set a monthly or yearly cap for a category."}
             </p>
           ) : (
             // w-0 + min-w-full: the table fills the card without adding to the

@@ -58,7 +58,7 @@ finance-stack/
 │   │       │   │   ├── expenses/page.tsx     #       Expenses drill-down (stub)
 │   │       │   │   ├── investments/page.tsx  #       Investments drill-down (stub)
 │   │       │   │   ├── cash-flow/page.tsx    #       Cash Flow drill-down (stub)
-│   │       │   │   └── budget/page.tsx       #       Budget — the budgets in force, with add, edit and stop (#542)
+│   │       │   │   └── budget/page.tsx       #       Budget — spending against each cap for a month (?month=), and the budgets in force with add, edit and stop (#542, #543, #544)
 │   │       │   ├── transactions/         #     Transactions:
 │   │       │   │   ├── page.tsx              #       Overview — filter bar + list + new-transaction form
 │   │       │   │   ├── categories/page.tsx   #       Categories drill-down (stub)
@@ -124,11 +124,12 @@ finance-stack/
 │   │   │   ├── gauge-badge.tsx           # Custom SVG semicircular gauge with range segments; long titles truncate (#543)
 │   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab (#543)
 │   │   ├── accounting/                   # Personal Accounting components
-│   │   │   ├── budget-progress-card.tsx  # Spending vs. budget: a gauge per budget, most used first (#543)
-│   │   │   ├── budgets-card.tsx          # The Budget tab: budgets in force + add/edit/stop dialogs (#542)
+│   │   │   ├── budget-progress-card.tsx  # Spending vs. budget: a gauge per budget, most used first, for the current or an earlier month (#543, #544)
+│   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links, keeping focus across a month change (#544)
+│   │   │   ├── budgets-card.tsx          # Current budgets: the budgets in force + add/edit/stop dialogs (#542, #544)
 │   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
 │   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
-│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency() and the gauge's scale; unit-tested (#542, #543)
+│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), shiftMonth(), readBudgetProgress() and the gauge's scale; unit-tested (#542, #543, #544)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
 │   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets (2x2) + Liabilities, with per-type + icon
@@ -213,7 +214,7 @@ finance-stack/
 │   │   ├── queries/liability-categories.ts # Pinned transaction_category_ids for debt payments and interest expense
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
 │   │   ├── queries/recurring-transactions.ts # The Recurring tab's template list, and the database's today with when it ends (#135)
-│   │   ├── queries/budgets.ts            # capsInForceOn(), the one in-force rule; the Budget tab's list, and the database's month with when it ends (#542)
+│   │   ├── queries/budgets.ts            # capsInForceOn(), the one in-force rule; the Budget tab's list, spending for the current or an earlier month, the earliest change, and the database's month with when it ends (#542, #543, #544)
 │   │   ├── queries/transactions.ts       # Transaction queries (filtered, sorted, form options)
 │   │   ├── queries/date-range.ts         # Shared dateFrom/dateTo URL-param parsing + 30-day default
 │   │   ├── queries/categories.ts         # Queries for all four reference-data tables
@@ -226,6 +227,7 @@ finance-stack/
 │   │   ├── validations/balance-transfer.ts # Zod schema + the pure link checker for balance transfers (#417)
 │   │   ├── validations/recurring-transaction.ts # Zod schema + the pure schedule checker for recurring transactions (#135)
 │   │   ├── validations/budget.ts         # Zod schemas for the budget actions, and the periods a cap can cover (#542)
+│   │   ├── validations/budget-month.ts   # parseBudgetMonth() — the Budget tab's month from the URL (#544)
 │   │   ├── validations/date-range.ts     # Canonical dateFrom/dateTo validator (format + ordering) + isValidIsoDate
 │   │   ├── validations/id.ts             # parseEntityId()/isEntityId() — the one positive-int4 check for every ID (#179)
 │   │   ├── validations/search-params.ts  # validateFilterParams() — ID lists, amount, descriptions from the URL (#179)

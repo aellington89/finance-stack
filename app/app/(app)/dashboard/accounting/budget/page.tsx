@@ -2,26 +2,53 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { DrilldownTabs } from "@/components/dashboard/drilldown-tabs";
 import { BudgetsCard } from "@/components/accounting/budgets-card";
 import { BudgetProgressCard } from "@/components/accounting/budget-progress-card";
-import { getBudgetMonth, getBudgetProgress, getBudgets } from "@/lib/queries/budgets";
+import { readBudgetProgress } from "@/components/accounting/budget-view";
+import {
+  getBudgetMonth,
+  getBudgetProgress,
+  getBudgetProgressThrough,
+  getBudgets,
+  getEarliestBudgetMonth,
+} from "@/lib/queries/budgets";
 import { getTransactionFormOptions } from "@/lib/queries/transactions";
 import { createBudget, stopBudget, updateBudget } from "@/lib/actions/budget";
+import { parseBudgetMonth } from "@/lib/validations/budget-month";
 
 // Explicit, though the dashboard layout already forces it: the budgets in
 // force depend on Postgres's CURRENT_DATE, so nothing of this page may ever be
 // cached (Issue #542).
 export const dynamic = "force-dynamic";
 
-export default async function AccountingBudgetPage() {
+export default async function AccountingBudgetPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   // Postgres's month, the one every change applies from, and the instant it
-  // ends, so a dialog opened after that says so rather than saving. The
-  // spending figures are read for that same month, so the card's description
-  // can't name one month above the next one's figures (Issue #543).
+  // ends, so a dialog opened after that says so rather than saving. It's read
+  // once: the `month` parameter is checked against it, and the current
+  // month's figures are read for it, so the card can't name one month above
+  // the next one's figures (Issues #543, #544).
   const monthRead = getBudgetMonth();
-  const [budgets, { categories }, month, progress] = await Promise.all([
+  const earliestRead = getEarliestBudgetMonth();
+  // A URL is input: the month is validated before it reaches a query.
+  const shownRead = Promise.all([searchParams, monthRead, earliestRead]).then(
+    ([params, { month: current }, earliest]) =>
+      parseBudgetMonth(params.month, { current, earliest })
+  );
+  const progressRead = Promise.all([shownRead, monthRead]).then(([shown, { month: current }]) =>
+    readBudgetProgress(shown, current, {
+      current: getBudgetProgress,
+      through: getBudgetProgressThrough,
+    })
+  );
+  const [budgets, { categories }, month, earliest, shown, progress] = await Promise.all([
     getBudgets(),
     getTransactionFormOptions(),
     monthRead,
-    monthRead.then((m) => getBudgetProgress(m.month)),
+    earliestRead,
+    shownRead,
+    progressRead,
   ]);
 
   return (
@@ -31,14 +58,20 @@ export default async function AccountingBudgetPage() {
         subnav={<DrilldownTabs section="accounting" />}
       />
       <BudgetProgressCard
-        rows={progress}
-        monthLabel={month.label}
-        year={month.month.slice(0, 4)}
+        state={
+          shown.ok
+            ? { kind: "figures", rows: progress ?? [] }
+            : { kind: "error", message: shown.error }
+        }
+        month={(shown.ok && shown.month) || month.month}
+        current={month.month}
+        earliest={earliest}
       />
       <BudgetsCard
         budgets={budgets}
         categories={categories}
         month={month}
+        hasHistory={earliest !== null}
         createAction={createBudget}
         updateAction={updateBudget}
         stopAction={stopBudget}

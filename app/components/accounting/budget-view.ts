@@ -1,5 +1,6 @@
 import { RANGE_COLORS } from "@/components/charts/range-colors";
 import type { BudgetPeriod } from "@/lib/validations/budget";
+import type { BudgetMonthValidation } from "@/lib/validations/budget-month";
 
 /** How the Budget tab names each period (Issue #542). */
 export const PERIOD_LABELS: Record<BudgetPeriod, string> = {
@@ -90,4 +91,19 @@ export function shiftMonth(month: string, by: number): string {
   const index = year * 12 + (m - 1) + by;
   const shiftedYear = Math.floor(index / 12);
   return `${shiftedYear}-${String(index - shiftedYear * 12 + 1).padStart(2, "0")}`;
+}
+
+/**
+ * The spending read for the month the Budget tab shows (Issue #544), from
+ * `parseBudgetMonth()`'s verdict: the current month's as #543 reads it, an
+ * earlier month's as it stood at its end, or none for a month that can't be
+ * shown. The reads are passed in so the choice is testable without a database.
+ */
+export function readBudgetProgress<T>(
+  shown: BudgetMonthValidation,
+  current: string,
+  reads: { current: (month: string) => T; through: (month: string) => T }
+): T | null {
+  if (!shown.ok) return null;
+  return shown.month === null ? reads.current(current) : reads.through(shown.month);
 }

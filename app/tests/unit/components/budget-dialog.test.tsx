@@ -37,6 +37,7 @@ const renderCard = (
       budgets={budgets}
       categories={categories}
       month={MONTH}
+      hasHistory={budgets.length > 0}
       createAction={actions.createAction ?? ok()}
       updateAction={actions.updateAction ?? ok()}
       stopAction={ok()}

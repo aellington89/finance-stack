@@ -32,13 +32,15 @@ const MONTH: BudgetMonth = { month: "2026-12", label: "December 2026", endsAt: D
 const renderCard = (
   budgets: Budget[],
   actions: Partial<Record<"createAction" | "updateAction" | "stopAction", ReturnType<typeof ok>>> = {},
-  options = categories
+  options = categories,
+  hasHistory = true
 ) =>
   render(
     <BudgetsCard
       budgets={budgets}
       categories={options}
       month={MONTH}
+      hasHistory={hasHistory}
       createAction={actions.createAction ?? ok()}
       updateAction={actions.updateAction ?? ok()}
       stopAction={actions.stopAction ?? ok()}
@@ -57,10 +59,26 @@ afterEach(() => {
 
 describe("BudgetsCard", () => {
   it("says there are no budgets and offers Add budget (AC10)", () => {
-    renderCard([]);
+    renderCard([], {}, categories, false);
     expect(screen.getByText(/No budgets yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/No budgets are in force/)).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add budget" })).toBeEnabled();
+  });
+
+  it("says none is in force once every budget is stopped, pointing to Previous month and Add budget (#544 AC9)", () => {
+    renderCard([]);
+    expect(
+      screen.getByText(
+        "No budgets are in force. Earlier months keep the budgets they had: use Previous month (‹) on the spending card to look back, or Add budget to set a new one."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No budgets yet/)).not.toBeInTheDocument();
+  });
+
+  it("is titled Current budgets (#544 AC6)", () => {
+    renderCard([budget()]);
+    expect(screen.getByText("Current budgets")).toBeInTheDocument();
   });
 
   it("lists each budget with its period, cap and the month it started, in the order given", () => {
