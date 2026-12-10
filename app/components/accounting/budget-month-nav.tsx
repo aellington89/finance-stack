@@ -36,17 +36,19 @@ const monthLabel = (month: string) => formatMonthYear(`${month}-01`);
 // aren't rendered on the month they go to (an arrow becomes a disabled
 // <button>), so focus would fall to <body>: a screen reader is left on the
 // document, and Firefox and Safari restart Tab at the top of the page. A press
-// records the month it goes to, and the nav that shows that month moves focus
-// to a control that stays. Module-level, not a ref: the error state's This
-// month has no nav, and the nav that shows the current month mounts fresh. The
-// month, not a flag, so a press whose navigation never lands (a modified
-// click, an abandoned one) can't move focus on some later load.
-let focusOnArrival: string | null = null;
+// records the control and the month it goes to, and the nav's next render of a
+// month takes the record: if it shows that month and the control is gone, it
+// moves focus to a control that stays. Module-level, not a ref: the error
+// state's This month has no nav, and the nav that shows the current month
+// mounts fresh. Taken on every month change, so a press whose navigation never
+// landed can't move focus on some later one.
+const THIS_MONTH = "current";
+let pendingPress: { to: string; control: HTMLElement } | null = null;
 
 /** A plain click or Enter, the kind that navigates in this tab. */
-function recordPress(event: MouseEvent, to: string) {
+function recordPress(event: MouseEvent<HTMLElement>, to: string) {
   if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-    focusOnArrival = to;
+    pendingPress = { to, control: event.currentTarget };
   }
 }
 
@@ -76,14 +78,19 @@ export function BudgetMonthNav({ month, current, earliest }: BudgetMonthNavProps
   const labelRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    if (focusOnArrival !== month) return;
-    focusOnArrival = null;
-    // A press between the bounds keeps its arrow, and focus with it.
+    const press = pendingPress;
+    pendingPress = null;
+    // This month goes to whichever month is current on arrival, so a press
+    // just before the month turns still lands.
+    if (press === null || (press.to === THIS_MONTH ? month !== current : press.to !== month)) return;
+    // A press between the bounds keeps its arrow, and focus with it, wherever
+    // the browser left focus (Safari's mouse click doesn't focus a link).
+    if (press.control.isConnected) return;
     const active = document.activeElement;
     if (active !== null && active !== document.body) return;
     // On a bound, the arrow that stays; with both disabled, the month.
     (previousRef.current ?? nextRef.current ?? labelRef.current)?.focus();
-  }, [month]);
+  }, [month, current]);
 
   return (
     <nav aria-label="Budget month" className="flex flex-wrap items-center gap-2">
@@ -130,18 +137,18 @@ export function BudgetMonthNav({ month, current, earliest }: BudgetMonthNavProps
           </Button>
         )}
       </div>
-      {month < current && <ThisMonthLink current={current} />}
+      {month < current && <ThisMonthLink />}
     </nav>
   );
 }
 
 /** The current month's page, from an earlier month or a month that can't be shown. */
-export function ThisMonthLink({ current }: { current: string }) {
+export function ThisMonthLink() {
   return (
     <Link
       href={BUDGET_PATH}
       scroll={false}
-      onClick={(event) => recordPress(event, current)}
+      onClick={(event) => recordPress(event, THIS_MONTH)}
       className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
     >
       This month

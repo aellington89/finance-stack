@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { afterEach, describe, it, expect } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BudgetMonthNav } from "@/components/accounting/budget-month-nav";
 
@@ -11,6 +11,12 @@ const renderNav = (month: string, earliest = "2026-03", current = "2026-12") =>
   render(<BudgetMonthNav month={month} current={current} earliest={earliest} />);
 
 const nav = () => screen.getByRole("navigation", { name: "Budget month" });
+
+// A press is module state, taken by the nav's next month change. Render one
+// month no test uses, so a press a test left unconsumed can't reach the next.
+afterEach(() => {
+  renderNav("1900-01", "1900-01").unmount();
+});
 
 describe("BudgetMonthNav", () => {
   it("shows an earlier month between links a month either way, with This month (AC1)", () => {
@@ -133,6 +139,23 @@ describe("BudgetMonthNav", () => {
     it("leaves focus on the arrow when a press lands between the bounds", async () => {
       await pressAndArrive("Previous month: September 2026", { month: "2026-10" }, "2026-09");
       expect(screen.getByRole("link", { name: "Previous month: August 2026" })).toHaveFocus();
+    });
+
+    it("leaves focus alone when the pressed arrow stays, even on <body>", () => {
+      // Safari's mouse click doesn't focus a link, so focus is still on <body>.
+      const { rerender } = renderNav("2026-10");
+      fireEvent.click(screen.getByRole("link", { name: "Previous month: September 2026" }));
+      rerender(<BudgetMonthNav month="2026-09" current="2026-12" earliest="2026-03" />);
+      expect(document.body).toHaveFocus();
+    });
+
+    it("moves focus to ‹ when This month lands after the month has turned", async () => {
+      const user = userEvent.setup();
+      const { rerender } = renderNav("2026-10");
+      screen.getByRole("link", { name: "This month" }).focus();
+      await user.keyboard("{Enter}");
+      rerender(<BudgetMonthNav month="2027-01" current="2027-01" earliest="2026-03" />);
+      expect(screen.getByRole("link", { name: "Previous month: December 2026" })).toHaveFocus();
     });
 
     it("doesn't take focus on a first render", () => {
