@@ -698,7 +698,7 @@ describe("getBudgetProgressThrough() (AC2, AC3, AC4)", () => {
   });
 });
 
-describe("getEarliestBudgetMonths() (AC4)", () => {
+describe("getEarliestBudgetMonths() (#544 AC4; #555 AC6, AC7)", () => {
   it("is the month of the earliest change, a stop or a cap", async () => {
     // Well before any other test's history, so this change is the earliest.
     const category = await createCategory();
@@ -755,7 +755,23 @@ describe("getEarliestBudgetMonths() (AC4)", () => {
 // and the share of it each category budget takes. The history here is in 2019,
 // which no other test's budgets reach, so allocated in 2019 is exactly this
 // file's caps. budget_totals has no category to cascade from, so each test's
-// rows are deleted by id after it.
+// rows are deleted by id after it. Nothing seeds it either, so each suite that
+// reads it empties it first (CLAUDE.md): a total a dev:verify walk-through
+// saved, or one a killed run left (afterEach doesn't run then), would sit in
+// the months these tests read.
+
+async function clearTotals() {
+  await db.execute(sql`DELETE FROM budget_totals`);
+}
+
+/**
+ * The caps a killed run left before 2020, which every 2019 allocated read
+ * would count. Only this file's tests date one that early, and each deletes
+ * its own after it, so any there now is a leftover; a walk-through can't.
+ */
+async function clearCapsBefore2020() {
+  await db.execute(sql`DELETE FROM budget_caps WHERE starts_on < '2020-01-01'`);
+}
 
 async function insertTotal(startsOn: string, amount: string | null): Promise<number> {
   const [row] = await db
@@ -776,6 +792,8 @@ async function totalOn(date: string): Promise<{ starts_on: string; amount: strin
 }
 
 describe("budget_totals constraints", () => {
+  beforeEach(clearTotals);
+
   it("refuses a change that doesn't start on the first of a month", async () => {
     await expect(insertTotal("2019-03-15", "3000.00")).rejects.toMatchObject({
       cause: { code: "23514", constraint: "budget_totals_starts_on_month" },
@@ -800,6 +818,8 @@ describe("budget_totals constraints", () => {
 });
 
 describe("totalInForceOn()", () => {
+  beforeEach(clearTotals);
+
   it("gives no row before the first change", async () => {
     await insertTotal("2019-03-01", "3000.00");
     expect(await totalOn("2019-02-28")).toEqual([]);
@@ -872,6 +892,8 @@ describe("monthlyShare()", () => {
 });
 
 describe("allocatedOn()", () => {
+  beforeEach(clearCapsBefore2020);
+
   async function allocated(date: string): Promise<string> {
     const result = await db.execute<{ allocated: string }>(
       sql`SELECT (${allocatedOn(sql`${date}`)})::text AS allocated`,
@@ -901,6 +923,9 @@ describe("allocatedOn()", () => {
 });
 
 describe("getBudgetTotal() (AC3)", () => {
+  beforeEach(clearTotals);
+  beforeEach(clearCapsBefore2020);
+
   async function budgetsOf(...caps: [period: string, amount: string][]) {
     for (const [period, amount] of caps) {
       await insertCap(await createCategory(), set("2019-01-01", period, amount));
@@ -946,8 +971,8 @@ describe("getBudgetTotal() (AC3)", () => {
   });
 
   it("carries a total forward to the current month (AC1)", async () => {
-    // Read for the month the page reads. No later total may be on this
-    // database: nothing in this part writes one, and later tests delete theirs.
+    // Read for the month the page reads, with no later total on this database
+    // (beforeEach empties the table).
     await insertTotal("2019-01-01", "3000.00");
     const { month } = await getBudgetMonth();
 
@@ -959,20 +984,24 @@ describe("getBudgetTotal() (AC3)", () => {
 
 // Issue #555: spending against the monthly total, across every category. The
 // total is database-wide, so these run in 2019, where no other test's
-// transactions are left. budget_totals isn't seeded, so a total an interrupted
-// run left before 2020 is deleted first rather than assumed absent.
+// transactions are left. Each test empties budget_totals first, as the #554
+// suites do, and deletes the insertTxn() rows a killed run left before 2020:
+// either would throw every later run's sums off.
 
 /** budgetTotalProgressOn() for a date. */
 function totalProgressOn(date: string) {
   return budgetTotalProgressOn(sql`${date}`);
 }
 
-async function clearTotalsBefore2020() {
-  await db.execute(sql`DELETE FROM budget_totals WHERE starts_on < '2020-01-01'`);
+async function clearLeftovers() {
+  await clearTotals();
+  await db.execute(sql`DELETE FROM transactions
+                       WHERE transaction_description = 'budget progress txn'
+                         AND transaction_date < '2020-01-01'`);
 }
 
 describe("budgetTotalProgressOn() (AC2)", () => {
-  beforeEach(clearTotalsBefore2020);
+  beforeEach(clearLeftovers);
 
   it("counts every category's Expense minus Refund in the month, later-dated rows included, and nothing else", async () => {
     const account = await createAccount();
@@ -1049,7 +1078,7 @@ describe("budgetTotalProgressOn() (AC2)", () => {
 });
 
 describe("getBudgetTotalProgress() (AC5)", () => {
-  beforeEach(clearTotalsBefore2020);
+  beforeEach(clearLeftovers);
 
   it("reads the month it's given, the same as any day in it", async () => {
     const account = await createAccount();
