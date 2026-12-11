@@ -324,23 +324,23 @@ yearly budget, and look back at how an earlier month ended.
   December.
 - **Total spending** counts the same transactions as a budget, Expense minus Refund, in every
   category, so spending spread over categories with no budget still shows. It's always the first
-  gauge, and its cap is the **Total** on **Current monthly total**. On an earlier month it
-  shows the total you had then, against that month's spending, and a month before your first
-  total has none.
+  gauge, and on the current month its cap is the **Total** on **Current monthly total**. On an
+  earlier month it shows the total you had then, against that month's spending, and a month
+  before your first total has none.
 - With a total set and no category budget, the card shows **Total spending** and says "No
   category budgets are in force in December 2026."
 - **›** is unavailable on the current month, and **‹** on the earliest month with a change to a
   budget or to the total: months before you set either aren't judged.
 - A month with no budget in force says so, such as "No budgets were in force in March 2026.",
-  and keeps the month controls. Once every budget is stopped, the current month says "No budgets
-  are in force in December 2026."
+  and keeps the month controls. Once every budget and the total are stopped, the current month
+  says "No budgets are in force in December 2026."
 - A month in the address that isn't a real month, is in the future, or is before your first
-  budget or total shows "That month can't be shown" with the months you can choose, and a **This month**
-  link. **Current budgets** still shows below it.
+  budget or total shows "That month can't be shown" with the months you can choose, and a
+  **This month** link. **Current budgets** still shows below it.
 - **Current budgets** always lists the budgets in force today, whichever month the card shows,
   and a change there applies from this month on.
-- The card doesn't appear until a category has had a budget. The date range you choose on the
-  other **Personal Accounting** tabs doesn't change it.
+- The card doesn't appear until you've set a budget or a monthly total. The date range you
+  choose on the other **Personal Accounting** tabs doesn't change it.
 - The month is the database's, which is in UTC, so a new month starts in the evening in US time
   zones.
 - [Database](database.md#budgets) has the details.
