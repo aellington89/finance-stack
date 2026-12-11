@@ -574,7 +574,19 @@ function expectSessionActor(rows: { actorSource: string; actorUserId: string | n
   }
 }
 
+/**
+ * Deletes every monthly total, then moves the watermark past that delete's
+ * audit rows. The total is one for the whole app, and a leftover (a dev
+ * server's, say) refuses the budget and total actions these cases run.
+ */
+async function clearBudgetTotals() {
+  await db.delete(budgetTotals);
+  auditWatermark = await maxAuditId();
+}
+
 describe("audit logging — budget caps (Issue #542)", () => {
+  beforeEach(clearBudgetTotals);
+
   // The trigger alone, from the test's own connection. The cases after it go
   // through the actions, which name the signed-in user.
   it("audits each insert, update and delete on budget_caps, a cascaded delete included", async () => {
@@ -662,6 +674,8 @@ describe("audit logging — budget caps (Issue #542)", () => {
 });
 
 describe("audit logging — the monthly total (Issue #554)", () => {
+  beforeEach(clearBudgetTotals);
+
   // The trigger alone, from the test's own connection. The cases after it go
   // through the actions, which name the signed-in user.
   it("audits each insert, update and delete on budget_totals (AC9)", async () => {
@@ -686,6 +700,7 @@ describe("audit logging — the monthly total (Issue #554)", () => {
     expect(rows[1].changedColumns).toEqual(["amount"]);
     expect(rows[2].beforeData).toMatchObject({ budget_total_id: total.id, amount: null });
   });
+
   /**
    * This month as the dialog posts it, and an amount clear of whatever is
    * already allocated, so the total's own check can't refuse it.

@@ -25,9 +25,11 @@ import { gate, waitForBlockedSessions } from "../blocked-sessions";
  *
  * Each test makes its own categories; deleting them cascades to their caps.
  *
- * The monthly total (Issue #554) is one for the whole app, so a test that sets
- * one sets it relative to what's already allocated (`above()`), and every
- * budget_totals row from last month on is deleted after each test.
+ * The monthly total (Issue #554) is one for the whole app, so every total is
+ * deleted before each test (a dev server may have left one in force, and the
+ * table isn't seeded), and a test that sets one sets it relative to what's
+ * already allocated (`above()`). Its rows from last month on are deleted after
+ * each test too.
  */
 
 const emptyState: ActionState = { success: false, errors: {}, message: "" };
@@ -50,6 +52,7 @@ beforeEach(async () => {
   `);
   const row = result.rows[0];
   month = { loaded: row.loaded, first: row.first, lastFirst: row.last_first, lastEnd: row.last_end };
+  await db.delete(budgetTotals);
 });
 
 const createdCategoryIds: number[] = [];
