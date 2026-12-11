@@ -57,7 +57,7 @@ interface BudgetMonthNavProps {
   month: string;
   /** The current month, `YYYY-MM`: › stops here. */
   current: string;
-  /** The earliest month with a budget change, `YYYY-MM`: ‹ stops here. */
+  /** The earliest month with a change to a budget or to the total, `YYYY-MM`: ‹ stops here. */
   earliest: string;
 }
 

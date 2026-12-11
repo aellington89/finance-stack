@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { parseBudgetMonth } from "@/lib/validations/budget-month";
 
-// Issue #544: the Budget tab's `month` search parameter. The bounds are the
-// month getBudgetMonth() read and the earliest budget change's month.
+// Issues #544 and #555: the Budget tab's `month` search parameter. The bounds
+// are the month getBudgetMonth() read and the month of the earliest change to
+// a budget or to the total.
 const bounds = { current: "2026-12", earliest: "2026-03" };
 const RANGE = "Choose a month from March 2026 to December 2026.";
 
@@ -41,7 +42,7 @@ describe("parseBudgetMonth (AC5)", () => {
 
   it("says there's no earlier month when the earliest change is this month's", () => {
     const thisMonthOnly = { current: "2026-12", earliest: "2026-12" };
-    const none = { ok: false, error: "There are no earlier months with budgets." };
+    const none = { ok: false, error: "There are no earlier months with a budget or total." };
     expect(parseBudgetMonth("2026-11", thisMonthOnly)).toEqual(none);
     expect(parseBudgetMonth("banana", thisMonthOnly)).toEqual(none);
     expect(parseBudgetMonth("2026-12", thisMonthOnly)).toEqual({ ok: true, month: null });
@@ -52,7 +53,7 @@ describe("parseBudgetMonth (AC5)", () => {
     const ahead = { current: "2026-12", earliest: "2027-02" };
     expect(parseBudgetMonth("2027-01", ahead)).toEqual({
       ok: false,
-      error: "There are no earlier months with budgets.",
+      error: "There are no earlier months with a budget or total.",
     });
     expect(parseBudgetMonth(undefined, ahead)).toEqual({ ok: true, month: null });
   });

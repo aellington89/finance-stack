@@ -103,9 +103,11 @@ with the shared dev process (Dev process, below).
   `app/tests/integration/queries/transactions.test.ts` checks (Issue #146).
 - `Finances_Test` keeps what a `dev:verify` walk-through writes. A suite for a table nothing seeds
   empties it in `beforeEach`, ahead of any `maxAuditId()` watermark, rather than assuming it
-  empty (`budget_totals` in `actions/budget.test.ts`, PR #571). A test that compares whole tables
-  fails if a `next dev` server (`npm run dev` or `dev:verify`) on it writes between its reads:
-  stop it or start it with `RECURRING_SCHEDULER=off`.
+  empty (`budget_totals` in `actions/budget.test.ts`, PR #571). One that sums the whole database
+  (every category's spending) also deletes, by description and date, the rows a killed run left:
+  `afterEach` doesn't run then (`clearLeftovers()` in `queries/budgets.test.ts`, PR #573). A test
+  that compares whole tables fails if a `next dev` server (`npm run dev` or `dev:verify`) on it
+  writes between its reads: stop it or start it with `RECURRING_SCHEDULER=off`.
 - Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
   out of 3001 (the `finance-app` container). Check in a private window or a Playwright context,
   never the user's own signed-in browser (`app/README.md`, Issue #501). Open it at `localhost`:

@@ -94,16 +94,41 @@ export function shiftMonth(month: string, by: number): string {
 }
 
 /**
- * The spending read for the month the Budget tab shows (Issue #544), from
- * `parseBudgetMonth()`'s verdict: the current month's as #543 reads it, an
- * earlier month's as it stood at its end, or none for a month that can't be
+ * The figures for the month the Budget tab shows (Issues #544, #555), from
+ * `parseBudgetMonth()`'s verdict: the budgets' spending (the current month's as
+ * #543 reads it, an earlier month's as it stood at its end) and the monthly
+ * total's spending for that same month; nothing for a month that can't be
  * shown. The reads are passed in so the choice is testable without a database.
  */
-export function readBudgetProgress<T>(
+export async function readBudgetFigures<R, T>(
   shown: BudgetMonthValidation,
   current: string,
-  reads: { current: (month: string) => T; through: (month: string) => T }
-): T | null {
+  reads: {
+    current: (month: string) => Promise<R>;
+    through: (month: string) => Promise<R>;
+    total: (month: string) => Promise<T>;
+  }
+): Promise<{ rows: R; total: T } | null> {
   if (!shown.ok) return null;
-  return shown.month === null ? reads.current(current) : reads.through(shown.month);
+  const [rows, total] = await Promise.all([
+    shown.month === null ? reads.current(current) : reads.through(shown.month),
+    reads.total(shown.month ?? current),
+  ]);
+  return { rows, total };
+}
+
+/**
+ * The Budget tab's two readings of its history (Issue #555), from
+ * `getEarliestBudgetMonths()`: the spending card pages back to the earliest
+ * change to a budget or to the total, while Current budgets' empty state says
+ * earlier months kept their budgets only when a category budget ever existed.
+ */
+export function budgetHistoryBounds({
+  any,
+  categories,
+}: {
+  any: string | null;
+  categories: string | null;
+}): { earliest: string | null; hasHistory: boolean } {
+  return { earliest: any, hasHistory: categories !== null };
 }

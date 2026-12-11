@@ -3,9 +3,10 @@ import {
   BUDGET_GAUGE_MAX,
   BUDGET_GAUGE_SEGMENTS,
   PERIOD_LABELS,
+  budgetHistoryBounds,
   budgetStatus,
   monthHasTurned,
-  readBudgetProgress,
+  readBudgetFigures,
   shiftMonth,
   sortByUrgency,
 } from "@/components/accounting/budget-view";
@@ -158,31 +159,63 @@ describe("shiftMonth", () => {
   });
 });
 
-// Issue #544: the page's one choice of spending read for the month it shows.
-describe("readBudgetProgress", () => {
+// Issues #544 and #555: the page's one choice of reads for the month it shows.
+describe("readBudgetFigures", () => {
   const reads = () => ({
-    current: vi.fn((month: string) => `current:${month}`),
-    through: vi.fn((month: string) => `through:${month}`),
+    current: vi.fn(async (month: string) => `current:${month}`),
+    through: vi.fn(async (month: string) => `through:${month}`),
+    total: vi.fn(async (month: string) => `total:${month}`),
   });
 
-  it("reads the current month as #543 does when no earlier month is asked for", () => {
+  it("reads the current month's budgets as #543 does, and its total (#555 AC5)", async () => {
     const r = reads();
-    expect(readBudgetProgress({ ok: true, month: null }, "2026-12", r)).toBe("current:2026-12");
+    expect(await readBudgetFigures({ ok: true, month: null }, "2026-12", r)).toEqual({
+      rows: "current:2026-12",
+      total: "total:2026-12",
+    });
     expect(r.through).not.toHaveBeenCalled();
   });
 
-  it("reads an earlier month as it stood at its end", () => {
+  it("reads an earlier month's budgets as they stood at its end, and that month's total (#555 AC5)", async () => {
     const r = reads();
-    expect(readBudgetProgress({ ok: true, month: "2026-09" }, "2026-12", r)).toBe(
-      "through:2026-09"
-    );
+    expect(await readBudgetFigures({ ok: true, month: "2026-09" }, "2026-12", r)).toEqual({
+      rows: "through:2026-09",
+      total: "total:2026-09",
+    });
     expect(r.current).not.toHaveBeenCalled();
   });
 
-  it("reads nothing for a month that can't be shown", () => {
+  it("reads nothing for a month that can't be shown", async () => {
     const r = reads();
-    expect(readBudgetProgress({ ok: false, error: "Choose a month." }, "2026-12", r)).toBeNull();
+    expect(
+      await readBudgetFigures({ ok: false, error: "Choose a month." }, "2026-12", r)
+    ).toBeNull();
     expect(r.current).not.toHaveBeenCalled();
     expect(r.through).not.toHaveBeenCalled();
+    expect(r.total).not.toHaveBeenCalled();
+  });
+});
+
+// Issue #555: which history sets the paging floor, and which Current budgets' empty state.
+describe("budgetHistoryBounds", () => {
+  it("pages back to a total set before any category budget, with no category history (AC7)", () => {
+    expect(budgetHistoryBounds({ any: "2026-02", categories: null })).toEqual({
+      earliest: "2026-02",
+      hasHistory: false,
+    });
+  });
+
+  it("pages back to the earlier of the two, and has a category history once a budget exists (AC7)", () => {
+    expect(budgetHistoryBounds({ any: "2026-02", categories: "2026-05" })).toEqual({
+      earliest: "2026-02",
+      hasHistory: true,
+    });
+  });
+
+  it("has no floor and no history before anything is set", () => {
+    expect(budgetHistoryBounds({ any: null, categories: null })).toEqual({
+      earliest: null,
+      hasHistory: false,
+    });
   });
 });

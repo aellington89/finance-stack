@@ -36,11 +36,17 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       planned 400, 600 and 650 lines and shipped 478, 1,039 and 1,320, while #477, the tab its
       Part 3 mirrored, had shipped about 1,100. A server-action part runs about two lines of
       test per line of code, and a page with a card and dialogs about one. Estimated that way,
-      #543 planned 500 and 400 lines and shipped 497 and 404, and #554 planned 500, 900 and 950
-      and shipped 615 (besides the generated snapshot), 1,027 and 966. A part that adds a new
+      #543 planned 500 and 400 lines and shipped 497 and 404, #554 planned 500, 900 and 950
+      and shipped 615 (besides the generated snapshot), 1,027 and 966, and #555 planned 390 and
+      445 and shipped 387 and 484. A part that adds a new
       keyboard-operable control counts it on its own, with its focus tests, at about 350:
       #544's Part 2 mirrored #558's 404, planned 420, and opened at 590 (the nav and its test
       were 338) before review's focus fix took it to 807.
+- [ ] A change to when something shows, or what it says, lists every sentence of its guide topic
+      that states the old rule, found by searching the topic for the thing's name, not only the
+      lines the spec happened to cite. #555's plan named two lines, and both reviews of its Part
+      2 found two more that had gone false ("The card doesn't appear until a category has had a
+      budget.", PR #574).
 
 ## Definition of Done additions
 
@@ -84,7 +90,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   To check a case like this, change the boundary in the code and see which test fails.
 - A page's choice among reads (by a search parameter, say) sits in a pure helper with unit
   tests, not inline in `page.tsx`: no test renders a page, so swapping its branches passes
-  (`readBudgetProgress()` in `budget-view.ts`, PR #566).
+  (`readBudgetFigures()` and `budgetHistoryBounds()` in `budget-view.ts`, PR #566, Issue #555).
+- A line a change adds beside an existing state, on a condition, gets an assertion that it's
+  absent in that state's existing tests: they find the old line with `getByText`, which still
+  passes with both printed (`queryByText(/^No category budgets/)` in
+  `budget-progress-card.test.tsx`, PR #574, where dropping `total !== null` passed all 28 tests).
 
 ### Accessibility
 

@@ -12,11 +12,14 @@ export type BudgetMonthValidation =
   | { ok: true; month: string | null }
   | { ok: false; error: string };
 
-/** The months that can be shown: the current one, and the earliest with a budget change. */
+/**
+ * The months that can be shown: the current one, and the earliest with a
+ * change to a budget or to the total.
+ */
 export interface BudgetMonthBounds {
   /** `YYYY-MM`, the month `getBudgetMonth()` read. */
   current: string;
-  /** `YYYY-MM`, from `getEarliestBudgetMonths()`'s `categories`; `null` with no budget history. */
+  /** `YYYY-MM`, from `getEarliestBudgetMonths()`'s `any`; `null` with no budget or total history. */
   earliest: string | null;
 }
 
@@ -28,8 +31,9 @@ export interface BudgetMonthBounds {
  *
  * A month must be a real zero-padded `YYYY-MM` from `earliest` to `current`;
  * the strings compare in calendar order. Otherwise `error` is the sentence the
- * card shows, naming the months it can. With no budget history the card isn't
- * shown, so there's nowhere to show an error: any input is the current month.
+ * card shows, naming the months it can. With no budget or total history the
+ * card isn't shown, so there's nowhere to show an error: any input is the
+ * current month.
  */
 export function parseBudgetMonth(
   raw: string | string[] | undefined,
@@ -46,7 +50,7 @@ export function parseBudgetMonth(
     ok: false,
     error:
       earliest >= current
-        ? "There are no earlier months with budgets."
+        ? "There are no earlier months with a budget or total."
         : `Choose a month from ${formatMonthYear(`${earliest}-01`)} to ${formatMonthYear(`${current}-01`)}.`,
   };
 }
