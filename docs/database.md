@@ -19,6 +19,7 @@ Covers the schema, views, balance-history table, first-launch initialization, th
 | `balance_transfers` | One row per balance transfer on a liability card: the promo's end date and APR, a link to the transfer's posting, and an optional link to its fee. Everything else is read from the posting — see [Balance transfers](#balance-transfers) |
 | `recurring_transactions` | One row per recurring transaction template (Issue #135) — rent, pay, a subscription: the six fields every transaction it adds will carry, a cadence with an "every N" interval, and the next date it's due. Deleting an account, category or type that a template uses is refused — see [Recurring transactions](#recurring-transactions) |
 | `budget_caps` | One row per change to a category's budget (Issue #542): the month it starts, and a period (`month` or `year`) with a cap, or neither to stop the budget. The cap in force on a date is the category's latest change on or before it — see [Budgets](#budgets) |
+| `budget_totals` | One row per change to the monthly total that category budgets fit inside (Issue #554): the month it starts, and an amount, or none to stop the total. The total in force on a date is the latest change on or before it — see [The monthly total](#the-monthly-total) |
 
 ## Views
 
@@ -214,6 +215,50 @@ ORDER BY tc.transaction_category;
 
 **An earlier month** (Issue #544) is a view of how it stood at its end, not a judgment of its year. Each budget is the one in force in that month, so a cap added, edited or stopped later doesn't change how the month reads, and a yearly cap set later in the year isn't in it. A monthly budget is judged on the month's spending, and a yearly one on its year to date: January 1 through the month's last day, so a past December shows its whole year. `getBudgetProgressThrough()` reads it, passing `budgetProgressOn()` the month's first day and, as an exclusive end, the next month's. In the SQL above, replace each `CURRENT_DATE` with the month's last day and add `AND t.transaction_date <= '<that day>'` to the join. The Budget tab can page back to the month of the earliest change in `budget_caps` (`getEarliestBudgetMonth()`), and no further: months before a budget existed aren't judged ([ADR 0008](decisions/0008-budget-caps-are-dated-changes-that-carry-forward.md)).
 
+### The monthly total
+
+Decision record: [0009](decisions/0009-a-monthly-total-is-a-separate-dated-table-budgets-fit-under-one-lock.md), why the total has its own table.
+
+The monthly total is the amount available to budget each month, and category budgets must fit inside it (Issue #554). It's kept as a cap is: `budget_totals` holds **changes** to it, each with the month it starts, so it carries forward until it's changed and an earlier month keeps the total it had. It has no period, since the total is monthly, and no category.
+
+| Column | Holds |
+|---|---|
+| `starts_on` | The first of the month the change applies from (`budget_totals_starts_on_month`), one change per month (`budget_totals_starts_on_key`) |
+| `amount` | The total, greater than zero (`budget_totals_amount_positive`), or `NULL` for a stop |
+
+**The total in force** on a date is the row with the latest `starts_on` on or before it. None, or a stop, means no total. The rule is written once, as `totalInForceOn()` in [`lib/queries/budgets.ts`](../app/lib/queries/budgets.ts).
+
+**A budget's monthly share** is what it takes from the total: a monthly budget's cap, or a yearly budget's cap divided by 12 and rounded up to the cent, so twelve months of the total always cover it. A $1,000.00 yearly budget counts $83.34. **Allocated** is the sum of the shares of the budgets in force, and **available** is the total minus allocated, negative when the budgets add up to more. Each is written once (`monthlyShare()` and `allocatedOn()`), and `getBudgetTotal()` reads all three in one query.
+
+**The total, allocated, and available today, in SQL** (Metabase's `finance_bi` can read the table):
+
+```sql
+SELECT t.amount AS total, t.starts_on AS since, a.allocated, t.amount - a.allocated AS available
+FROM (
+    SELECT COALESCE(SUM(CASE c.period
+                          WHEN 'year' THEN (ceil(c.amount * 100 / 12) / 100)::numeric(15,2)
+                          ELSE c.amount
+                        END), 0) AS allocated
+    FROM (
+        SELECT DISTINCT ON (transaction_category_id)
+               transaction_category_id, starts_on, period, amount
+        FROM budget_caps
+        WHERE starts_on <= CURRENT_DATE
+        ORDER BY transaction_category_id DESC, starts_on DESC
+    ) c
+    WHERE c.amount IS NOT NULL
+) a
+LEFT JOIN (
+    SELECT starts_on, amount
+    FROM budget_totals
+    WHERE starts_on <= CURRENT_DATE
+    ORDER BY starts_on DESC
+    LIMIT 1
+) t ON t.amount IS NOT NULL;
+```
+
+`total` is `NULL` when no total is in force. For another month, replace `CURRENT_DATE` with that month's last day.
+
 ## First-launch database initialization
 
 Everything comes from the `migrate` Compose service, which runs after postgres is healthy. The `postgres` container itself does nothing but start a server: it has no initdb hook and no bind mount, only its data volume (Issue #225).
@@ -298,6 +343,7 @@ The top-right cell is the one that matters. It is not a bucket you file things i
 | `balance_transfers` rows | Pure user data | Nothing depends on a specific row. "This card is promotional" is read from the table's dates, not from an account type the user named, which is where a "Balance Transfer Card" type would have put it: the defect cell (Issue #417) |
 | `recurring_transactions` rows | Pure user data | Not seeded, in `Finances_Test` either: the scheduler would run a seeded template on every dev server, and move the fixture's totals as its dates came due (Issue #135) |
 | `budget_caps` rows | Pure user data | Not seeded, in `Finances_Test` either: integration tests add their own, and a seeded row would collide with them on the `UNIQUE` (Issue #542) |
+| `budget_totals` rows | Pure user data | Not seeded, in `Finances_Test` either, for the same reason: one row per month, so a seeded total would collide with every test that sets one (Issue #554) |
 
 **The case that used to be unresolved.** The Liabilities drilldown filtered on specific `transaction_category_id` values to identify debt payments and accrued interest. Those rows are user data — whether you carry a HELOC is your business — but the queries treated them as app-owned reference data, which put them squarely in the top-right cell. Shipping them was rejected: it would bake one person's loan portfolio into every install and still leave the set unextensible without a code change.
 
@@ -450,7 +496,7 @@ The long-running services do **not** connect as the `postgres` superuser (Issue 
 |---|---|---|
 | `finance_app` | `finance-app` | `SELECT`/`INSERT`/`UPDATE`/`DELETE` on every table **except `users` and `audit_log`, which are `SELECT`-only**; `SELECT` on the views; `USAGE` on the sequences |
 | `finance_importer` | `importer` | `SELECT` + `INSERT` on `transactions` and on `import_log`; `SELECT` on `accounts`, `transaction_categories`, `transaction_types`. No `UPDATE`, no `DELETE` |
-| `finance_bi` | Metabase's Finances connection | `SELECT` on the ten core base tables and the four views. **Nothing on `users` or `audit_log`**, and no write anywhere |
+| `finance_bi` | Metabase's Finances connection | `SELECT` on the eleven core base tables and the four views. **Nothing on `users` or `audit_log`**, and no write anywhere |
 
 **What `finance_bi` deliberately does *not* get is `users` and `audit_log`.** Reusing `finance_app` would have served the same questions — it already holds `SELECT` on everything — but it can read `users.password_hash`, and Metabase permits native SQL, so hiding a table in its admin UI is a display setting rather than a privilege boundary (Issue #249).
 

@@ -218,9 +218,15 @@ erDiagram
         text status
         int row_count
     }
+    budget_totals {
+        int budget_total_id PK
+        date starts_on
+        numeric amount
+    }
 ```
 
-`users`, `audit_log`, and `import_log` stand apart: the audit log names its actor by id and label
-rather than by a foreign key, so it outlives the user, and the import log is keyed on content.
+`users`, `audit_log`, `import_log`, and `budget_totals` stand apart: the audit log names its actor by id and label
+rather than by a foreign key, so it outlives the user, the import log is keyed on content, and the
+monthly total belongs to no category.
 Schema changes go through a migration ([schema-changes.md](schema-changes.md)), and each release
 says whether it can be rolled back ([releases.md](releases.md)).
