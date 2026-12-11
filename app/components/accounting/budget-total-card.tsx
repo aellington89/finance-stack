@@ -46,20 +46,24 @@ export function BudgetTotalCard({ total, month, createAction, updateAction, stop
   // changes its label leaves focus on it rather than dropping it to <body>.
   const primaryRef = useRef<HTMLButtonElement>(null);
   // What the save dialog edits, read when it opens: the total in force, or
-  // `null` to set one. A revalidation while it's open doesn't switch its action.
-  const [saveTarget, setSaveTarget] = useState<{ total: number | null } | null>(null);
-  const [stopOpen, setStopOpen] = useState(false);
+  // `null` to set one, and the month it applies from. A revalidation while it's
+  // open, such as the one after a refusal, changes neither: not its action, and
+  // not the month it shows and posts, which a refusal for a month that has
+  // ended would otherwise move on to the next.
+  const [saveTarget, setSaveTarget] = useState<{ total: number | null; month: BudgetMonth } | null>(null);
+  // The month the stop dialog opened with, while it's open, for the same reason.
+  const [stopMonth, setStopMonth] = useState<BudgetMonth | null>(null);
   // Read when a dialog opens, not at render, so a tab left open past the
   // database's month end says so rather than offering a save it would refuse.
   const [monthTurned, setMonthTurned] = useState(false);
   const refreshMonth = () => setMonthTurned(monthHasTurned(month.endsAt));
   const openSave = () => {
     refreshMonth();
-    setSaveTarget({ total: amount });
+    setSaveTarget({ total: amount, month });
   };
   const openStop = () => {
     refreshMonth();
-    setStopOpen(true);
+    setStopMonth(month);
   };
   // Stable, because the dialogs' toast effects depend on them: a new function
   // on each render would toast the same result again.
@@ -67,7 +71,7 @@ export function BudgetTotalCard({ total, month, createAction, updateAction, stop
     if (!open) setSaveTarget(null);
   }, []);
   const closeStop = useCallback((open: boolean) => {
-    if (!open) setStopOpen(false);
+    if (!open) setStopMonth(null);
   }, []);
 
   return (
@@ -140,19 +144,19 @@ export function BudgetTotalCard({ total, month, createAction, updateAction, stop
           open
           onOpenChange={closeSave}
           action={saveTarget.total === null ? createAction : updateAction}
-          month={month}
+          month={saveTarget.month}
           monthTurned={monthTurned}
           allocated={allocated}
           total={saveTarget.total ?? undefined}
         />
       )}
 
-      {stopOpen && (
+      {stopMonth && (
         <StopBudgetTotalDialog
           open
           onOpenChange={closeStop}
           action={stopAction}
-          month={month}
+          month={stopMonth}
           monthTurned={monthTurned}
           focusAfterStop={primaryRef}
         />

@@ -4,24 +4,27 @@ import userEvent from "@testing-library/user-event";
 import { BudgetTotalCard } from "@/components/accounting/budget-total-card";
 import type { BudgetMonth, BudgetTotal } from "@/lib/queries/budgets";
 import type { ActionState } from "@/lib/actions/utils";
+import { MONTH_CHANGED_MESSAGE } from "@/lib/validations/budget";
 
 // Issue #554: the Monthly total card. All figures synthetic.
 
 type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
 const ok = (message = "") => vi.fn<Action>(async () => ({ success: true, errors: {}, message }));
+const refuse = (message: string) => vi.fn<Action>(async () => ({ success: false, errors: {}, message }));
 
 const MONTH: BudgetMonth = { month: "2026-12", label: "December 2026", endsAt: Date.UTC(2027, 0, 1) };
+const NEXT_MONTH: BudgetMonth = { month: "2027-01", label: "January 2027", endsAt: Date.UTC(2027, 1, 1) };
 
 const IN_FORCE: BudgetTotal = { total: 4000, allocated: 3250, available: 750, since: "2026-11-01" };
 const NONE: BudgetTotal = { total: null, allocated: 3250, available: null, since: null };
 
 type Actions = Partial<Record<"createAction" | "updateAction" | "stopAction", Action>>;
 
-const card = (total: BudgetTotal, actions: Actions = {}) => (
+const card = (total: BudgetTotal, actions: Actions = {}, month = MONTH) => (
   <BudgetTotalCard
     total={total}
-    month={MONTH}
+    month={month}
     createAction={actions.createAction ?? ok()}
     updateAction={actions.updateAction ?? ok()}
     stopAction={actions.stopAction ?? ok()}
@@ -125,6 +128,44 @@ describe("BudgetTotalCard", () => {
     expect(createAction).not.toHaveBeenCalled();
   });
 
+  describe("keeps the month a dialog opened with when a refusal brings in the next one", () => {
+    it("set: still applies from December and posts it, so a second press is refused too", async () => {
+      const user = userEvent.setup();
+      const createAction = refuse(MONTH_CHANGED_MESSAGE);
+      const { rerender } = render(card(NONE, { createAction }));
+      await user.click(screen.getByRole("button", { name: "Set total" }));
+      const dialog = await screen.findByRole("dialog", { name: "Set monthly total" });
+      await user.type(within(dialog).getByLabelText("Amount *"), "4000");
+      await user.click(within(dialog).getByRole("button", { name: "Set total" }));
+      await within(dialog).findByText(MONTH_CHANGED_MESSAGE);
+
+      // The refusal revalidates, and the page now reads January.
+      rerender(card(NONE, { createAction }, NEXT_MONTH));
+      expect(dialog).toHaveTextContent("Applies from December 2026.");
+      expect(dialog).not.toHaveTextContent("January 2027");
+      await user.click(within(dialog).getByRole("button", { name: "Set total" }));
+      await waitFor(() => expect(createAction).toHaveBeenCalledTimes(2));
+      expect(createAction.mock.calls[1][1].get("loadedMonth")).toBe("2026-12");
+    });
+
+    it("stop: still says December and posts it", async () => {
+      const user = userEvent.setup();
+      const stopAction = refuse(MONTH_CHANGED_MESSAGE);
+      const { rerender } = render(card(IN_FORCE, { stopAction }));
+      await user.click(screen.getByRole("button", { name: "Stop total" }));
+      const dialog = await screen.findByRole("dialog", { name: "Stop the monthly total?" });
+      await user.click(within(dialog).getByRole("button", { name: "Stop total" }));
+      await within(dialog).findByRole("alert");
+
+      rerender(card(IN_FORCE, { stopAction }, NEXT_MONTH));
+      expect(dialog).toHaveTextContent("From December 2026, category budgets can be any amount.");
+      expect(dialog).not.toHaveTextContent("January 2027");
+      await user.click(within(dialog).getByRole("button", { name: "Stop total" }));
+      await waitFor(() => expect(stopAction).toHaveBeenCalledTimes(2));
+      expect(stopAction.mock.calls[1][1].get("loadedMonth")).toBe("2026-12");
+    });
+  });
+
   describe("keeps focus on the card's first button (AC10)", () => {
     it("after a set: Set total becomes Edit total, the same button", async () => {
       const user = userEvent.setup();
@@ -171,6 +212,27 @@ describe("BudgetTotalCard", () => {
       expect(screen.queryByRole("button", { name: "Stop total" })).not.toBeInTheDocument();
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Set total" })));
       expect(document.activeElement).toBe(button);
+    });
+
+    it("after a refused stop, once the total is gone, on Set total", async () => {
+      const user = userEvent.setup();
+      // Stopped in another tab: the refusal revalidates, and Stop total goes.
+      const { rerender } = render(card(IN_FORCE, { stopAction: refuse("Monthly total not found") }));
+      const button = screen.getByRole("button", { name: "Edit total" });
+      await user.click(screen.getByRole("button", { name: "Stop total" }));
+      const dialog = await screen.findByRole("dialog", { name: "Stop the monthly total?" });
+      await user.click(within(dialog).getByRole("button", { name: "Stop total" }));
+      await within(dialog).findByRole("alert");
+
+      rerender(card(NONE));
+      // Only the dialog's own Stop total is left.
+      expect(screen.getAllByRole("button", { name: "Stop total" })).toEqual([
+        within(dialog).getByRole("button", { name: "Stop total" }),
+      ]);
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(document.activeElement).toBe(button));
+      expect(button).toHaveAccessibleName("Set total");
     });
 
     it("after a cancelled stop: back on Stop total", async () => {

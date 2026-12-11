@@ -4,12 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { BudgetsCard } from "@/components/accounting/budgets-card";
 import type { Budget, BudgetMonth, BudgetTotal } from "@/lib/queries/budgets";
 import type { ActionState } from "@/lib/actions/utils";
+import { MONTH_CHANGED_MESSAGE } from "@/lib/validations/budget";
 
 // Issue #542. All figures synthetic.
 
 type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
 const ok = () => vi.fn<Action>(async () => ({ success: true, errors: {}, message: "" }));
+const refuse = (message: string) => vi.fn<Action>(async () => ({ success: false, errors: {}, message }));
 
 const budget = (overrides: Partial<Budget> = {}): Budget => ({
   transactionCategoryId: 3,
@@ -29,12 +31,28 @@ const categories = [
 // The month the page read, and the instant it ends; the tests run an hour
 // before it unless they move the clock.
 const MONTH: BudgetMonth = { month: "2026-12", label: "December 2026", endsAt: Date.UTC(2027, 0, 1) };
+const NEXT_MONTH: BudgetMonth = { month: "2027-01", label: "January 2027", endsAt: Date.UTC(2027, 1, 1) };
 
 const NO_TOTAL: BudgetTotal = { total: null, allocated: 0, available: null, since: null };
 
+type Actions = Partial<Record<"createAction" | "updateAction" | "stopAction", ReturnType<typeof ok>>>;
+
+const card = (budgets: Budget[], actions: Actions = {}, month = MONTH) => (
+  <BudgetsCard
+    budgets={budgets}
+    categories={categories}
+    month={month}
+    hasHistory
+    total={NO_TOTAL}
+    createAction={actions.createAction ?? ok()}
+    updateAction={actions.updateAction ?? ok()}
+    stopAction={actions.stopAction ?? ok()}
+  />
+);
+
 const renderCard = (
   budgets: Budget[],
-  actions: Partial<Record<"createAction" | "updateAction" | "stopAction", ReturnType<typeof ok>>> = {},
+  actions: Actions = {},
   options = categories,
   hasHistory = true,
   total = NO_TOTAL
@@ -185,5 +203,85 @@ describe("BudgetsCard", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(stop).toHaveFocus());
+  });
+
+  // A refusal revalidates the page (Issue #554), so one that means the row is
+  // gone (changed in another tab) removes the control that opened the dialog.
+  it.each([
+    { control: "Edit budget Groceries", dialogName: "Edit budget", submit: "Save Changes", key: "updateAction" },
+    { control: "Stop budget Groceries", dialogName: "Stop this budget?", submit: "Stop budget", key: "stopAction" },
+  ] as const)(
+    "focuses Add budget when $control is refused and its row goes",
+    async ({ control, dialogName, submit, key }) => {
+      const user = userEvent.setup();
+      const actions = { [key]: refuse("Budget not found.") };
+      const { rerender } = render(card([budget()], actions));
+      await user.click(screen.getByRole("button", { name: control }));
+      const dialog = await screen.findByRole("dialog", { name: dialogName });
+      await user.click(within(dialog).getByRole("button", { name: submit }));
+      await within(dialog).findByText("Budget not found.");
+
+      rerender(card([], actions));
+      expect(screen.queryByRole("button", { name: control })).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Add budget" })).toHaveFocus());
+    }
+  );
+
+  // A month-changed refusal revalidates the page into the next month: the open
+  // dialog keeps the month it opened with, so a second press is refused too.
+  it.each([
+    {
+      control: "Edit budget Groceries",
+      dialogName: "Edit budget",
+      submit: "Save Changes",
+      key: "updateAction",
+      says: "Applies from December 2026.",
+    },
+    {
+      control: "Stop budget Groceries",
+      dialogName: "Stop this budget?",
+      submit: "Stop budget",
+      key: "stopAction",
+      says: "Groceries has no budget from December 2026 on.",
+    },
+  ] as const)(
+    "keeps December in $dialogName when a refusal brings in January",
+    async ({ control, dialogName, submit, key, says }) => {
+      const user = userEvent.setup();
+      const action = refuse(MONTH_CHANGED_MESSAGE);
+      const { rerender } = render(card([budget()], { [key]: action }));
+      await user.click(screen.getByRole("button", { name: control }));
+      const dialog = await screen.findByRole("dialog", { name: dialogName });
+      await user.click(within(dialog).getByRole("button", { name: submit }));
+      await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+
+      rerender(card([budget()], { [key]: action }, NEXT_MONTH));
+      expect(dialog).toHaveTextContent(says);
+      expect(dialog).not.toHaveTextContent("January 2027");
+      await user.click(within(dialog).getByRole("button", { name: submit }));
+      await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
+      expect(action.mock.calls[1][1].get("loadedMonth")).toBe("2026-12");
+    }
+  );
+
+  it("keeps December in Add budget when a refusal brings in January", async () => {
+    const user = userEvent.setup();
+    const createAction = refuse(MONTH_CHANGED_MESSAGE);
+    const { rerender } = render(card([], { createAction }));
+    await user.click(screen.getByRole("button", { name: "Add budget" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add budget" });
+    await user.click(within(dialog).getByLabelText("Category *"));
+    await user.click(await screen.findByRole("option", { name: "Dining" }));
+    await user.type(within(dialog).getByLabelText("Amount *"), "450");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(createAction).toHaveBeenCalledTimes(1));
+
+    rerender(card([], { createAction }, NEXT_MONTH));
+    expect(dialog).toHaveTextContent("Applies from December 2026.");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(createAction).toHaveBeenCalledTimes(2));
+    expect(createAction.mock.calls[1][1].get("loadedMonth")).toBe("2026-12");
   });
 });

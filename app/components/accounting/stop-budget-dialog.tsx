@@ -34,6 +34,12 @@ interface StopBudgetDialogProps {
    * close would return it to, go from the list.
    */
   focusAfterStop: RefObject<HTMLElement | null>;
+  /**
+   * Where focus goes when the dialog closes, other than after a stop: back to
+   * the control that opened it unless this says otherwise (Base UI's
+   * `finalFocus`). The card sends it to Add budget once that control is gone.
+   */
+  focusOnClose?: () => boolean | HTMLElement | null;
 }
 
 function StopButton({ disabled }: { disabled: boolean }) {
@@ -58,6 +64,7 @@ export function StopBudgetDialog({
   month,
   monthTurned,
   focusAfterStop,
+  focusOnClose,
 }: StopBudgetDialogProps) {
   const [state, formAction] = useActionState(action, initialState);
 
@@ -73,7 +80,7 @@ export function StopBudgetDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent finalFocus={state.success ? focusAfterStop : true}>
+      <DialogContent finalFocus={state.success ? focusAfterStop : (focusOnClose ?? true)}>
         <DialogHeader>
           <DialogTitle>Stop this budget?</DialogTitle>
           {monthTurned ? (
