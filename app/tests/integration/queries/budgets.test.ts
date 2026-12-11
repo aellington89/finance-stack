@@ -1,15 +1,19 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accounts, budgetCaps, transactionCategories, transactions } from "@/drizzle/schema";
+import { accounts, budgetCaps, budgetTotals, transactionCategories, transactions } from "@/drizzle/schema";
 import {
+  allocatedOn,
   budgetProgressOn,
   capsInForceOn,
   getBudgetMonth,
   getBudgetProgress,
   getBudgetProgressThrough,
   getBudgets,
+  getBudgetTotal,
   getEarliestBudgetMonth,
+  monthlyShare,
+  totalInForceOn,
   type BudgetProgress,
 } from "@/lib/queries/budgets";
 import {
@@ -28,8 +32,13 @@ import {
 
 const createdCategoryIds: number[] = [];
 const createdAccountIds: number[] = [];
+const createdTotalIds: number[] = [];
 
 afterEach(async () => {
+  if (createdTotalIds.length > 0) {
+    await db.delete(budgetTotals).where(inArray(budgetTotals.budgetTotalId, createdTotalIds));
+    createdTotalIds.length = 0;
+  }
   // Transactions first: their category foreign key is ON DELETE RESTRICT.
   if (createdAccountIds.length > 0) {
     await db.delete(transactions).where(inArray(transactions.accountId, createdAccountIds));
@@ -267,10 +276,39 @@ describe("getBudgets() (AC1)", () => {
     await insertCap(stopped, stop("2021-01-01"));
 
     const mine = [zulu, alpha, stopped, never];
-    const listed = (await getBudgets()).filter((b) => mine.includes(b.transactionCategoryId));
+    const listed = (await getBudgets(first.slice(0, 7))).filter((b) => mine.includes(b.transactionCategoryId));
     expect(listed).toEqual([
-      { transactionCategoryId: alpha, category: "Budget Caps Test Alpha", period: "year", amount: 7200.5, since: first },
-      { transactionCategoryId: zulu, category: "Budget Caps Test Zulu", period: "month", amount: 600, since: "2020-01-01" },
+      {
+        transactionCategoryId: alpha,
+        category: "Budget Caps Test Alpha",
+        period: "year",
+        amount: 7200.5,
+        // 7,200.50 / 12 is 600.041…, rounded up to the cent (Issue #554).
+        monthlyShare: 600.05,
+        since: first,
+      },
+      {
+        transactionCategoryId: zulu,
+        category: "Budget Caps Test Zulu",
+        period: "month",
+        amount: 600,
+        monthlyShare: 600,
+        since: "2020-01-01",
+      },
+    ]);
+  });
+
+  it("reads the month it's given (Issue #554)", async () => {
+    // The page passes the month getBudgetMonth() read, as it does to
+    // getBudgetProgress(), so the list and the cards read one month.
+    const category = await createCategory();
+    await insertCap(category, set("2019-03-01", "month", "600.00"));
+
+    const listed = async (month: string) =>
+      (await getBudgets(month)).filter((b) => b.transactionCategoryId === category);
+    expect(await listed("2019-02")).toEqual([]);
+    expect(await listed("2019-06")).toEqual([
+      expect.objectContaining({ amount: 600, monthlyShare: 600, since: "2019-03-01" }),
     ]);
   });
 });
@@ -676,5 +714,211 @@ describe("getEarliestBudgetMonth() (AC4)", () => {
         throw rolledBack;
       })
     ).rejects.toBe(rolledBack);
+  });
+});
+
+// Issue #554: the monthly total, dated changes in budget_totals (ADR 0009),
+// and the share of it each category budget takes. The history here is in 2019,
+// which no other test's budgets reach, so allocated in 2019 is exactly this
+// file's caps. budget_totals has no category to cascade from, so each test's
+// rows are deleted by id after it.
+
+async function insertTotal(startsOn: string, amount: string | null): Promise<number> {
+  const [row] = await db
+    .insert(budgetTotals)
+    .values({ startsOn, amount })
+    .returning({ id: budgetTotals.budgetTotalId });
+  createdTotalIds.push(row.id);
+  return row.id;
+}
+
+/** The row totalInForceOn() gives on a date: none, or one. */
+async function totalOn(date: string): Promise<{ starts_on: string; amount: string | null }[]> {
+  const result = await db.execute<{ starts_on: string; amount: string | null }>(sql`
+    SELECT t.starts_on::text AS starts_on, t.amount::text AS amount
+    FROM ${totalInForceOn(sql`${date}`)} t
+  `);
+  return result.rows;
+}
+
+describe("budget_totals constraints", () => {
+  it("refuses a change that doesn't start on the first of a month", async () => {
+    await expect(insertTotal("2019-03-15", "3000.00")).rejects.toMatchObject({
+      cause: { code: "23514", constraint: "budget_totals_starts_on_month" },
+    });
+  });
+
+  it("refuses an amount of zero or less", async () => {
+    for (const amount of ["0", "-1"]) {
+      await expect(insertTotal("2019-03-01", amount)).rejects.toMatchObject({
+        cause: { code: "23514", constraint: "budget_totals_amount_positive" },
+      });
+    }
+  });
+
+  it("refuses a second change for the same month, and takes a stop with no amount", async () => {
+    await insertTotal("2019-03-01", "3000.00");
+    await expect(insertTotal("2019-03-01", null)).rejects.toMatchObject({
+      cause: { code: "23505", constraint: "budget_totals_starts_on_key" },
+    });
+    await expect(insertTotal("2019-04-01", null)).resolves.toEqual(expect.any(Number));
+  });
+});
+
+describe("totalInForceOn()", () => {
+  it("gives no row before the first change", async () => {
+    await insertTotal("2019-03-01", "3000.00");
+    expect(await totalOn("2019-02-28")).toEqual([]);
+  });
+
+  it("puts a total in force from its month's first day, and carries it forward", async () => {
+    await insertTotal("2019-03-01", "3000.00");
+
+    expect(await totalOn("2019-03-01")).toEqual([{ starts_on: "2019-03-01", amount: "3000.00" }]);
+    expect(await totalOn("2019-11-30")).toEqual([{ starts_on: "2019-03-01", amount: "3000.00" }]);
+  });
+
+  it("takes the latest change on or before the date, so an earlier month keeps its total", async () => {
+    await insertTotal("2019-01-01", "3000.00");
+    await insertTotal("2019-04-01", "3500.00");
+
+    expect(await totalOn("2019-03-31")).toEqual([{ starts_on: "2019-01-01", amount: "3000.00" }]);
+    expect(await totalOn("2019-04-01")).toEqual([{ starts_on: "2019-04-01", amount: "3500.00" }]);
+  });
+
+  it("reads a stop as a row with no amount, and follows a gap", async () => {
+    await insertTotal("2019-01-01", "3000.00");
+    await insertTotal("2019-03-01", null);
+    await insertTotal("2019-06-01", "2500.50");
+
+    expect(await totalOn("2019-04-15")).toEqual([{ starts_on: "2019-03-01", amount: null }]);
+    expect(await totalOn("2019-06-15")).toEqual([{ starts_on: "2019-06-01", amount: "2500.50" }]);
+  });
+
+  it("reads the UNIQUE's index backward, with no sort", async () => {
+    // As capsInForceOn()'s case: scans that would win on a near-empty table
+    // are turned off, since the question is whether the index serves the order.
+    const plan = await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL enable_seqscan = off`);
+      await tx.execute(sql`SET LOCAL enable_bitmapscan = off`);
+      const result = await tx.execute<{ "QUERY PLAN": string }>(
+        sql`EXPLAIN SELECT * FROM ${totalInForceOn(sql`${"2019-06-15"}`)} t`,
+      );
+      return result.rows.map((row) => row["QUERY PLAN"]).join("\n");
+    });
+    expect(plan).toContain("budget_totals_starts_on_key");
+    expect(plan).not.toMatch(/Sort/);
+  });
+});
+
+describe("monthlyShare()", () => {
+  /** A budget's share, from a row shaped like capsInForceOn()'s. */
+  async function shareOf(period: string, amount: string): Promise<string> {
+    const result = await db.execute<{ share: string }>(sql`
+      SELECT (${monthlyShare("c")})::text AS share
+      FROM (SELECT ${period}::text AS period, ${amount}::numeric(15,2) AS amount) c
+    `);
+    return result.rows[0].share;
+  }
+
+  it("is a monthly budget's cap", async () => {
+    expect(await shareOf("month", "600.00")).toBe("600.00");
+  });
+
+  it("is a yearly budget's cap divided by 12, rounded up to the cent", async () => {
+    expect(await shareOf("year", "1000.00")).toBe("83.34");
+    expect(await shareOf("year", "0.01")).toBe("0.01");
+    expect(await shareOf("year", "9999999999999.99")).toBe("833333333333.34");
+  });
+
+  it("isn't rounded up when the cap divides into whole cents", async () => {
+    expect(await shareOf("year", "1200.00")).toBe("100.00");
+    expect(await shareOf("year", "0.12")).toBe("0.01");
+  });
+});
+
+describe("allocatedOn()", () => {
+  async function allocated(date: string): Promise<string> {
+    const result = await db.execute<{ allocated: string }>(
+      sql`SELECT (${allocatedOn(sql`${date}`)})::text AS allocated`,
+    );
+    return result.rows[0].allocated;
+  }
+
+  it("sums the shares of the caps in force, leaving out stops and caps not yet started", async () => {
+    const monthly = await createCategory();
+    const yearly = await createCategory();
+    const stopped = await createCategory();
+    const later = await createCategory();
+    await insertCap(monthly, set("2019-01-01", "month", "600.00"));
+    await insertCap(yearly, set("2019-02-01", "year", "1000.00"));
+    await insertCap(stopped, set("2019-01-01", "month", "50.00"));
+    await insertCap(stopped, stop("2019-03-01"));
+    await insertCap(later, set("2019-07-01", "month", "999.00"));
+
+    expect(await allocated("2019-06-15")).toBe("683.34");
+    // Each cap from its own month: February has the stopped one, not yet stopped.
+    expect(await allocated("2019-02-15")).toBe("733.34");
+  });
+
+  it("is 0 with no budget in force", async () => {
+    expect(await allocated("2019-06-15")).toBe("0");
+  });
+});
+
+describe("getBudgetTotal() (AC3)", () => {
+  async function budgetsOf(...caps: [period: string, amount: string][]) {
+    for (const [period, amount] of caps) {
+      await insertCap(await createCategory(), set("2019-01-01", period, amount));
+    }
+  }
+
+  it("gives the total, the month it started, allocated, and what's left", async () => {
+    await insertTotal("2018-12-01", "2000.00");
+    await insertTotal("2019-01-01", "3000.00");
+    await budgetsOf(["month", "600.00"], ["year", "1000.00"]);
+
+    expect(await getBudgetTotal("2019-06")).toEqual({
+      total: 3000,
+      allocated: 683.34,
+      available: 2316.66,
+      since: "2019-01-01",
+    });
+  });
+
+  it("gives 0 left when the budgets use up the total", async () => {
+    await insertTotal("2019-01-01", "683.34");
+    await budgetsOf(["month", "600.00"], ["year", "1000.00"]);
+
+    expect(await getBudgetTotal("2019-06")).toMatchObject({ total: 683.34, allocated: 683.34, available: 0 });
+  });
+
+  it("gives a negative amount left when the budgets add up to more than the total", async () => {
+    await insertTotal("2019-01-01", "500.00");
+    await budgetsOf(["month", "600.00"], ["year", "1000.00"]);
+
+    expect(await getBudgetTotal("2019-06")).toMatchObject({ total: 500, allocated: 683.34, available: -183.34 });
+  });
+
+  it("gives no total before the first change and after a stop, and still counts allocated", async () => {
+    await insertTotal("2019-03-01", "3000.00");
+    await insertTotal("2019-05-01", null);
+    await budgetsOf(["month", "600.00"]);
+
+    const none = { total: null, allocated: 600, available: null, since: null };
+    expect(await getBudgetTotal("2019-02")).toEqual(none);
+    expect(await getBudgetTotal("2019-04")).toMatchObject({ total: 3000, since: "2019-03-01" });
+    expect(await getBudgetTotal("2019-05")).toEqual(none);
+  });
+
+  it("carries a total forward to the current month (AC1)", async () => {
+    // Read for the month the page reads. No later total may be on this
+    // database: nothing in this part writes one, and later tests delete theirs.
+    await insertTotal("2019-01-01", "3000.00");
+    const { month } = await getBudgetMonth();
+
+    const today = await getBudgetTotal(month);
+    expect(today).toMatchObject({ total: 3000, since: "2019-01-01" });
+    expect(today.available).toBeCloseTo(3000 - today.allocated, 2);
   });
 });

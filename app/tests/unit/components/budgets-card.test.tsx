@@ -16,6 +16,7 @@ const budget = (overrides: Partial<Budget> = {}): Budget => ({
   category: "Groceries",
   period: "month",
   amount: 600,
+  monthlyShare: 600,
   since: "2026-11-01",
   ...overrides,
 });
@@ -83,7 +84,7 @@ describe("BudgetsCard", () => {
 
   it("lists each budget with its period, cap and the month it started, in the order given", () => {
     renderCard([
-      budget({ transactionCategoryId: 5, category: "Dining", period: "year", amount: 1200.5, since: "2026-12-01" }),
+      budget({ transactionCategoryId: 5, category: "Dining", period: "year", amount: 1200.5, monthlyShare: 100.05, since: "2026-12-01" }),
       budget(),
     ]);
     const rows = within(screen.getByRole("table", { name: "Budgets" })).getAllByRole("row").slice(1);

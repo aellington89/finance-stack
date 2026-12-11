@@ -36,6 +36,65 @@ export function capsInForceOn(date: SQL): SQL {
   )`;
 }
 
+/**
+ * A budget's monthly share (Issue #554, ADR 0009): what it takes from the
+ * monthly total. A monthly budget's share is its cap; a yearly one's is its cap
+ * divided by 12, rounded up to the cent, so twelve months of the total always
+ * cover it ($1,000.00 a year counts $83.34). This is the only place that rule
+ * is written: the figures the Budget tab shows and the checks that refuse a
+ * save all read it, through `allocatedOn()` or directly, so what's shown is
+ * what's compared.
+ *
+ * `alias` names a row with `period` and `amount` columns, a `capsInForceOn()`
+ * row as a rule; a stop's row gives `NULL`. The result is `numeric(15,2)`: the
+ * value is already whole cents, so the cast rounds nothing, and it reads
+ * `83.34` rather than `83.3400000000000000`.
+ */
+export function monthlyShare(alias: string): SQL {
+  const row = sql.identifier(alias);
+  return sql`CASE ${row}.period
+    WHEN 'year' THEN (ceil(${row}.amount * 100 / 12) / 100)::numeric(15,2)
+    ELSE ${row}.amount
+  END`;
+}
+
+/**
+ * The amount allocated to category budgets on a date (Issue #554): the sum of
+ * the monthly shares of the caps in force (`capsInForceOn()`,
+ * `monthlyShare()`), 0 with none. A parenthesized scalar subquery, `numeric`;
+ * the date is cast whole, as `capsInForceOn()` casts it.
+ */
+export function allocatedOn(date: SQL): SQL {
+  return sql`(
+    SELECT COALESCE(SUM(${monthlyShare("c")}), 0)
+    FROM ${capsInForceOn(date)} c
+    WHERE c.amount IS NOT NULL
+  )`;
+}
+
+/**
+ * The monthly total in force on a date (Issue #554, ADR 0009): the
+ * budget_totals row with the latest `starts_on` on or before it. This is the
+ * only place that rule is written; read the total through it, never from
+ * budget_totals rows.
+ *
+ * Returns a parenthesized subquery of no rows or one, with the columns
+ * `starts_on` and `amount`, for the caller to alias. No row means no total has
+ * ever started; a row with no amount is a stop. Either way, no total is in
+ * force, so a caller that wants one filters `amount IS NOT NULL`. The date may
+ * be any expression, cast whole. A backward scan of the UNIQUE on `starts_on`
+ * serves the ORDER BY with no sort.
+ */
+export function totalInForceOn(date: SQL): SQL {
+  return sql`(
+    SELECT starts_on, amount
+    FROM budget_totals
+    WHERE starts_on <= (${date})::date
+    ORDER BY starts_on DESC
+    LIMIT 1
+  )`;
+}
+
 /** One budget in force, as the Budget tab lists it (Issue #542). */
 export interface Budget {
   /** The budget's identity: a category has at most one in force. */
@@ -43,6 +102,8 @@ export interface Budget {
   category: string;
   period: BudgetPeriod;
   amount: number;
+  /** What it takes from the monthly total (`monthlyShare()`, Issue #554). */
+  monthlyShare: number;
   /** The first day of the month the current cap started, `YYYY-MM-DD`. */
   since: string;
 }
@@ -63,18 +124,26 @@ interface BudgetRow {
   transaction_category: string;
   period: BudgetPeriod;
   amount: string;
+  monthly_share: string;
   since: string;
 }
 
-/** The budgets in force today (Postgres's CURRENT_DATE), by category name. */
-export async function getBudgets(): Promise<Budget[]> {
+/**
+ * The budgets in force in `month` (`YYYY-MM`), by category name. The page
+ * passes the month `getBudgetMonth()` read, as it does to
+ * `getBudgetProgress()`, so the list and the cards can't fall either side of a
+ * month's turn. Its first day stands for the whole month, since a cap always
+ * starts on one.
+ */
+export async function getBudgets(month: string): Promise<Budget[]> {
   const result = await db.execute<BudgetRow>(sql`
     SELECT c.transaction_category_id,
            tc.transaction_category,
            c.period,
            c.amount::text AS amount,
+           (${monthlyShare("c")})::text AS monthly_share,
            c.starts_on::text AS since
-    FROM ${capsInForceOn(sql`CURRENT_DATE`)} c
+    FROM ${capsInForceOn(sql`to_date(${month}, 'YYYY-MM')`)} c
     JOIN transaction_categories tc USING (transaction_category_id)
     WHERE c.amount IS NOT NULL
     ORDER BY tc.transaction_category, c.transaction_category_id
@@ -85,8 +154,55 @@ export async function getBudgets(): Promise<Budget[]> {
     category: r.transaction_category,
     period: r.period,
     amount: Number(r.amount),
+    monthlyShare: Number(r.monthly_share),
     since: r.since,
   }));
+}
+
+/** The monthly total and what's allocated against it (Issue #554). */
+export interface BudgetTotal {
+  /** The total in force, or `null` when none is set (never set, or stopped). */
+  total: number | null;
+  /** The sum of the category budgets' monthly shares (`allocatedOn()`). */
+  allocated: number;
+  /** `total - allocated`, negative when over; `null` with no total. */
+  available: number | null;
+  /** The first day of the month the total started, `YYYY-MM-DD`; `null` with none. */
+  since: string | null;
+}
+
+interface BudgetTotalRow {
+  [key: string]: unknown;
+  total: string | null;
+  allocated: string;
+  available: string | null;
+  since: string | null;
+}
+
+/**
+ * The monthly total in force in `month` (`YYYY-MM`), allocated, and what's
+ * left, in one query, so the three can't disagree. The page passes the month
+ * `getBudgetMonth()` read, as it does to `getBudgets()`; the month's first day
+ * stands for it, since every change starts on one. Available is worked out in
+ * SQL, as `numeric`, so no float rounding reaches it.
+ */
+export async function getBudgetTotal(month: string): Promise<BudgetTotal> {
+  const on = sql`to_date(${month}, 'YYYY-MM')`;
+  const result = await db.execute<BudgetTotalRow>(sql`
+    SELECT t.amount::text AS total,
+           a.allocated::text AS allocated,
+           (t.amount - a.allocated)::text AS available,
+           t.starts_on::text AS since
+    FROM (SELECT ${allocatedOn(on)} AS allocated) a
+    LEFT JOIN ${totalInForceOn(on)} t ON t.amount IS NOT NULL
+  `);
+  const row = result.rows[0];
+  return {
+    total: row.total === null ? null : Number(row.total),
+    allocated: Number(row.allocated),
+    available: row.available === null ? null : Number(row.available),
+    since: row.since,
+  };
 }
 
 /**
