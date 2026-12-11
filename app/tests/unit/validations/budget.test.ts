@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
-import { BUDGET_PERIODS, budgetFormSchema, budgetStopSchema } from "@/lib/validations/budget";
+import {
+  BUDGET_PERIODS,
+  budgetFormSchema,
+  budgetStopSchema,
+  budgetTotalFormSchema,
+  budgetTotalStopSchema,
+} from "@/lib/validations/budget";
 
 // Issue #542, part 2: what the budget actions check before reaching the
 // database (AC6). The rules that need it (the month, whether a budget is in
@@ -15,7 +21,10 @@ const validForm = {
 };
 
 /** The first message for each field, the one a form shows. */
-const fieldsOf = (schema: typeof budgetFormSchema | typeof budgetStopSchema, input: Record<string, unknown>) => {
+const fieldsOf = (
+  schema: typeof budgetFormSchema | typeof budgetStopSchema | typeof budgetTotalFormSchema | typeof budgetTotalStopSchema,
+  input: Record<string, unknown>
+) => {
   const result = schema.safeParse(input);
   if (result.success) return {};
   const fields: Record<string, string> = {};
@@ -89,6 +98,46 @@ describe("budgetStopSchema", () => {
   it("authors a message for every omitted field", () => {
     expect(fieldsOf(budgetStopSchema, { transactionCategoryId: null, loadedMonth: null })).toEqual({
       transactionCategoryId: "Category is required",
+      loadedMonth: "Reload the page and try again",
+    });
+  });
+});
+
+// Issue #554: the monthly total takes an amount by the same rule, and no id or
+// period: there is one total, and it's monthly.
+describe("budgetTotalFormSchema", () => {
+  const validTotal = { amount: "3000", loadedMonth: "2026-12" };
+
+  it.each(["3000", "99.50", "0.01", "9999999999999.99"])("accepts an amount of %j", (amount) => {
+    expect(fieldsOf(budgetTotalFormSchema, { ...validTotal, amount })).toEqual({});
+  });
+
+  it.each(["0", "-5", "1.234", "12,000", "$600", "abc", "99999999999999"])("refuses an amount of %j", (amount) => {
+    expect(fieldsOf(budgetTotalFormSchema, { ...validTotal, amount }).amount).toBe(AMOUNT_MESSAGE);
+  });
+
+  it("asks for an amount when it is empty", () => {
+    expect(fieldsOf(budgetTotalFormSchema, { ...validTotal, amount: "" }).amount).toBe("Amount is required");
+  });
+
+  it.each(["2026-13", "26-12", ""])("refuses a loaded month of %j", (loadedMonth) => {
+    expect(fieldsOf(budgetTotalFormSchema, { ...validTotal, loadedMonth }).loadedMonth).toBe(
+      "Reload the page and try again"
+    );
+  });
+
+  it("authors a message for null fields, as formData.get() yields them", () => {
+    expect(fieldsOf(budgetTotalFormSchema, { amount: null, loadedMonth: null })).toEqual({
+      amount: "Amount is required",
+      loadedMonth: "Reload the page and try again",
+    });
+  });
+});
+
+describe("budgetTotalStopSchema", () => {
+  it("takes the loaded month only", () => {
+    expect(budgetTotalStopSchema.safeParse({ loadedMonth: "2026-12" }).success).toBe(true);
+    expect(fieldsOf(budgetTotalStopSchema, { loadedMonth: null })).toEqual({
       loadedMonth: "Reload the page and try again",
     });
   });

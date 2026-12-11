@@ -95,6 +95,49 @@ export function totalInForceOn(date: SQL): SQL {
   )`;
 }
 
+/**
+ * The advisory-lock key for budget saves (Issue #554, ADR 0009):
+ * `pg_advisory_xact_lock(BUDGET_LOCK_NAMESPACE, 0)`. Arbitrary, but fixed and
+ * used for nothing else in the app, as `REBUILD_LOCK_NAMESPACE` is.
+ */
+export const BUDGET_LOCK_NAMESPACE = 554_001;
+
+/**
+ * How long a budget save waits for another before giving up loudly. Saves take
+ * milliseconds; this only turns a stuck holder (a session idle in transaction)
+ * into a reported failure rather than a request that hangs.
+ */
+export const BUDGET_LOCK_TIMEOUT = "15s";
+
+/**
+ * Makes budget saves take turns, app-wide, for the rest of the enclosing
+ * transaction (Issue #554, ADR 0009). Every category budget save and every
+ * monthly total save takes it first, then reads allocated and the total, so
+ * two saves can't each fit and together go over. Anything new that changes
+ * allocated or the total must take it too, before anything else it locks: a
+ * category save takes it before its category row, and nothing takes them the
+ * other way round, so no two transactions wait on each other. A category
+ * delete needs none: it's refused while a budget is in force, so it can't
+ * change allocated.
+ *
+ * Not a function of lib/actions/budget.ts: a "use server" module exports
+ * actions only. The wait is bounded by `lockTimeout`, applied to this one
+ * statement and then restored, as `lockAccountBalance()` bounds its own. A
+ * timeout raises SQLSTATE 55P03, which aborts the transaction, and the action
+ * reports it as a failure.
+ */
+export async function lockBudgets(
+  tx: Pick<typeof db, "execute">,
+  options: { lockTimeout?: string } = {}
+): Promise<void> {
+  const previous = await tx.execute<{ lock_timeout: string }>(
+    sql`SELECT current_setting('lock_timeout') AS lock_timeout`
+  );
+  await tx.execute(sql`SELECT set_config('lock_timeout', ${options.lockTimeout ?? BUDGET_LOCK_TIMEOUT}, true)`);
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(${BUDGET_LOCK_NAMESPACE}::integer, 0)`);
+  await tx.execute(sql`SELECT set_config('lock_timeout', ${previous.rows[0].lock_timeout}, true)`);
+}
+
 /** One budget in force, as the Budget tab lists it (Issue #542). */
 export interface Budget {
   /** The budget's identity: a category has at most one in force. */

@@ -34,17 +34,22 @@ const RELOAD_MESSAGE = "Reload the page and try again";
  */
 const loadedMonth = z.string(RELOAD_MESSAGE).regex(/^\d{4}-(0[1-9]|1[0-2])$/, RELOAD_MESSAGE);
 
+/**
+ * A cap or a monthly total: the transaction amount rule
+ * (lib/validations/transaction.ts), without the sign, then held above zero as
+ * budget_caps_amount_positive and budget_totals_amount_positive are.
+ */
+const budgetAmount = z
+  .string("Amount is required")
+  .min(1, "Amount is required")
+  .regex(/^\d{1,13}(\.\d{1,2})?$/, AMOUNT_MESSAGE)
+  .refine((val) => Number(val) > 0, { message: AMOUNT_MESSAGE });
+
 export const budgetFormSchema = z.object({
   // A budget's identity is its category: create picks it, edit names it.
   transactionCategoryId: transactionFieldShapes.transactionCategoryId,
   period: z.enum(BUDGET_PERIODS, "Choose monthly or yearly"),
-  // The transaction amount rule (lib/validations/transaction.ts), without the
-  // sign, then held above zero as budget_caps_amount_positive is.
-  amount: z
-    .string("Amount is required")
-    .min(1, "Amount is required")
-    .regex(/^\d{1,13}(\.\d{1,2})?$/, AMOUNT_MESSAGE)
-    .refine((val) => Number(val) > 0, { message: AMOUNT_MESSAGE }),
+  amount: budgetAmount,
   loadedMonth,
 });
 
@@ -54,3 +59,12 @@ export const budgetStopSchema = z.object({
   transactionCategoryId: transactionFieldShapes.transactionCategoryId,
   loadedMonth,
 });
+
+/**
+ * The monthly total (Issue #554). There's one, so no id names it, and it's
+ * monthly, so no period. Whether one is in force, and whether it covers what's
+ * allocated, are the actions' to read.
+ */
+export const budgetTotalFormSchema = z.object({ amount: budgetAmount, loadedMonth });
+
+export const budgetTotalStopSchema = z.object({ loadedMonth });

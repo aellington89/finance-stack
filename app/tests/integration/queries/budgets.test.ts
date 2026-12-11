@@ -12,6 +12,7 @@ import {
   getBudgets,
   getBudgetTotal,
   getEarliestBudgetMonth,
+  lockBudgets,
   monthlyShare,
   totalInForceOn,
   type BudgetProgress,
@@ -22,6 +23,7 @@ import {
   REFUND_TYPE,
   WORK_EXPENSE_TYPE,
 } from "@/lib/constants/reference-ids";
+import { gate } from "../blocked-sessions";
 
 // Issue #542: the budget_caps table, the one place its "in force" rule is
 // written (ADR 0008), and the Budget tab's reads. Every history here is
@@ -920,5 +922,48 @@ describe("getBudgetTotal() (AC3)", () => {
     const today = await getBudgetTotal(month);
     expect(today).toMatchObject({ total: 3000, since: "2019-01-01" });
     expect(today.available).toBeCloseTo(3000 - today.allocated, 2);
+  });
+});
+
+describe("lockBudgets()", () => {
+  /** The SQLSTATE of a driver error, directly or under drizzle's wrapper. */
+  function sqlState(error: unknown): unknown {
+    const e = error as { code?: unknown; cause?: { code?: unknown } };
+    return e.code ?? e.cause?.code;
+  }
+
+  it("gives up after its lock timeout while another session holds the lock", async () => {
+    const release = gate();
+    const locked = gate();
+    const holder = db.transaction(async (tx) => {
+      await lockBudgets(tx);
+      locked.open();
+      await release.wait;
+    });
+    await locked.wait;
+
+    let error: unknown;
+    try {
+      await db.transaction((tx) => lockBudgets(tx, { lockTimeout: "100ms" }));
+    } catch (e) {
+      error = e;
+    } finally {
+      release.open();
+      await holder;
+    }
+
+    // 55P03, lock_not_available: the action reports it as a failure.
+    expect(sqlState(error)).toBe("55P03");
+  });
+
+  it("restores the transaction's lock_timeout once the lock is granted", async () => {
+    const after = await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT set_config('lock_timeout', '7s', true)`);
+      await lockBudgets(tx, { lockTimeout: "1s" });
+      const result = await tx.execute<{ lock_timeout: string }>(sql`SELECT current_setting('lock_timeout') AS lock_timeout`);
+      return result.rows[0].lock_timeout;
+    });
+
+    expect(after).toBe("7s");
   });
 });
