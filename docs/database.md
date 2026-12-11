@@ -187,7 +187,7 @@ ORDER BY tc.transaction_category;
 
 For another month, replace `CURRENT_DATE` with that month's last day.
 
-**Spending against a cap** (Issue #543) is the category's **Expense** transactions minus its **Refund** transactions, each taken as a magnitude as the Expenses KPI takes them, dated in the budget's current period: the calendar month holding the date for a monthly budget, the calendar year for a yearly one. The whole period counts, so a transaction already entered for a later day in it does too. No other type counts. Refunds are subtracted, so the total is negative when they exceed spending. The period is judged by the cap in force on the date, so a cap edited this month judges the whole month, and a yearly cap edited or added this year judges the whole year, January included. `budgetProgressOn()` in [`lib/queries/budgets.ts`](../app/lib/queries/budgets.ts) writes it once; Refund became a seed reference (`REFUND_TYPE`) for it, so `/api/health/seed-data` reports a renamed Refund type as drift. The **Budget** tab shows it against each cap ([Using the app](using-the-app.md#see-spending-against-your-budgets)).
+**Spending against a cap** (Issue #543) is the category's **Expense** transactions minus its **Refund** transactions, each taken as a magnitude as the Expenses KPI takes them, dated in the budget's current period: the calendar month holding the date for a monthly budget, the calendar year for a yearly one. The whole period counts, so a transaction already entered for a later day in it does too. No other type counts. Refunds are subtracted, so the total is negative when they exceed spending. The period is judged by the cap in force on the date, so a cap edited this month judges the whole month, and a yearly cap edited or added this year judges the whole year, January included. `netSpending()` in [`lib/queries/budgets.ts`](../app/lib/queries/budgets.ts) writes the rule once, and `budgetProgressOn()` reads it for each cap; Refund became a seed reference (`REFUND_TYPE`) for it, so `/api/health/seed-data` reports a renamed Refund type as drift. The **Budget** tab shows it against each cap ([Using the app](using-the-app.md#see-spending-against-your-budgets)).
 
 ```sql
 SELECT tc.transaction_category, b.period, b.amount AS cap,
@@ -213,7 +213,7 @@ GROUP BY b.transaction_category_id, tc.transaction_category, b.period, b.amount
 ORDER BY tc.transaction_category;
 ```
 
-**An earlier month** (Issue #544) is a view of how it stood at its end, not a judgment of its year. Each budget is the one in force in that month, so a cap added, edited or stopped later doesn't change how the month reads, and a yearly cap set later in the year isn't in it. A monthly budget is judged on the month's spending, and a yearly one on its year to date: January 1 through the month's last day, so a past December shows its whole year. `getBudgetProgressThrough()` reads it, passing `budgetProgressOn()` the month's first day and, as an exclusive end, the next month's. In the SQL above, replace each `CURRENT_DATE` with the month's last day and add `AND t.transaction_date <= '<that day>'` to the join. The Budget tab can page back to the month of the earliest change in `budget_caps` (`getEarliestBudgetMonth()`), and no further: months before a budget existed aren't judged ([ADR 0008](decisions/0008-budget-caps-are-dated-changes-that-carry-forward.md)).
+**An earlier month** (Issue #544) is a view of how it stood at its end, not a judgment of its year. Each budget is the one in force in that month, so a cap added, edited or stopped later doesn't change how the month reads, and a yearly cap set later in the year isn't in it. A monthly budget is judged on the month's spending, and a yearly one on its year to date: January 1 through the month's last day, so a past December shows its whole year. `getBudgetProgressThrough()` reads it, passing `budgetProgressOn()` the month's first day and, as an exclusive end, the next month's. In the SQL above, replace each `CURRENT_DATE` with the month's last day and add `AND t.transaction_date <= '<that day>'` to the join. The Budget tab can page back to the month of the earliest change in `budget_caps` (`getEarliestBudgetMonths()`'s `categories`), and no further: months before a budget existed aren't judged ([ADR 0008](decisions/0008-budget-caps-are-dated-changes-that-carry-forward.md)).
 
 ### The monthly total
 
@@ -260,6 +260,31 @@ LEFT JOIN (
 ```
 
 `total` is `NULL` when no total is in force. For another month, replace `CURRENT_DATE` with that month's last day.
+
+**Spending against the total** (Issue #555) follows the rule for spending against a cap, Expense minus Refund as magnitudes, across **every** category, those with no budget included, so overspending spread over unbudgeted categories still counts. It's the calendar month holding the date, a later day of it included, judged by the total in force on that date: a total carried forward from an earlier month judges each month on its own, and a total changed or stopped later doesn't change an earlier month. With no total in force there's nothing to judge. `budgetTotalProgressOn()` in [`lib/queries/budgets.ts`](../app/lib/queries/budgets.ts) reads it, through `totalInForceOn()` and the same `netSpending()` the category figures use, and `getBudgetTotalProgress()` reads it for a month.
+
+```sql
+SELECT t.amount AS total,
+       (SELECT COALESCE(SUM(CASE x.transaction_type_id
+                              WHEN 2 THEN ABS(x.amount)    -- Expense
+                              WHEN 3 THEN -ABS(x.amount)   -- Refund
+                            END), 0)
+        FROM transactions x
+        WHERE x.transaction_type_id IN (2, 3)
+          AND x.transaction_date >= date_trunc('month', CURRENT_DATE::timestamp)::date
+          AND x.transaction_date <  (date_trunc('month', CURRENT_DATE::timestamp) + interval '1 month')::date
+       ) AS actual
+FROM (
+    SELECT starts_on, amount
+    FROM budget_totals
+    WHERE starts_on <= CURRENT_DATE
+    ORDER BY starts_on DESC
+    LIMIT 1
+) t
+WHERE t.amount IS NOT NULL;
+```
+
+No row means no total is in force. For another month, replace each `CURRENT_DATE` with any day of it.
 
 ## First-launch database initialization
 

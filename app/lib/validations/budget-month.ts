@@ -16,7 +16,7 @@ export type BudgetMonthValidation =
 export interface BudgetMonthBounds {
   /** `YYYY-MM`, the month `getBudgetMonth()` read. */
   current: string;
-  /** `YYYY-MM`, from `getEarliestBudgetMonth()`; `null` with no budget history. */
+  /** `YYYY-MM`, from `getEarliestBudgetMonths()`'s `categories`; `null` with no budget history. */
   earliest: string | null;
 }
 

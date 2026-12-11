@@ -10,7 +10,7 @@ import {
   getBudgetProgressThrough,
   getBudgetTotal,
   getBudgets,
-  getEarliestBudgetMonth,
+  getEarliestBudgetMonths,
 } from "@/lib/queries/budgets";
 import { getTransactionFormOptions } from "@/lib/queries/transactions";
 import {
@@ -39,7 +39,9 @@ export default async function AccountingBudgetPage({
   // month's figures are read for it, so the card can't name one month above
   // the next one's figures (Issues #543, #544).
   const monthRead = getBudgetMonth();
-  const earliestRead = getEarliestBudgetMonth();
+  // Until the total's gauge is on the card (Issue #555's second part), the
+  // paging floor and Current budgets' history are both the category budgets'.
+  const earliestRead = getEarliestBudgetMonths().then(({ categories }) => categories);
   // A URL is input: the month is validated before it reaches a query.
   const shownRead = Promise.all([searchParams, monthRead, earliestRead]).then(
     ([params, { month: current }, earliest]) =>
