@@ -84,7 +84,7 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   To check a case like this, change the boundary in the code and see which test fails.
 - A page's choice among reads (by a search parameter, say) sits in a pure helper with unit
   tests, not inline in `page.tsx`: no test renders a page, so swapping its branches passes
-  (`readBudgetProgress()` in `budget-view.ts`, PR #566).
+  (`readBudgetFigures()` and `budgetHistoryBounds()` in `budget-view.ts`, PR #566, Issue #555).
 
 ### Accessibility
 

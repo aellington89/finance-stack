@@ -273,22 +273,26 @@ a budget, the total carries forward each month until you change it.
 - **Available** reads "Over by", with an alert icon, if your budgets add up to more than the
   total. That happens only after going back to an earlier version of the app that didn't check
   them. Lowering a budget or raising the total still saves then.
-- **Spending vs. budget** doesn't measure your spending against the total yet.
+- **Spending vs. budget** shows your month's spending against the total as its first gauge,
+  **Total spending** ([See spending against your budgets](#see-spending-against-your-budgets)).
 - [Database](database.md#the-monthly-total) has the details.
 
 ## See spending against your budgets
 
-See how much of each budget you've spent this month, or this year for a yearly one, and look back
-at how an earlier month ended.
+See how much of each budget, and of your monthly total, you've spent this month, or this year for a
+yearly budget, and look back at how an earlier month ended.
 
 1. Open **Dashboard**, then **Personal Accounting**, then the **Budget** tab.
 2. Read **Spending vs. budget**, the first card. Each budget has a gauge with its category
    and the percent of its cap you've used. Under it are what you've spent, the cap and the
    period, such as "$472.10 of $600.00 · Monthly", and then what's left, such as "$127.90 left".
-3. A budget you've gone over shows an alert icon and **Over by**, such as "Over by $72.40". The
-   gauges are listed by the percent used, highest first, so every budget you've gone over comes
-   first.
-4. To look back, select **Previous month** (**‹**) under the card's title, and **Next month**
+3. With a [monthly total](#set-a-monthly-total) set, the first gauge is **Total spending**: the
+   month's spending in every category, including those with no budget, against the total, such as
+   "$2,140.00 of $3,000.00 · Monthly", then "$860.00 left".
+4. A budget you've gone over, or the total, shows an alert icon and **Over by**, such as "Over by
+   $72.40". After **Total spending**, the gauges are listed by the percent used, highest first, so
+   every budget you've gone over comes first.
+5. To look back, select **Previous month** (**‹**) under the card's title, and **Next month**
    (**›**) to come forward. The month shown is between them. On an earlier month, **This month**
    returns to the current one.
 
@@ -296,8 +300,8 @@ at how an earlier month ended.
 
 - The gauge is green up to 80 %, yellow above 80 % up to the cap, and red past it.
 - The card's description names the period each kind of budget covers, such as "Monthly budgets:
-  December 2026. Yearly budgets: 2026." On an earlier month it reads, for example, "Monthly
-  budgets: November 2026. Yearly budgets: January–November 2026."
+  December 2026. Yearly budgets: 2026." The total counts as a monthly budget. On an earlier month
+  it reads, for example, "Monthly budgets: November 2026. Yearly budgets: January–November 2026."
 - The month is in the page's address, such as `?month=2026-11`, so you can bookmark it, reload
   it, or go back to it.
 
@@ -318,13 +322,20 @@ at how an earlier month ended.
   counts that month's spending, and a yearly one counts January 1 through the month's last day,
   so a yearly cap you set later in the year doesn't appear. To see a whole past year, look at its
   December.
-- **›** is unavailable on the current month, and **‹** on the earliest month with a budget
-  change: months before you set a budget aren't judged.
+- **Total spending** counts the same transactions as a budget, Expense minus Refund, in every
+  category, so spending spread over categories with no budget still shows. It's always the first
+  gauge, and its cap is the **Total** on **Current monthly total**. On an earlier month it
+  shows the total you had then, against that month's spending, and a month before your first
+  total has none.
+- With a total set and no category budget, the card shows **Total spending** and says "No
+  category budgets are in force in December 2026."
+- **›** is unavailable on the current month, and **‹** on the earliest month with a change to a
+  budget or to the total: months before you set either aren't judged.
 - A month with no budget in force says so, such as "No budgets were in force in March 2026.",
   and keeps the month controls. Once every budget is stopped, the current month says "No budgets
   are in force in December 2026."
 - A month in the address that isn't a real month, is in the future, or is before your first
-  budget shows "That month can't be shown" with the months you can choose, and a **This month**
+  budget or total shows "That month can't be shown" with the months you can choose, and a **This month**
   link. **Current budgets** still shows below it.
 - **Current budgets** always lists the budgets in force today, whichever month the card shows,
   and a change there applies from this month on.
