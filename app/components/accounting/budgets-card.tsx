@@ -27,7 +27,7 @@ import { PERIOD_LABELS, monthHasTurned } from "@/components/accounting/budget-vi
 import { formatCurrency } from "@/lib/format/financial";
 import { formatMonthYear } from "@/lib/format/dates";
 import type { ActionState } from "@/lib/actions/utils";
-import type { Budget, BudgetMonth } from "@/lib/queries/budgets";
+import type { Budget, BudgetMonth, BudgetTotal } from "@/lib/queries/budgets";
 
 type Action = (prevState: ActionState, formData: FormData) => Promise<ActionState>;
 
@@ -43,6 +43,13 @@ interface BudgetsCardProps {
    * `null`), so an empty list can say every budget was stopped (Issue #544).
    */
   hasHistory: boolean;
+  /**
+   * The monthly total in force (`getBudgetTotal(month)`). While there is one, a
+   * yearly row shows its monthly share, the figure Allocated counts (Issue
+   * #554). Allocated is a separate read, so a save landing between the two
+   * can leave them a change apart until the next render.
+   */
+  total: BudgetTotal;
   createAction: Action;
   updateAction: Action;
   stopAction: Action;
@@ -60,10 +67,12 @@ export function BudgetsCard({
   categories,
   month,
   hasHistory,
+  total,
   createAction,
   updateAction,
   stopAction,
 }: BudgetsCardProps) {
+  const showShares = total.total !== null;
   // A category has at most one budget in force, so an add offers the rest.
   const unbudgeted = useMemo(() => {
     const budgeted = new Set(budgets.map((b) => b.transactionCategoryId));
@@ -72,9 +81,18 @@ export function BudgetsCard({
   const allBudgeted = unbudgeted.length === 0;
 
   const addButtonRef = useRef<HTMLButtonElement>(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const [editTarget, setEditTarget] = useState<Budget | null>(null);
-  const [stopTarget, setStopTarget] = useState<Budget | null>(null);
+  // Each dialog's month is read when it opens, with its budget. A refusal
+  // revalidates the page (Issue #554), and one for a month that has ended
+  // would otherwise move an open dialog on to the next month, where a second
+  // press would save into a month the user never saw.
+  const [addMonth, setAddMonth] = useState<BudgetMonth | null>(null);
+  const [editTarget, setEditTarget] = useState<{ budget: Budget; month: BudgetMonth } | null>(null);
+  const [stopTarget, setStopTarget] = useState<{ budget: Budget; month: BudgetMonth } | null>(null);
+  // The row button that opened the edit or stop dialog. A refusal that means
+  // the row is gone (stopped in another tab) removes it while the dialog stays
+  // open, and a close would then drop focus to <body>: it goes to Add budget.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const focusOnClose = useCallback(() => (openerRef.current?.isConnected ? true : addButtonRef.current), []);
   // Read when a dialog opens, not at render, so a tab left open past the
   // database's month end says so rather than offering a save it would refuse.
   const [monthTurned, setMonthTurned] = useState(false);
@@ -84,18 +102,23 @@ export function BudgetsCard({
     // order and its reason is read; a click then does nothing.
     if (allBudgeted) return;
     refreshMonth();
-    setAddOpen(true);
+    setAddMonth(month);
   };
-  const openEdit = (b: Budget) => {
+  const openEdit = (b: Budget, opener: HTMLElement) => {
     refreshMonth();
-    setEditTarget(b);
+    openerRef.current = opener;
+    setEditTarget({ budget: b, month });
   };
-  const openStop = (b: Budget) => {
+  const openStop = (b: Budget, opener: HTMLElement) => {
     refreshMonth();
-    setStopTarget(b);
+    openerRef.current = opener;
+    setStopTarget({ budget: b, month });
   };
   // Stable, because the dialogs' toast effects depend on them: a new function
   // on each render would toast the same result again.
+  const closeAdd = useCallback((open: boolean) => {
+    if (!open) setAddMonth(null);
+  }, []);
   const closeEdit = useCallback((open: boolean) => {
     if (!open) setEditTarget(null);
   }, []);
@@ -163,7 +186,14 @@ export function BudgetsCard({
                     <TableRow key={b.transactionCategoryId} data-testid={`budget-${b.transactionCategoryId}`}>
                       <TableCell className="min-w-40 whitespace-normal font-medium">{b.category}</TableCell>
                       <TableCell>{PERIOD_LABELS[b.period]}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatCurrency(b.amount)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCurrency(b.amount)}
+                        {showShares && b.period === "year" && (
+                          <span className="block text-xs text-muted-foreground">
+                            {formatCurrency(b.monthlyShare)} a month
+                          </span>
+                        )}
+                      </TableCell>
                       <TableCell>{formatMonthYear(b.since)}</TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-1">
@@ -171,7 +201,7 @@ export function BudgetsCard({
                             variant="ghost"
                             size="icon-xs"
                             aria-label={`Edit budget ${b.category}`}
-                            onClick={() => openEdit(b)}
+                            onClick={(e) => openEdit(b, e.currentTarget)}
                           >
                             <Pencil className="size-3.5" />
                           </Button>
@@ -179,7 +209,7 @@ export function BudgetsCard({
                             variant="ghost"
                             size="icon-xs"
                             aria-label={`Stop budget ${b.category}`}
-                            onClick={() => openStop(b)}
+                            onClick={(e) => openStop(b, e.currentTarget)}
                           >
                             <CircleStop className="size-3.5" />
                           </Button>
@@ -195,40 +225,42 @@ export function BudgetsCard({
       </Card>
 
       {/* Mounted only while open, so each dialog starts from fresh state. */}
-      {addOpen && (
+      {addMonth && (
         <BudgetDialog
           key="add"
-          open={addOpen}
-          onOpenChange={setAddOpen}
+          open
+          onOpenChange={closeAdd}
           action={createAction}
           categories={unbudgeted}
-          month={month}
+          month={addMonth}
           monthTurned={monthTurned}
         />
       )}
 
       {editTarget && (
         <BudgetDialog
-          key={`edit-${editTarget.transactionCategoryId}`}
-          open={!!editTarget}
+          key={`edit-${editTarget.budget.transactionCategoryId}`}
+          open
           onOpenChange={closeEdit}
           action={updateAction}
-          budget={editTarget}
-          month={month}
+          budget={editTarget.budget}
+          month={editTarget.month}
           monthTurned={monthTurned}
+          focusOnClose={focusOnClose}
         />
       )}
 
       {stopTarget && (
         <StopBudgetDialog
-          key={`stop-${stopTarget.transactionCategoryId}`}
-          open={!!stopTarget}
+          key={`stop-${stopTarget.budget.transactionCategoryId}`}
+          open
           onOpenChange={closeStop}
           action={stopAction}
-          budget={stopTarget}
-          month={month}
+          budget={stopTarget.budget}
+          month={stopTarget.month}
           monthTurned={monthTurned}
           focusAfterStop={addButtonRef}
+          focusOnClose={focusOnClose}
         />
       )}
     </>

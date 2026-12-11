@@ -127,7 +127,10 @@ finance-stack/
 │   │   ├── accounting/                   # Personal Accounting components
 │   │   │   ├── budget-progress-card.tsx  # Spending vs. budget: a gauge per budget, most used first, for the current or an earlier month (#543, #544)
 │   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links, keeping focus across a month change (#544)
-│   │   │   ├── budgets-card.tsx          # Current budgets: the budgets in force + add/edit/stop dialogs (#542, #544)
+│   │   │   ├── budget-total-card.tsx     # Current monthly total: total, allocated, available + set/edit/stop dialogs, focus kept on its first button (#554)
+│   │   │   ├── budget-total-dialog.tsx   # Set/edit dialog for the monthly total: amount, what budgets add up to, the month it applies from (#554)
+│   │   │   ├── stop-budget-total-dialog.tsx # Stop confirmation: budgets can be any amount from this month on (#554)
+│   │   │   ├── budgets-card.tsx          # Current budgets: the budgets in force + add/edit/stop dialogs, a yearly row's monthly share while a total is set (#542, #544, #554)
 │   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
 │   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
 │   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), shiftMonth(), readBudgetProgress() and the gauge's scale; unit-tested (#542, #543, #544)
