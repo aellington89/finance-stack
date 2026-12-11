@@ -10,6 +10,7 @@ import {
   balanceTransfers,
   recurringTransactions,
   budgetCaps,
+  budgetTotals,
 } from "@/drizzle/schema";
 import {
   submitTransaction,
@@ -648,5 +649,32 @@ describe("audit logging — budget caps (Issue #542)", () => {
       .orderBy(auditLog.auditId);
     expect(rows.map((r) => r.action)).toEqual(["DELETE", "DELETE"]);
     expectSessionActor(rows);
+  });
+});
+
+describe("audit logging — the monthly total (Issue #554)", () => {
+  // The trigger alone, from the test's own connection. The total's actions
+  // come in a later part of #554, with their own attribution cases.
+  it("audits each insert, update and delete on budget_totals (AC9)", async () => {
+    const [total] = await db
+      .insert(budgetTotals)
+      .values({ startsOn: "2019-03-01", amount: "3000.00" })
+      .returning({ id: budgetTotals.budgetTotalId });
+    try {
+      await db.update(budgetTotals).set({ amount: null }).where(eq(budgetTotals.budgetTotalId, total.id));
+    } finally {
+      // Always, so a failure can't leave a 2019 total for budgets.test.ts to trip on.
+      await db.delete(budgetTotals).where(eq(budgetTotals.budgetTotalId, total.id));
+    }
+
+    const rows = await auditRowsFor("budget_totals", total.id);
+    expect(rows.map((r) => r.action)).toEqual(["INSERT", "UPDATE", "DELETE"]);
+    expect(rows[0].afterData).toMatchObject({
+      budget_total_id: total.id,
+      starts_on: "2019-03-01",
+      amount: 3000,
+    });
+    expect(rows[1].changedColumns).toEqual(["amount"]);
+    expect(rows[2].beforeData).toMatchObject({ budget_total_id: total.id, amount: null });
   });
 });

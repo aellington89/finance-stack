@@ -404,6 +404,33 @@ export const budgetCaps = pgTable("budget_caps", {
 	check("budget_caps_period_check", sql`period = ANY (ARRAY['month'::text, 'year'::text])`),
 	check("budget_caps_amount_positive", sql`amount > 0`),
 ]);
+
+// One row per change to the monthly total (Issue #554, ADR 0009): the amount
+// available to budget each month, which category budgets must fit inside. It
+// is kept as budget_caps keeps a cap (ADR 0008): the month a change starts,
+// and an amount, or none, which stops the total from that month on. There is
+// no period: the total is monthly.
+//
+// The total in force on a date is the row with the latest starts_on on or
+// before it; none, or a stop, means no total. Ask that through
+// totalInForceOn() in lib/queries/budgets.ts rather than restating it.
+//
+// The app writes only the current month's row, as for budget_caps, so earlier
+// months keep the total they had. The UNIQUE indexes starts_on, and a backward
+// scan of it serves totalInForceOn()'s ORDER BY … LIMIT 1, so the table needs
+// no other index.
+export const budgetTotals = pgTable("budget_totals", {
+	budgetTotalId: integer("budget_total_id").primaryKey().generatedAlwaysAsIdentity(),
+	// Always the first of a month.
+	startsOn: date("starts_on").notNull(),
+	// NULL: the total stops from starts_on.
+	amount: numeric({ precision: 15, scale: 2 }),
+}, (table) => [
+	unique("budget_totals_starts_on_key").on(table.startsOn),
+	// The same expression as budget_caps_starts_on_month, for the same reason.
+	check("budget_totals_starts_on_month", sql`starts_on = date_trunc('month', starts_on::timestamp)::date`),
+	check("budget_totals_amount_positive", sql`amount > 0`),
+]);
 export const vTransactionsFull = pgView("v_transactions_full", {	transactionId: integer("transaction_id"),
 	transactionDescription: text("transaction_description"),
 	transactionDate: date("transaction_date"),

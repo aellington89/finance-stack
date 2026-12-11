@@ -112,7 +112,7 @@ BEGIN
                              'transactions', 'transaction_categories',
                              'transaction_types', 'account_balance_history',
                              'balance_transfers', 'recurring_transactions',
-                             'budget_caps']
+                             'budget_caps', 'budget_totals']
     LOOP
         IF NOT has_table_privilege('finance_app', t, 'SELECT')
            OR NOT has_table_privilege('finance_app', t, 'INSERT')
@@ -216,6 +216,14 @@ BEGIN
             failures := failures || format('finance_importer can %s budget_caps', t);
         END IF;
     END LOOP;
+    -- budget_totals is the hand-entered monthly total (Issue #554). Nothing
+    -- here either.
+    FOREACH t IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']
+    LOOP
+        IF has_table_privilege('finance_importer', 'budget_totals', t) THEN
+            failures := failures || format('finance_importer can %s budget_totals', t);
+        END IF;
+    END LOOP;
     IF NOT has_sequence_privilege('finance_importer', txn_seq, 'USAGE') THEN
         failures := failures || 'finance_importer lacks USAGE on the transactions sequence';
     END IF;
@@ -237,7 +245,7 @@ BEGIN
                              'transactions', 'transaction_categories',
                              'transaction_types', 'account_balance_history',
                              'balance_transfers', 'recurring_transactions',
-                             'budget_caps',
+                             'budget_caps', 'budget_totals',
                              'v_transactions_full', 'v_account_balances_current',
                              'v_daily_totals', 'v_audit_log']
     LOOP

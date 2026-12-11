@@ -92,6 +92,13 @@
       "when": 1796572971647,
       "tag": "0012_add_budget_caps",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796947021256,
+      "tag": "0013_add_budget_totals",
+      "breakpoints": true
     }
   ]
 }
