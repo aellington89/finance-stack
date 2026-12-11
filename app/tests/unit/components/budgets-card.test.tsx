@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BudgetsCard } from "@/components/accounting/budgets-card";
-import type { Budget, BudgetMonth } from "@/lib/queries/budgets";
+import type { Budget, BudgetMonth, BudgetTotal } from "@/lib/queries/budgets";
 import type { ActionState } from "@/lib/actions/utils";
 
 // Issue #542. All figures synthetic.
@@ -30,11 +30,14 @@ const categories = [
 // before it unless they move the clock.
 const MONTH: BudgetMonth = { month: "2026-12", label: "December 2026", endsAt: Date.UTC(2027, 0, 1) };
 
+const NO_TOTAL: BudgetTotal = { total: null, allocated: 0, available: null, since: null };
+
 const renderCard = (
   budgets: Budget[],
   actions: Partial<Record<"createAction" | "updateAction" | "stopAction", ReturnType<typeof ok>>> = {},
   options = categories,
-  hasHistory = true
+  hasHistory = true,
+  total = NO_TOTAL
 ) =>
   render(
     <BudgetsCard
@@ -42,6 +45,7 @@ const renderCard = (
       categories={options}
       month={MONTH}
       hasHistory={hasHistory}
+      total={total}
       createAction={actions.createAction ?? ok()}
       updateAction={actions.updateAction ?? ok()}
       stopAction={actions.stopAction ?? ok()}
@@ -98,6 +102,23 @@ describe("BudgetsCard", () => {
     expect(dining).toHaveTextContent("Yearly");
     expect(dining).toHaveTextContent("$1,200.50");
     expect(dining).toHaveTextContent("December 2026");
+  });
+
+  it("shows a yearly budget's monthly share under its cap while a total is in force (#554 AC3)", () => {
+    const yearly = budget({ transactionCategoryId: 5, category: "Dining", period: "year", amount: 1000, monthlyShare: 83.34 });
+    renderCard([yearly, budget()], {}, categories, true, {
+      total: 4000,
+      allocated: 683.34,
+      available: 3316.66,
+      since: "2026-12-01",
+    });
+    expect(screen.getByTestId("budget-5")).toHaveTextContent("$1,000.00$83.34 a month");
+    expect(screen.getByTestId("budget-3")).not.toHaveTextContent("a month");
+  });
+
+  it("shows no monthly share with no total in force (#554 AC3)", () => {
+    renderCard([budget({ period: "year", amount: 1000, monthlyShare: 83.34 })]);
+    expect(screen.getByTestId("budget-3")).not.toHaveTextContent("a month");
   });
 
   it("disables Add budget once every category has one, and says why, keeping it in the Tab order", async () => {

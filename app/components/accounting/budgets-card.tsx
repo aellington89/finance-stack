@@ -27,7 +27,7 @@ import { PERIOD_LABELS, monthHasTurned } from "@/components/accounting/budget-vi
 import { formatCurrency } from "@/lib/format/financial";
 import { formatMonthYear } from "@/lib/format/dates";
 import type { ActionState } from "@/lib/actions/utils";
-import type { Budget, BudgetMonth } from "@/lib/queries/budgets";
+import type { Budget, BudgetMonth, BudgetTotal } from "@/lib/queries/budgets";
 
 type Action = (prevState: ActionState, formData: FormData) => Promise<ActionState>;
 
@@ -43,6 +43,13 @@ interface BudgetsCardProps {
    * `null`), so an empty list can say every budget was stopped (Issue #544).
    */
   hasHistory: boolean;
+  /**
+   * The monthly total in force (`getBudgetTotal(month)`). While there is one, a
+   * yearly row shows its monthly share, the figure Allocated counts (Issue
+   * #554). Allocated is a separate read, so a save landing between the two
+   * can leave them a change apart until the next render.
+   */
+  total: BudgetTotal;
   createAction: Action;
   updateAction: Action;
   stopAction: Action;
@@ -60,10 +67,12 @@ export function BudgetsCard({
   categories,
   month,
   hasHistory,
+  total,
   createAction,
   updateAction,
   stopAction,
 }: BudgetsCardProps) {
+  const showShares = total.total !== null;
   // A category has at most one budget in force, so an add offers the rest.
   const unbudgeted = useMemo(() => {
     const budgeted = new Set(budgets.map((b) => b.transactionCategoryId));
@@ -163,7 +172,14 @@ export function BudgetsCard({
                     <TableRow key={b.transactionCategoryId} data-testid={`budget-${b.transactionCategoryId}`}>
                       <TableCell className="min-w-40 whitespace-normal font-medium">{b.category}</TableCell>
                       <TableCell>{PERIOD_LABELS[b.period]}</TableCell>
-                      <TableCell className="text-right tabular-nums">{formatCurrency(b.amount)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCurrency(b.amount)}
+                        {showShares && b.period === "year" && (
+                          <span className="block text-xs text-muted-foreground">
+                            {formatCurrency(b.monthlyShare)} a month
+                          </span>
+                        )}
+                      </TableCell>
                       <TableCell>{formatMonthYear(b.since)}</TableCell>
                       <TableCell>
                         <div className="flex items-center justify-end gap-1">

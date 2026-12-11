@@ -2,16 +2,25 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { DrilldownTabs } from "@/components/dashboard/drilldown-tabs";
 import { BudgetsCard } from "@/components/accounting/budgets-card";
 import { BudgetProgressCard } from "@/components/accounting/budget-progress-card";
+import { BudgetTotalCard } from "@/components/accounting/budget-total-card";
 import { readBudgetProgress } from "@/components/accounting/budget-view";
 import {
   getBudgetMonth,
   getBudgetProgress,
   getBudgetProgressThrough,
+  getBudgetTotal,
   getBudgets,
   getEarliestBudgetMonth,
 } from "@/lib/queries/budgets";
 import { getTransactionFormOptions } from "@/lib/queries/transactions";
-import { createBudget, stopBudget, updateBudget } from "@/lib/actions/budget";
+import {
+  createBudget,
+  createBudgetTotal,
+  stopBudget,
+  stopBudgetTotal,
+  updateBudget,
+  updateBudgetTotal,
+} from "@/lib/actions/budget";
 import { parseBudgetMonth } from "@/lib/validations/budget-month";
 
 // Explicit, though the dashboard layout already forces it: the budgets in
@@ -42,10 +51,12 @@ export default async function AccountingBudgetPage({
       through: getBudgetProgressThrough,
     })
   );
-  // The list reads the same month, for the same reason (Issue #554).
+  // The list and the total read the same month, for the same reason (Issue #554).
   const budgetsRead = monthRead.then(({ month: current }) => getBudgets(current));
-  const [budgets, { categories }, month, earliest, shown, progress] = await Promise.all([
+  const totalRead = monthRead.then(({ month: current }) => getBudgetTotal(current));
+  const [budgets, total, { categories }, month, earliest, shown, progress] = await Promise.all([
     budgetsRead,
+    totalRead,
     getTransactionFormOptions(),
     monthRead,
     earliestRead,
@@ -69,11 +80,19 @@ export default async function AccountingBudgetPage({
         current={month.month}
         earliest={earliest}
       />
+      <BudgetTotalCard
+        total={total}
+        month={month}
+        createAction={createBudgetTotal}
+        updateAction={updateBudgetTotal}
+        stopAction={stopBudgetTotal}
+      />
       <BudgetsCard
         budgets={budgets}
         categories={categories}
         month={month}
         hasHistory={earliest !== null}
+        total={total}
         createAction={createBudget}
         updateAction={updateBudget}
         stopAction={stopBudget}
