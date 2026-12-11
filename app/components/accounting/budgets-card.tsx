@@ -32,7 +32,7 @@ import type { Budget, BudgetMonth } from "@/lib/queries/budgets";
 type Action = (prevState: ActionState, formData: FormData) => Promise<ActionState>;
 
 interface BudgetsCardProps {
-  /** The budgets in force today, by category name (`getBudgets()`). */
+  /** The budgets in force in the page's month, by category name (`getBudgets(month)`). */
   budgets: Budget[];
   /** Every transaction category. */
   categories: LookupOption[];

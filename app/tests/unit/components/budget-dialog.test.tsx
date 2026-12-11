@@ -17,6 +17,7 @@ const groceries: Budget = {
   category: "Groceries",
   period: "year",
   amount: 600,
+  monthlyShare: 50,
   since: "2026-11-01",
 };
 

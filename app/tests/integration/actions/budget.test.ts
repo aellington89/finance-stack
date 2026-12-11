@@ -118,13 +118,14 @@ describe("createBudget()", () => {
     await createBudget(emptyState, form(category, { period: "year", amount: "7200.5" }));
 
     // What the page renders after the save's revalidation, or a reload.
-    const listed = (await getBudgets()).filter((b) => b.transactionCategoryId === category);
+    const listed = (await getBudgets(month.loaded)).filter((b) => b.transactionCategoryId === category);
     expect(listed).toEqual([
       {
         transactionCategoryId: category,
         category: "Budget Actions Test AC1",
         period: "year",
         amount: 7200.5,
+        monthlyShare: 600.05,
         since: month.first,
       },
     ]);

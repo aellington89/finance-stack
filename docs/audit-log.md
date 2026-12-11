@@ -93,6 +93,9 @@ trigger fires for each, attributed to whoever deleted the category. Adding,
 editing or stopping a budget writes at most one row change, attributed to the
 person saving, and an edit that changes nothing writes none.
 
+`budget_totals` (Issue #554, migration 0013), the monthly total's changes, is
+audited the same way, by its own trigger.
+
 Two deliberate exclusions:
 
 - **`account_balance_history`** is derived, not entered. `rebuildAccountBalance()`

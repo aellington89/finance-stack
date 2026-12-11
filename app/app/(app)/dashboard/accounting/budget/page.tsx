@@ -42,8 +42,10 @@ export default async function AccountingBudgetPage({
       through: getBudgetProgressThrough,
     })
   );
+  // The list reads the same month, for the same reason (Issue #554).
+  const budgetsRead = monthRead.then(({ month: current }) => getBudgets(current));
   const [budgets, { categories }, month, earliest, shown, progress] = await Promise.all([
-    getBudgets(),
+    budgetsRead,
     getTransactionFormOptions(),
     monthRead,
     earliestRead,
