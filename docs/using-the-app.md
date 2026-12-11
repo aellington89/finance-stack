@@ -219,6 +219,10 @@ carries forward each month until you change it.
 - To stop a budget, select its stop button, then **Stop budget**. You can add one for that
   category again at any time. Once every budget is stopped, the list says so, and **Spending vs.
   budget** still lets you look back at earlier months.
+- With a [monthly total](#set-a-monthly-total) set, a budget that would go over it isn't saved.
+  The dialog says how much is available to that budget, such as "This budget would go over the
+  monthly total. Up to $700.00 a month is available for it." Lower the amount, or raise the
+  total first.
 
 **Good to know**
 
@@ -234,13 +238,51 @@ carries forward each month until you change it.
   history is deleted with it.
 - [Database](database.md#budgets) has the details.
 
+## Set a monthly total
+
+Set the amount you have to budget each month, so your category budgets must fit inside it. Like
+a budget, the total carries forward each month until you change it.
+
+1. Open **Dashboard**, then **Personal Accounting**, then the **Budget** tab.
+2. Select **Set total** on **Current monthly total**, the card above **Current budgets**. If you
+   have budgets, the dialog says under the **Amount** field what they add up to each month now.
+3. Enter the **Amount**, then select **Set total**. The card shows the **Total**, the amount
+   **Allocated** to your budgets, the amount still **Available**, and **Since**, the month the
+   total started.
+
+**Tips**
+
+- To change the total, select **Edit total**, then **Save Changes**.
+- To stop the total, select **Stop total**, then **Stop total** again in the dialog. Budgets can
+  then be any amount, and you can set a total again at any time.
+- A yearly budget counts against the total as a twelfth of its cap, rounded up to the cent, so a
+  $1,000.00 yearly budget counts $83.34. While a total is set, its row in **Current budgets**
+  shows that share under the cap, such as "$83.34 a month".
+
+**Good to know**
+
+- A budget that would take **Allocated** past the total isn't saved, and the dialog says how much
+  is available to it: "Up to $700.00 a month is available for it", with the yearly figure too for
+  a yearly budget. With nothing left, it says so. A budget that uses up exactly what's available
+  is saved.
+- The total can't be less than what's allocated: "The total can't be less than the $3,250.00
+  allocated to category budgets." Lower or stop a budget first.
+- Every change applies from the current month on, as the dialog says, and earlier months keep the
+  total they had. Changing the total twice in one month keeps only the last change, and the
+  month is the database's, as for a budget.
+- **Available** reads "Over by", with an alert icon, if your budgets add up to more than the
+  total. That happens only after going back to an earlier version of the app that didn't check
+  them. Lowering a budget or raising the total still saves then.
+- **Spending vs. budget** doesn't measure your spending against the total yet.
+- [Database](database.md#the-monthly-total) has the details.
+
 ## See spending against your budgets
 
 See how much of each budget you've spent this month, or this year for a yearly one, and look back
 at how an earlier month ended.
 
 1. Open **Dashboard**, then **Personal Accounting**, then the **Budget** tab.
-2. Read **Spending vs. budget**, above **Current budgets**. Each budget has a gauge with its category
+2. Read **Spending vs. budget**, the first card. Each budget has a gauge with its category
    and the percent of its cap you've used. Under it are what you've spent, the cap and the
    period, such as "$472.10 of $600.00 · Monthly", and then what's left, such as "$127.90 left".
 3. A budget you've gone over shows an alert icon and **Over by**, such as "Over by $72.40". The

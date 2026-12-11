@@ -219,7 +219,7 @@ ORDER BY tc.transaction_category;
 
 Decision record: [0009](decisions/0009-a-monthly-total-is-its-own-dated-table-and-budgets-fit-inside-it-under-one-lock.md), why the total has its own table.
 
-The monthly total is the amount available to budget each month, and category budgets must fit inside it (Issue #554). It's kept as a cap is: `budget_totals` holds **changes** to it, each with the month it starts, so it carries forward until it's changed and an earlier month keeps the total it had. It has no period, since the total is monthly, and no category.
+The monthly total is the amount available to budget each month, and category budgets must fit inside it (Issue #554). It's kept as a cap is: `budget_totals` holds **changes** to it, each with the month it starts, so it carries forward until it's changed and an earlier month keeps the total it had. It has no period, since the total is monthly, and no category. It's set, edited and stopped on the **Personal Accounting → Budget** tab ([Using the app](using-the-app.md#set-a-monthly-total)).
 
 | Column | Holds |
 |---|---|
