@@ -37,7 +37,7 @@ interface BudgetProgressCardProps {
   month: string;
   /** The current month, `YYYY-MM` (`getBudgetMonth()`). */
   current: string;
-  /** The earliest month with a budget change (`getEarliestBudgetMonths()`); `null` with none. */
+  /** The earliest month with a budget change (`getEarliestBudgetMonths()`'s `categories`); `null` with none. */
   earliest: string | null;
 }
 

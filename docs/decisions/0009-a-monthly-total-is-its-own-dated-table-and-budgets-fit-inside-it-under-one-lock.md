@@ -40,7 +40,8 @@ can be compared with the total (the research note on #554).
 
 - **Rows in `budget_caps` with no category:** one table, but `transaction_category_id` becomes
   nullable, `capsInForceOn()` returns a row every caller must drop, the period check must allow a
-  period the total can't have, and `getEarliestBudgetMonth()` starts counting it.
+  period the total can't have, and `getEarliestBudgetMonth()` (since #555,
+  `getEarliestBudgetMonths()`'s `categories`) starts counting it.
 - **`SERIALIZABLE` transactions:** no explicit lock, but every budget action would need a retry
   loop for serialization failures.
 - **`LOCK TABLE budget_totals IN SHARE ROW EXCLUSIVE MODE`:** works, but ties a category save to
