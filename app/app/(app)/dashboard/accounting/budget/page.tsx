@@ -3,12 +3,13 @@ import { DrilldownTabs } from "@/components/dashboard/drilldown-tabs";
 import { BudgetsCard } from "@/components/accounting/budgets-card";
 import { BudgetProgressCard } from "@/components/accounting/budget-progress-card";
 import { BudgetTotalCard } from "@/components/accounting/budget-total-card";
-import { readBudgetProgress } from "@/components/accounting/budget-view";
+import { budgetHistoryBounds, readBudgetFigures } from "@/components/accounting/budget-view";
 import {
   getBudgetMonth,
   getBudgetProgress,
   getBudgetProgressThrough,
   getBudgetTotal,
+  getBudgetTotalProgress,
   getBudgets,
   getEarliestBudgetMonths,
 } from "@/lib/queries/budgets";
@@ -39,31 +40,34 @@ export default async function AccountingBudgetPage({
   // month's figures are read for it, so the card can't name one month above
   // the next one's figures (Issues #543, #544).
   const monthRead = getBudgetMonth();
-  // Until the total's gauge is on the card (Issue #555's second part), the
-  // paging floor and Current budgets' history are both the category budgets'.
-  const earliestRead = getEarliestBudgetMonths().then(({ categories }) => categories);
+  // The card pages back to the earliest change to a budget or to the total;
+  // Current budgets' empty state reads the category budgets' history alone
+  // (Issue #555).
+  const historyRead = getEarliestBudgetMonths().then(budgetHistoryBounds);
   // A URL is input: the month is validated before it reaches a query.
-  const shownRead = Promise.all([searchParams, monthRead, earliestRead]).then(
-    ([params, { month: current }, earliest]) =>
+  const shownRead = Promise.all([searchParams, monthRead, historyRead]).then(
+    ([params, { month: current }, { earliest }]) =>
       parseBudgetMonth(params.month, { current, earliest })
   );
-  const progressRead = Promise.all([shownRead, monthRead]).then(([shown, { month: current }]) =>
-    readBudgetProgress(shown, current, {
+  // The budgets and the total read the same month (Issue #555).
+  const figuresRead = Promise.all([shownRead, monthRead]).then(([shown, { month: current }]) =>
+    readBudgetFigures(shown, current, {
       current: getBudgetProgress,
       through: getBudgetProgressThrough,
+      total: getBudgetTotalProgress,
     })
   );
   // The list and the total read the same month, for the same reason (Issue #554).
   const budgetsRead = monthRead.then(({ month: current }) => getBudgets(current));
   const totalRead = monthRead.then(({ month: current }) => getBudgetTotal(current));
-  const [budgets, total, { categories }, month, earliest, shown, progress] = await Promise.all([
+  const [budgets, total, { categories }, month, history, shown, figures] = await Promise.all([
     budgetsRead,
     totalRead,
     getTransactionFormOptions(),
     monthRead,
-    earliestRead,
+    historyRead,
     shownRead,
-    progressRead,
+    figuresRead,
   ]);
 
   return (
@@ -75,12 +79,12 @@ export default async function AccountingBudgetPage({
       <BudgetProgressCard
         state={
           shown.ok
-            ? { kind: "figures", rows: progress ?? [] }
+            ? { kind: "figures", rows: figures?.rows ?? [], total: figures?.total ?? null }
             : { kind: "error", message: shown.error }
         }
         month={(shown.ok && shown.month) || month.month}
         current={month.month}
-        earliest={earliest}
+        earliest={history.earliest}
       />
       <BudgetTotalCard
         total={total}
@@ -93,7 +97,7 @@ export default async function AccountingBudgetPage({
         budgets={budgets}
         categories={categories}
         month={month}
-        hasHistory={earliest !== null}
+        hasHistory={history.hasHistory}
         total={total}
         createAction={createBudget}
         updateAction={updateBudget}
