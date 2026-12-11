@@ -285,9 +285,12 @@ async function runChange(change: Change): Promise<ActionState> {
     return actionFailure(change.action, error, change.failureMessage);
   }
 
+  // A refusal revalidates too: it usually means the page was out of date (a
+  // total set or a budget added in another tab), and the page should then
+  // stop offering what was just refused (Issue #554).
+  revalidatePath(BUDGET_PATH);
   if (refused) return refused;
 
-  revalidatePath(BUDGET_PATH);
   return { success: true, errors: {}, message: change.successMessage };
 }
 

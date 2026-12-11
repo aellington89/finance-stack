@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { revalidatePath } from "next/cache";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { auditLog, budgetCaps, budgetTotals, transactionCategories } from "@/drizzle/schema";
@@ -450,8 +451,9 @@ describe("createBudgetTotal()", () => {
     expect(await totalRows()).toEqual([{ startsOn: month.first, amount: above(3000) }]);
   });
 
-  it("refuses a second total while one is in force", async () => {
+  it("refuses a second total while one is in force, refreshing the page that offered it", async () => {
     await insertTotal(month.lastFirst, above(3000));
+    vi.mocked(revalidatePath).mockClear();
 
     expect(await createBudgetTotal(emptyState, totalForm(above(2500)))).toEqual({
       success: false,
@@ -459,6 +461,8 @@ describe("createBudgetTotal()", () => {
       message: "A monthly total is already set.",
     });
     expect(await totalRows()).toEqual([{ startsOn: month.lastFirst, amount: above(3000) }]);
+    // A refusal means the page was out of date: its card offered Set total.
+    expect(revalidatePath).toHaveBeenCalledWith("/dashboard/accounting/budget");
   });
 
   it("replaces this month's stop when a total is set again", async () => {
