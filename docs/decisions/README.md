@@ -18,4 +18,4 @@ them; each is dated when its decision was made.
 | 0006 | [Balance rebuilds lock each account, in ascending id order](0006-balance-rebuilds-lock-each-account-in-id-order.md)                          | Accepted |
 | 0007 | [Recurring transactions run in-process, on Postgres's "today"](0007-recurring-transactions-run-in-process-on-postgres-today.md)              | Accepted |
 | 0008 | [Budget caps are dated changes that carry forward](0008-budget-caps-are-dated-changes-that-carry-forward.md)                                 | Accepted |
-| 0009 | [A monthly total is its own dated table, and budgets fit inside it under one lock](0009-a-monthly-total-is-a-separate-dated-table-budgets-fit-under-one-lock.md) | Proposed |
+| 0009 | [A monthly total is its own dated table, and budgets fit inside it under one lock](0009-a-monthly-total-is-its-own-dated-table-and-budgets-fit-inside-it-under-one-lock.md) | Proposed |
