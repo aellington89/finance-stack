@@ -1,6 +1,6 @@
 # 0009. A monthly total is its own dated table, and budgets fit inside it under one lock
 
-Date: 2026-12-10 · Status: Proposed · Issue: #554
+Date: 2026-12-10 · Status: Accepted · Issue: #554
 
 ## Context
 

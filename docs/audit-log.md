@@ -94,7 +94,9 @@ editing or stopping a budget writes at most one row change, attributed to the
 person saving, and an edit that changes nothing writes none.
 
 `budget_totals` (Issue #554, migration 0013), the monthly total's changes, is
-audited the same way, by its own trigger.
+audited the same way, by its own trigger. Setting, editing or stopping the
+total writes at most one row change, attributed to the person saving, and an
+edit that changes nothing writes none.
 
 Two deliberate exclusions:
 
