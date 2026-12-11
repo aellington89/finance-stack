@@ -249,6 +249,23 @@ const REGISTRY: Record<string, ActionCase> = {
     valid: { transactionCategoryId: "1", loadedMonth: "2030-01" },
     idFields: ["transactionCategoryId"],
   },
+
+  // ── the monthly total (Issue #554): one for the app, so no id ──
+  createBudgetTotal: {
+    action: budgetActions.createBudgetTotal,
+    valid: { amount: "3000.00", loadedMonth: "2030-01" },
+    idFields: [],
+  },
+  updateBudgetTotal: {
+    action: budgetActions.updateBudgetTotal,
+    valid: { amount: "3000.00", loadedMonth: "2030-01" },
+    idFields: [],
+  },
+  stopBudgetTotal: {
+    action: budgetActions.stopBudgetTotal,
+    valid: { loadedMonth: "2030-01" },
+    idFields: [],
+  },
 };
 
 /**

@@ -32,7 +32,15 @@ import {
   updateRecurringTransaction,
   deleteRecurringTransaction,
 } from "@/lib/actions/recurring-transaction";
-import { createBudget, stopBudget, updateBudget } from "@/lib/actions/budget";
+import {
+  createBudget,
+  createBudgetTotal,
+  stopBudget,
+  stopBudgetTotal,
+  updateBudget,
+  updateBudgetTotal,
+} from "@/lib/actions/budget";
+import { allocatedOn } from "@/lib/queries/budgets";
 import { maxAuditId } from "../audit-watermark";
 
 // The session vitest-setup.ts installs by default.
@@ -557,6 +565,15 @@ describe("audit logging — recurring transactions (Issue #135)", () => {
   });
 });
 
+/** Every row was written by the session vitest-setup.ts signs in. */
+function expectSessionActor(rows: { actorSource: string; actorUserId: string | null; actorLabel: string | null }[]) {
+  for (const row of rows) {
+    expect(row.actorSource).toBe("app");
+    expect(row.actorUserId).toBe(SESSION_USER_ID);
+    expect(row.actorLabel).toBe(SESSION_USER_NAME);
+  }
+}
+
 describe("audit logging — budget caps (Issue #542)", () => {
   // The trigger alone, from the test's own connection. The cases after it go
   // through the actions, which name the signed-in user.
@@ -591,14 +608,6 @@ describe("audit logging — budget caps (Issue #542)", () => {
       .values({ transactionCategory: CATEGORY_NAME })
       .returning({ id: transactionCategories.transactionCategoryId });
     return category.id;
-  }
-
-  function expectSessionActor(rows: { actorSource: string; actorUserId: string | null; actorLabel: string | null }[]) {
-    for (const row of rows) {
-      expect(row.actorSource).toBe("app");
-      expect(row.actorUserId).toBe(SESSION_USER_ID);
-      expect(row.actorLabel).toBe(SESSION_USER_NAME);
-    }
   }
 
   it("attributes each budget action's row to the signed-in user (AC8)", async () => {
@@ -653,8 +662,8 @@ describe("audit logging — budget caps (Issue #542)", () => {
 });
 
 describe("audit logging — the monthly total (Issue #554)", () => {
-  // The trigger alone, from the test's own connection. The total's actions
-  // come in a later part of #554, with their own attribution cases.
+  // The trigger alone, from the test's own connection. The cases after it go
+  // through the actions, which name the signed-in user.
   it("audits each insert, update and delete on budget_totals (AC9)", async () => {
     const [total] = await db
       .insert(budgetTotals)
@@ -676,5 +685,68 @@ describe("audit logging — the monthly total (Issue #554)", () => {
     });
     expect(rows[1].changedColumns).toEqual(["amount"]);
     expect(rows[2].beforeData).toMatchObject({ budget_total_id: total.id, amount: null });
+  });
+  /**
+   * This month as the dialog posts it, and an amount clear of whatever is
+   * already allocated, so the total's own check can't refuse it.
+   */
+  async function totalFields(): Promise<{ loadedMonth: string; amount: (extra: number) => string }> {
+    const result = await db.execute<{ month: string; allocated: string }>(sql`
+      SELECT to_char(CURRENT_DATE, 'YYYY-MM') AS month, ${allocatedOn(sql`CURRENT_DATE`)}::text AS allocated
+    `);
+    const { month, allocated } = result.rows[0];
+    return { loadedMonth: month, amount: (extra) => (Number(allocated) + extra).toFixed(2) };
+  }
+
+  async function totalAuditRows(watermark: number) {
+    return db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.tableName, "budget_totals"), gt(auditLog.auditId, watermark)))
+      .orderBy(auditLog.auditId);
+  }
+
+  /** The app writes only this month's row, so that's all a test can leave. */
+  async function deleteThisMonthsTotal() {
+    await db.execute(sql`DELETE FROM budget_totals WHERE starts_on = date_trunc('month', CURRENT_DATE::timestamp)::date`);
+  }
+
+  it("attributes each total action's row to the signed-in user (AC9)", async () => {
+    const { loadedMonth, amount } = await totalFields();
+    try {
+      // With no total last month: set (INSERT), edited (the upsert's UPDATE),
+      // then stopped, which leaves no change this month (DELETE).
+      expect(await createBudgetTotal(emptyState, makeFormData({ loadedMonth, amount: amount(3000) }))).toMatchObject({
+        success: true,
+      });
+      expect(await updateBudgetTotal(emptyState, makeFormData({ loadedMonth, amount: amount(3500) }))).toMatchObject({
+        success: true,
+      });
+      expect(await stopBudgetTotal(emptyState, makeFormData({ loadedMonth }))).toMatchObject({ success: true });
+    } finally {
+      await deleteThisMonthsTotal();
+    }
+
+    const rows = await totalAuditRows(auditWatermark);
+    expect(rows.map((r) => r.action)).toEqual(["INSERT", "UPDATE", "DELETE"]);
+    expect(new Set(rows.map((r) => r.rowPk)).size).toBe(1);
+    expectSessionActor(rows);
+    expect(rows[1].changedColumns).toEqual(["amount"]);
+  });
+
+  it("writes no audit row for a total edit that changes nothing (AC9)", async () => {
+    const { loadedMonth, amount } = await totalFields();
+    try {
+      await createBudgetTotal(emptyState, makeFormData({ loadedMonth, amount: amount(3000) }));
+      const watermark = await maxAuditId();
+
+      expect(await updateBudgetTotal(emptyState, makeFormData({ loadedMonth, amount: amount(3000) }))).toMatchObject({
+        success: true,
+      });
+
+      expect(await totalAuditRows(watermark)).toEqual([]);
+    } finally {
+      await deleteThisMonthsTotal();
+    }
   });
 });
