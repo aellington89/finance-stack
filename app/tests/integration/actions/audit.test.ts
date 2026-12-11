@@ -97,6 +97,10 @@ async function auditCountFor(tableName: string): Promise<number> {
 }
 
 beforeEach(async () => {
+  // The monthly total is one for the whole app, and one left in force (a dev
+  // server's, say) refuses the budget and total actions below. Deleted before
+  // the watermark, so no case reads that delete's audit rows.
+  await db.delete(budgetTotals);
   auditWatermark = await maxAuditId();
 
   createdAccountIds = [];
@@ -574,19 +578,7 @@ function expectSessionActor(rows: { actorSource: string; actorUserId: string | n
   }
 }
 
-/**
- * Deletes every monthly total, then moves the watermark past that delete's
- * audit rows. The total is one for the whole app, and a leftover (a dev
- * server's, say) refuses the budget and total actions these cases run.
- */
-async function clearBudgetTotals() {
-  await db.delete(budgetTotals);
-  auditWatermark = await maxAuditId();
-}
-
 describe("audit logging — budget caps (Issue #542)", () => {
-  beforeEach(clearBudgetTotals);
-
   // The trigger alone, from the test's own connection. The cases after it go
   // through the actions, which name the signed-in user.
   it("audits each insert, update and delete on budget_caps, a cascaded delete included", async () => {
@@ -674,8 +666,6 @@ describe("audit logging — budget caps (Issue #542)", () => {
 });
 
 describe("audit logging — the monthly total (Issue #554)", () => {
-  beforeEach(clearBudgetTotals);
-
   // The trigger alone, from the test's own connection. The cases after it go
   // through the actions, which name the signed-in user.
   it("audits each insert, update and delete on budget_totals (AC9)", async () => {
