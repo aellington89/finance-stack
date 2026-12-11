@@ -235,6 +235,21 @@ describe("BudgetTotalCard", () => {
       expect(button).toHaveAccessibleName("Set total");
     });
 
+    it("after a refused stop that leaves the total: back on Stop total", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(card(IN_FORCE, { stopAction: refuse(MONTH_CHANGED_MESSAGE) }));
+      const stop = screen.getByRole("button", { name: "Stop total" });
+      await user.click(stop);
+      const dialog = await screen.findByRole("dialog", { name: "Stop the monthly total?" });
+      await user.click(within(dialog).getByRole("button", { name: "Stop total" }));
+      await within(dialog).findByRole("alert");
+
+      rerender(card(IN_FORCE, {}, NEXT_MONTH));
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(stop).toHaveFocus());
+    });
+
     it("after a cancelled stop: back on Stop total", async () => {
       const user = userEvent.setup();
       render(card(IN_FORCE));

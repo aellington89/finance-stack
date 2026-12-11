@@ -45,6 +45,11 @@ export function BudgetTotalCard({ total, month, createAction, updateAction, stop
   // Set total and Edit total are one button, so a set, an edit or a stop that
   // changes its label leaves focus on it rather than dropping it to <body>.
   const primaryRef = useRef<HTMLButtonElement>(null);
+  // A refusal revalidates the page, and one that finds no total (stopped in
+  // another tab) removes Stop total while its dialog stays open: a close then
+  // sends focus to the first button rather than dropping it to <body>.
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const focusOnClose = useCallback(() => (stopRef.current?.isConnected ? true : primaryRef.current), []);
   // What the save dialog edits, read when it opens: the total in force, or
   // `null` to set one, and the month it applies from. A revalidation while it's
   // open, such as the one after a refusal, changes neither: not its action, and
@@ -93,7 +98,7 @@ export function BudgetTotalCard({ total, month, createAction, updateAction, stop
               {inForce ? "Edit total" : "Set total"}
             </Button>
             {inForce && (
-              <Button variant="outline" size="sm" onClick={openStop}>
+              <Button ref={stopRef} variant="outline" size="sm" onClick={openStop}>
                 Stop total
               </Button>
             )}
@@ -159,6 +164,7 @@ export function BudgetTotalCard({ total, month, createAction, updateAction, stop
           month={stopMonth}
           monthTurned={monthTurned}
           focusAfterStop={primaryRef}
+          focusOnClose={focusOnClose}
         />
       )}
     </>

@@ -83,8 +83,8 @@ export function BudgetsCard({
   const addButtonRef = useRef<HTMLButtonElement>(null);
   // Each dialog's month is read when it opens, with its budget. A refusal
   // revalidates the page (Issue #554), and one for a month that has ended
-  // would otherwise move an open dialog on to the next month, so that a second
-  // press saved into a month the user never saw.
+  // would otherwise move an open dialog on to the next month, where a second
+  // press would save into a month the user never saw.
   const [addMonth, setAddMonth] = useState<BudgetMonth | null>(null);
   const [editTarget, setEditTarget] = useState<{ budget: Budget; month: BudgetMonth } | null>(null);
   const [stopTarget, setStopTarget] = useState<{ budget: Budget; month: BudgetMonth } | null>(null);

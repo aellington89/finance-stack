@@ -29,11 +29,16 @@ interface StopBudgetTotalDialogProps {
   /** The month ended before the dialog opened, so the stop would be refused. */
   monthTurned: boolean;
   /**
-   * Where focus goes once the stop has an answer: the card's Stop total button,
-   * which a close would return it to, goes once no total is in force, after a
-   * stop or after a refusal that finds none (stopped in another tab).
+   * Where focus goes once the stop succeeds: the card's Stop total button, which
+   * a close would return it to, goes once no total is in force.
    */
   focusAfterStop: RefObject<HTMLElement | null>;
+  /**
+   * Where focus goes when the dialog closes other than after a stop: back to
+   * Stop total unless this says otherwise (Base UI's `finalFocus`). The card
+   * sends it to its first button once Stop total is gone.
+   */
+  focusOnClose?: () => boolean | HTMLElement | null;
 }
 
 function StopButton({ disabled }: { disabled: boolean }) {
@@ -57,6 +62,7 @@ export function StopBudgetTotalDialog({
   month,
   monthTurned,
   focusAfterStop,
+  focusOnClose,
 }: StopBudgetTotalDialogProps) {
   const [state, formAction] = useActionState(action, initialState);
 
@@ -72,9 +78,7 @@ export function StopBudgetTotalDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* After any answer, since a refusal revalidates the page too: it can
-          remove Stop total while the dialog stays open (Issue #554). */}
-      <DialogContent finalFocus={state.message ? focusAfterStop : true}>
+      <DialogContent finalFocus={state.success ? focusAfterStop : (focusOnClose ?? true)}>
         <DialogHeader>
           <DialogTitle>Stop the monthly total?</DialogTitle>
           {monthTurned ? (

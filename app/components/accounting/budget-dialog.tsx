@@ -40,9 +40,9 @@ type BudgetDialogProps = {
   /** The month ended before the dialog opened, so a save would be refused. */
   monthTurned: boolean;
   /**
-   * Where focus goes when the dialog closes: back to
-   * the control that opened it unless this says otherwise (Base UI's
-   * `finalFocus`). The card sends it to Add budget once that control is gone.
+   * Where focus goes when the dialog closes: back to the control that opened
+   * it unless this says otherwise (Base UI's `finalFocus`). The card sends it
+   * to Add budget once that control is gone.
    */
   focusOnClose?: () => boolean | HTMLElement | null;
 } & (
