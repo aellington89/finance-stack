@@ -39,8 +39,9 @@ interface BudgetsCardProps {
   /** The month a change applies to, and the instant it ends (`getBudgetMonth()`). */
   month: BudgetMonth;
   /**
-   * Whether any budget has ever been set (`getEarliestBudgetMonth()` isn't
-   * `null`), so an empty list can say every budget was stopped (Issue #544).
+   * Whether any budget has ever been set (`getEarliestBudgetMonths()`'s
+   * `categories` isn't `null`), so an empty list can say every budget was
+   * stopped (Issue #544).
    */
   hasHistory: boolean;
   /**

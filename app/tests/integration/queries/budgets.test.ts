@@ -1,17 +1,19 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, budgetCaps, budgetTotals, transactionCategories, transactions } from "@/drizzle/schema";
 import {
   allocatedOn,
   budgetProgressOn,
+  budgetTotalProgressOn,
   capsInForceOn,
   getBudgetMonth,
   getBudgetProgress,
   getBudgetProgressThrough,
   getBudgets,
   getBudgetTotal,
-  getEarliestBudgetMonth,
+  getBudgetTotalProgress,
+  getEarliestBudgetMonths,
   lockBudgets,
   monthlyShare,
   totalInForceOn,
@@ -19,6 +21,7 @@ import {
 } from "@/lib/queries/budgets";
 import {
   EXPENSE_TYPE,
+  INCOME_TYPE,
   INTERNAL_TRANSFER_TYPE,
   REFUND_TYPE,
   WORK_EXPENSE_TYPE,
@@ -695,27 +698,56 @@ describe("getBudgetProgressThrough() (AC2, AC3, AC4)", () => {
   });
 });
 
-describe("getEarliestBudgetMonth() (AC4)", () => {
+describe("getEarliestBudgetMonths() (AC4)", () => {
   it("is the month of the earliest change, a stop or a cap", async () => {
     // Well before any other test's history, so this change is the earliest.
     const category = await createCategory();
     await insertCap(category, set("1990-02-01", "month", "600.00"));
     await insertCap(category, stop("1990-05-01"));
 
-    expect(await getEarliestBudgetMonth()).toBe("1990-02");
+    expect(await getEarliestBudgetMonths()).toEqual({ any: "1990-02", categories: "1990-02" });
   });
 
-  it("is null with no budget history", async () => {
-    // Another session's budgets may be on this database, so the table is
-    // emptied inside a transaction that's always rolled back.
+  // Issue #555: the rest run on an emptied history inside a transaction that's
+  // always rolled back. Another session's budgets may be on this database, and
+  // budget_totals has no category to cascade from, so a total left behind
+  // before 1990-02 would turn the case above red on every later run.
+  async function onEmptyHistory(
+    fill: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<void>,
+  ) {
     const rolledBack = new Error("rolled back");
+    let months: Awaited<ReturnType<typeof getEarliestBudgetMonths>> | undefined;
     await expect(
       db.transaction(async (tx) => {
         await tx.execute(sql`DELETE FROM budget_caps`);
-        expect(await getEarliestBudgetMonth(tx)).toBeNull();
+        await tx.execute(sql`DELETE FROM budget_totals`);
+        await fill(tx);
+        months = await getEarliestBudgetMonths(tx);
         throw rolledBack;
-      })
+      }),
     ).rejects.toBe(rolledBack);
+    return months;
+  }
+
+  it("is null with no budget history", async () => {
+    expect(await onEmptyHistory(async () => {})).toEqual({ any: null, categories: null });
+  });
+
+  it("takes the earlier of a total's change and a cap's for any, and a cap's for categories (AC7)", async () => {
+    const category = await createCategory();
+    const months = await onEmptyHistory(async (tx) => {
+      await tx.insert(budgetTotals).values({ startsOn: "1990-01-01", amount: "3000.00" });
+      await tx.insert(budgetCaps).values({ transactionCategoryId: category, ...set("1990-03-01", "month", "600.00") });
+    });
+    expect(months).toEqual({ any: "1990-01", categories: "1990-03" });
+  });
+
+  it("has a month for any and none for categories with only a total in the history (AC6)", async () => {
+    const months = await onEmptyHistory(async (tx) => {
+      await tx.insert(budgetTotals).values({ startsOn: "1990-01-01", amount: "3000.00" });
+      await tx.insert(budgetTotals).values({ startsOn: "1990-04-01", amount: null });
+    });
+    expect(months).toEqual({ any: "1990-01", categories: null });
   });
 });
 
@@ -922,6 +954,132 @@ describe("getBudgetTotal() (AC3)", () => {
     const today = await getBudgetTotal(month);
     expect(today).toMatchObject({ total: 3000, since: "2019-01-01" });
     expect(today.available).toBeCloseTo(3000 - today.allocated, 2);
+  });
+});
+
+// Issue #555: spending against the monthly total, across every category. The
+// total is database-wide, so these run in 2019, where no other test's
+// transactions are left. budget_totals isn't seeded, so a total an interrupted
+// run left before 2020 is deleted first rather than assumed absent.
+
+/** budgetTotalProgressOn() for a date. */
+function totalProgressOn(date: string) {
+  return budgetTotalProgressOn(sql`${date}`);
+}
+
+async function clearTotalsBefore2020() {
+  await db.execute(sql`DELETE FROM budget_totals WHERE starts_on < '2020-01-01'`);
+}
+
+describe("budgetTotalProgressOn() (AC2)", () => {
+  beforeEach(clearTotalsBefore2020);
+
+  it("counts every category's Expense minus Refund in the month, later-dated rows included, and nothing else", async () => {
+    const account = await createAccount();
+    const budgeted = await createCategory("Budget Total Test Budgeted");
+    const unbudgeted = await createCategory("Budget Total Test Unbudgeted");
+    await insertTotal("2019-03-01", "3000.00");
+    await insertCap(budgeted, set("2019-03-01", "month", "600.00"));
+
+    await insertTxn(account, budgeted, "2019-03-01", "-100.00");
+    await insertTxn(account, unbudgeted, "2019-03-05", "-200.00");
+    // After the date asked about, but in its month.
+    await insertTxn(account, unbudgeted, "2019-03-20", "30.00", REFUND_TYPE.id);
+    await insertTxn(account, budgeted, "2019-03-31", "-50.00");
+    // Outside the month.
+    await insertTxn(account, unbudgeted, "2019-02-28", "-1000.00");
+    await insertTxn(account, unbudgeted, "2019-04-01", "-1000.00");
+    // Other types.
+    await insertTxn(account, unbudgeted, "2019-03-12", "-1000.00", WORK_EXPENSE_TYPE.id);
+    await insertTxn(account, unbudgeted, "2019-03-13", "1000.00", INCOME_TYPE.id);
+    await insertTxn(account, unbudgeted, "2019-03-14", "-1000.00", INTERNAL_TRANSFER_TYPE.id);
+
+    expect(await totalProgressOn("2019-03-10")).toEqual({ total: 3000, actual: 320 });
+  });
+
+  it("takes amounts as magnitudes, whichever sign they were stored with", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertTotal("2019-03-01", "3000.00");
+    await insertTxn(account, category, "2019-03-02", "-40.25");
+    await insertTxn(account, category, "2019-03-03", "10.50");
+    await insertTxn(account, category, "2019-03-04", "-5.00", REFUND_TYPE.id);
+    await insertTxn(account, category, "2019-03-05", "2.25", REFUND_TYPE.id);
+
+    expect(await totalProgressOn("2019-03-15")).toEqual({ total: 3000, actual: 43.5 });
+  });
+
+  it("gives the negative net when refunds exceed spending", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertTotal("2019-03-01", "3000.00");
+    await insertTxn(account, category, "2019-03-02", "-10.00");
+    await insertTxn(account, category, "2019-03-03", "25.00", REFUND_TYPE.id);
+
+    expect(await totalProgressOn("2019-03-15")).toEqual({ total: 3000, actual: -15 });
+  });
+
+  it("gives 0 for a month with no spending", async () => {
+    await insertTotal("2019-03-01", "3000.00");
+    expect(await totalProgressOn("2019-03-15")).toEqual({ total: 3000, actual: 0 });
+  });
+
+  it("gives null with no total in force: none yet, before the first, or after a stop (AC4)", async () => {
+    expect(await totalProgressOn("2019-03-15")).toBeNull();
+
+    await insertTotal("2019-03-01", "3000.00");
+    await insertTotal("2019-05-01", null);
+    expect(await totalProgressOn("2019-02-28")).toBeNull();
+    expect(await totalProgressOn("2019-04-30")).toEqual({ total: 3000, actual: 0 });
+    expect(await totalProgressOn("2019-05-01")).toBeNull();
+  });
+
+  it("judges the month's spending, not the spending since the total started (AC5)", async () => {
+    // The total starts two months before the month read, with spending in its
+    // own month: a window opened at starts_on would count that too.
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertTotal("2019-01-01", "3000.00");
+    await insertTxn(account, category, "2019-01-15", "-500.00");
+    await insertTxn(account, category, "2019-02-15", "-250.00");
+    await insertTxn(account, category, "2019-03-10", "-80.00");
+
+    expect(await totalProgressOn("2019-03-15")).toEqual({ total: 3000, actual: 80 });
+  });
+});
+
+describe("getBudgetTotalProgress() (AC5)", () => {
+  beforeEach(clearTotalsBefore2020);
+
+  it("reads the month it's given, the same as any day in it", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertTotal("2019-03-01", "3000.00");
+    await insertTxn(account, category, "2019-03-31", "-40.00");
+    await insertTxn(account, category, "2019-04-01", "-99.00");
+
+    const given = await getBudgetTotalProgress("2019-03");
+    expect(given).toEqual({ total: 3000, actual: 40 });
+    expect(given).toEqual(await totalProgressOn("2019-03-31"));
+  });
+
+  it("keeps an earlier month's total and spending when the total is edited and stopped later", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertTotal("2019-01-01", "3000.00");
+    await insertTxn(account, category, "2019-03-10", "-120.00");
+    await insertTxn(account, category, "2019-04-10", "-999.00");
+    const before = await getBudgetTotalProgress("2019-03");
+
+    await insertTotal("2019-04-01", "3500.00");
+    await insertTotal("2019-06-01", null);
+
+    expect(before).toEqual({ total: 3000, actual: 120 });
+    expect(await getBudgetTotalProgress("2019-03")).toEqual(before);
+    expect(await getBudgetTotalProgress("2019-04")).toEqual({ total: 3500, actual: 999 });
+    expect(await getBudgetTotalProgress("2019-06")).toBeNull();
+    // A month before the first total has none.
+    expect(await getBudgetTotalProgress("2018-12")).toBeNull();
   });
 });
 

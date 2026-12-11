@@ -8,7 +8,7 @@ import type { BudgetPeriod } from "@/lib/validations/budget";
  * with any change on or before it, the latest one. This is the only place that
  * rule is written; read budgets through it, never from budget_caps rows.
  * The one exception reads the history's extent, not budgets:
- * `getEarliestBudgetMonth()` (Issue #544).
+ * `getEarliestBudgetMonths()` (Issues #544, #555).
  *
  * Returns a parenthesized subquery with the columns `transaction_category_id`,
  * `starts_on`, `period` and `amount`, for the caller to alias:
@@ -59,6 +59,24 @@ export function monthlyShare(alias: string): SQL {
 }
 
 /**
+ * Spending (Issue #543): Expense transactions minus Refund ones, each taken as
+ * a magnitude as the Expenses KPI takes them (`sumAmountByType()`), 0 with
+ * none. This is the only place that rule is written: the category gauges
+ * (`budgetProgressOn()`) and the monthly total's (`budgetTotalProgressOn()`,
+ * Issue #555) both read it, so they count the same transactions.
+ *
+ * `alias` names a `transactions` row. Any other type gives `NULL`, which `SUM`
+ * skips, so a caller's filter on the two types is only an index aid. An
+ * aggregate, `numeric`.
+ */
+export function netSpending(alias: string): SQL {
+  const t = sql.identifier(alias);
+  return sql`COALESCE(SUM(CASE ${t}.transaction_type_id
+                            WHEN ${EXPENSE_TYPE.id} THEN ABS(${t}.amount)
+                            WHEN ${REFUND_TYPE.id} THEN -ABS(${t}.amount) END), 0)`;
+}
+
+/**
  * The amount allocated to category budgets on a date (Issue #554): the sum of
  * the monthly shares of the caps in force (`capsInForceOn()`,
  * `monthlyShare()`), 0 with none. A parenthesized scalar subquery, `numeric`;
@@ -76,7 +94,8 @@ export function allocatedOn(date: SQL): SQL {
  * The monthly total in force on a date (Issue #554, ADR 0009): the
  * budget_totals row with the latest `starts_on` on or before it. This is the
  * only place that rule is written; read the total through it, never from
- * budget_totals rows.
+ * budget_totals rows. The one exception reads the history's extent, not the
+ * total: `getEarliestBudgetMonths()` (Issue #555).
  *
  * Returns a parenthesized subquery of no rows or one, with the columns
  * `starts_on` and `amount`, for the caller to alias. No row means no total has
@@ -292,9 +311,9 @@ interface BudgetProgressRow {
  * transaction dated after `asOf` in it does too, and the period is judged by
  * the cap in force on `asOf` (ADR 0008).
  *
- * Spending is the category's Expense transactions minus its Refund ones, each
- * taken as a magnitude as the Expenses KPI takes them (`sumAmountByType()`);
- * no other type counts. It reads `transactions`, since no joined name is needed.
+ * Spending is the category's Expense transactions minus its Refund ones
+ * (`netSpending()`); no other type counts. It reads `transactions`, since no
+ * joined name is needed.
  *
  * `before`, when given, is an exclusive end: a transaction then counts only
  * when it's also dated before it. `getBudgetProgressThrough()` passes the next
@@ -316,9 +335,7 @@ export async function budgetProgressOn(asOf: SQL, before?: SQL): Promise<BudgetP
            tc.transaction_category AS category,
            b.period,
            b.amount::text AS cap,
-           COALESCE(SUM(CASE t.transaction_type_id
-                          WHEN ${EXPENSE_TYPE.id} THEN ABS(t.amount)
-                          WHEN ${REFUND_TYPE.id} THEN -ABS(t.amount) END), 0)::text AS actual
+           (${netSpending("t")})::text AS actual
     FROM ${capsInForceOn(asOf)} b
     JOIN transaction_categories tc USING (transaction_category_id)
     LEFT JOIN transactions t
@@ -372,18 +389,90 @@ export function getBudgetProgressThrough(month: string): Promise<BudgetProgress[
   );
 }
 
+/** The monthly total in force and the month's spending against it (Issue #555). */
+export interface BudgetTotalProgress {
+  total: number;
+  /** Expense minus Refund, as magnitudes, in every category; negative when refunds exceed spending. */
+  actual: number;
+}
+
+interface BudgetTotalProgressRow {
+  [key: string]: unknown;
+  total: string;
+  actual: string;
+}
+
 /**
- * The month (`YYYY-MM`) of the earliest budget change, a stop included, or
- * `null` when no budget has ever been set (Issue #544): the furthest back the
- * Budget tab can page. It reads the history's extent, not budgets, so it's the
- * one read of `budget_caps` that doesn't go through `capsInForceOn()`.
- * `executor` lets a test read it inside a transaction.
+ * The monthly total in force on `asOf` (`totalInForceOn()`), and what was spent
+ * in the calendar month holding that date (`netSpending()`) in every category,
+ * those with no budget included; `null` with no total in force (never set, or
+ * stopped). The whole month counts, so a transaction dated after `asOf` in it
+ * does too. The window is the month's, never the total's `starts_on`: a total
+ * carried forward from an earlier month judges each month on its own.
+ *
+ * `asOf` may be any date expression, cast whole as `budgetProgressOn()` casts
+ * it, and the window truncates a `timestamp` for the same reason: on a bare
+ * `date`, `date_trunc` takes the `timestamptz` overload and the session
+ * TimeZone. It reads `transactions`, not the view (Issue #146), and the date
+ * range lets `idx_transactions_date` serve it; the type filter only narrows
+ * the rows, since `netSpending()` ignores other types anyway.
  */
-export async function getEarliestBudgetMonth(
+export async function budgetTotalProgressOn(asOf: SQL): Promise<BudgetTotalProgress | null> {
+  const result = await db.execute<BudgetTotalProgressRow>(sql`
+    SELECT tot.amount::text AS total,
+           (SELECT ${netSpending("t")}
+            FROM transactions t
+            WHERE t.transaction_type_id IN (${EXPENSE_TYPE.id}, ${REFUND_TYPE.id})
+              AND t.transaction_date >= date_trunc('month', (${asOf})::date::timestamp)::date
+              AND t.transaction_date <  (date_trunc('month', (${asOf})::date::timestamp)
+                                         + interval '1 month')::date
+           )::text AS actual
+    FROM ${totalInForceOn(asOf)} tot
+    WHERE tot.amount IS NOT NULL
+  `);
+  const row = result.rows[0];
+  return row === undefined ? null : { total: Number(row.total), actual: Number(row.actual) };
+}
+
+/**
+ * The monthly total in force in `month` (`YYYY-MM`) and that month's spending
+ * against it (Issue #555), for the current month and an earlier one alike: a
+ * monthly window ends with its month either way, and a total changed or
+ * stopped later doesn't change it. The month's first day stands for it, since
+ * a total always starts on one (`budget_totals_starts_on_month`). The page
+ * passes the month `getBudgetMonth()` read, as it does to the category reads.
+ */
+export function getBudgetTotalProgress(month: string): Promise<BudgetTotalProgress | null> {
+  return budgetTotalProgressOn(sql`to_date(${month}, 'YYYY-MM')`);
+}
+
+/** The months (`YYYY-MM`) of the earliest budget changes (Issue #555). */
+export interface EarliestBudgetMonths {
+  /** The earliest change to a category budget or the total; `null` with neither. */
+  any: string | null;
+  /** The earliest change to a category budget; `null` when none has ever been set. */
+  categories: string | null;
+}
+
+/**
+ * The months of the earliest budget changes, a stop included (Issues #544,
+ * #555), in one query: `any` is the furthest back the Budget tab can page,
+ * the earlier of a category budget's and the total's first change (`LEAST`
+ * skips a `NULL`); `categories` is a category budget's alone, which Current
+ * budgets reads to say earlier months keep the budgets they had. They read the
+ * history's extent, not budgets or the total in force, so this is the one read
+ * of `budget_caps` and `budget_totals` that goes through neither
+ * `capsInForceOn()` nor `totalInForceOn()`. `executor` lets a test read it
+ * inside a transaction.
+ */
+export async function getEarliestBudgetMonths(
   executor: Pick<typeof db, "execute"> = db
-): Promise<string | null> {
-  const result = await executor.execute<{ month: string | null }>(
-    sql`SELECT to_char(min(starts_on), 'YYYY-MM') AS month FROM budget_caps`
-  );
-  return result.rows[0].month;
+): Promise<EarliestBudgetMonths> {
+  const result = await executor.execute<{ any: string | null; categories: string | null }>(sql`
+    SELECT to_char(LEAST(c.first, t.first), 'YYYY-MM') AS any,
+           to_char(c.first, 'YYYY-MM') AS categories
+    FROM (SELECT min(starts_on) AS first FROM budget_caps) c,
+         (SELECT min(starts_on) AS first FROM budget_totals) t
+  `);
+  return result.rows[0];
 }
