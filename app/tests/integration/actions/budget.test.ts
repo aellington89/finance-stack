@@ -729,8 +729,29 @@ describe("category budgets inside the monthly total (AC4, AC5, AC7)", () => {
     const category = await createCategory();
 
     expect(await createBudget(emptyState, form(category, { amount: "10" }))).toEqual(refusedOnAmount(NO_ROOM));
+    expect(await createBudget(emptyState, form(category, { period: "year", amount: "120" }))).toEqual(
+      refusedOnAmount(NO_ROOM)
+    );
     expect(await updateBudget(emptyState, form(held, { amount: "400" }))).toMatchObject({ success: true });
     expect(await stopBudget(emptyState, stopForm(held))).toMatchObject({ success: true });
+  });
+
+  it("over-allocated after a rollback, offers an edit its own share when that's more than the room left (AC4)", async () => {
+    const held = await createCategory("Budget Fit Held");
+    await createBudget(emptyState, form(held, { amount: "600" }));
+    // 250 over: the total less allocated plus its share is only 350, but the
+    // no-worse rule saves anything up to the 600 it holds.
+    await setTotalWithRoom(-250);
+
+    expect(await updateBudget(emptyState, form(held, { amount: "700" }))).toEqual(
+      refusedOnAmount(roomMessage("$600.00"))
+    );
+    expect(await updateBudget(emptyState, form(held, { period: "year", amount: "7200.01" }))).toEqual(
+      refusedOnAmount(roomMessage("$600.00", "$7,200.00"))
+    );
+    expect(await updateBudget(emptyState, form(held, { period: "year", amount: "7200" }))).toMatchObject({
+      success: true,
+    });
   });
 
   it("saves as before once the total is stopped (AC7)", async () => {

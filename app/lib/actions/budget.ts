@@ -87,8 +87,8 @@ function amountRefusal(message: string): ActionState {
  * Why a category budget doesn't fit: what's available to it a month, and a
  * year too when the period being saved is yearly. A yearly cap fits exactly
  * when it's at most 12 times the monthly figure, so that product is exact.
- * With nothing left (the total fully allocated, or over after a rollback) it
- * gives no figure, so no $0.00 or negative amount is offered.
+ * With nothing left (the total fully allocated, or over after a rollback, and
+ * the budget new) it gives no figure, so no $0.00 is offered.
  */
 function overTotalMessage(period: BudgetPeriod | null, room: string | null, roomYearly: string | null): string {
   if (room === null || Number(room) <= 0) {
@@ -133,9 +133,11 @@ async function saveChange(
   // `over` is step 5's refusal: a total in force, and the new allocated over
   // it and over the current one. The new allocated is allocated less this
   // category's share plus the target's, so it's over the current one exactly
-  // when the target's share is over the category's. `room` is what the
+  // when the target's share is over the category's. `room` is the most the
   // category may take: the total less allocated, plus its own share, since an
-  // edit gives that back.
+  // edit gives that back. Over-allocated after a rollback, that can be less
+  // than its own share, which the no-worse rule still saves, so it's at least
+  // that share.
   const targetRow = sql`(${target.period}::text, ${target.amount}::numeric)`;
   const state = await tx.execute<{
     in_force: boolean;
@@ -150,8 +152,8 @@ async function saveChange(
            (last_cap.period, last_cap.amount) IS NOT DISTINCT FROM ${targetRow} AS equals_last,
            COALESCE(a.allocated - s.today_share + s.target_share > total.amount
                     AND s.target_share > s.today_share, false) AS over,
-           (total.amount - a.allocated + s.today_share)::text AS room,
-           ((total.amount - a.allocated + s.today_share) * 12)::text AS room_yearly
+           GREATEST(total.amount - a.allocated + s.today_share, s.today_share)::text AS room,
+           (GREATEST(total.amount - a.allocated + s.today_share, s.today_share) * 12)::text AS room_yearly
     FROM (SELECT ${categoryId}::int AS transaction_category_id) category
     LEFT JOIN ${capsInForceOn(sql`CURRENT_DATE`)} today_cap USING (transaction_category_id)
     LEFT JOIN ${capsInForceOn(sql`${THIS_MONTH} - 1`)} last_cap USING (transaction_category_id)
