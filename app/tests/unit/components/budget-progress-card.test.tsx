@@ -119,6 +119,7 @@ describe("BudgetProgressCard", () => {
   it("says an earlier month had no budget in force, and keeps the month controls (#544 AC4)", () => {
     renderCard([], "2026-04");
     expect(screen.getByText("No budgets were in force in April 2026.")).toBeInTheDocument();
+    expect(screen.queryByText(/^No category budgets/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Previous month: March 2026" })).toBeInTheDocument();
   });
@@ -126,6 +127,7 @@ describe("BudgetProgressCard", () => {
   it("says no budget is in force this month once every one is stopped, keeping ‹ (#544 AC4)", () => {
     renderCard([]);
     expect(screen.getByText("No budgets are in force in December 2026.")).toBeInTheDocument();
+    expect(screen.queryByText(/^No category budgets/)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Previous month: November 2026" })).toBeInTheDocument();
   });
 
