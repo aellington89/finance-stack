@@ -77,7 +77,12 @@ with the shared dev process (Dev process, below).
   Recurring tab's delete still drops it), and a pager's link that lands on its bound or on **This
   month** through a module-level press record, since the next state may mount a fresh nav; it
   acts only when the pressed control is gone, as Safari's mouse click doesn't focus a link
-  (`budget-month-nav.tsx`, PR #566).
+  (`budget-month-nav.tsx`, PR #566). A refused save revalidates the page too (`runChange()`),
+  which can remove the opener under its open dialog, so a row dialog's `finalFocus` is a function:
+  the default while the opener `isConnected`, else one that stays (`focusOnClose`, PR #572).
+- A dialog reads what its save depends on (create or update, the month) when it opens, not from
+  live props: the revalidation after a refusal can turn the month under it, and a second press
+  saves into the next one (`saveTarget` and `stopMonth` in `budget-total-card.tsx`, PR #572).
 - A `next/link` styled as a button is a client component calling `cn(buttonVariants(…))`: a
   server component can't call the `"use client"` `button.tsx`, `<Button render={<Link/>}>` makes
   it `role="button"`, and bare `buttonVariants()` lets `border-transparent` hide the outline in
@@ -96,9 +101,11 @@ with the shared dev process (Dev process, below).
   through the one `buildWhereClause(filters, source)`. It matches the view only while every
   inner join there follows a `NOT NULL` foreign key, which
   `app/tests/integration/queries/transactions.test.ts` checks (Issue #146).
-- An integration test that compares whole tables fails if a `next dev` server (`npm run dev` or
-  `npm run dev:verify`) on the same `Finances_Test` writes between its reads: stop it or start it
-  with `RECURRING_SCHEDULER=off`.
+- `Finances_Test` keeps what a `dev:verify` walk-through writes. A suite for a table nothing seeds
+  empties it in `beforeEach`, ahead of any `maxAuditId()` watermark, rather than assuming it
+  empty (`budget_totals` in `actions/budget.test.ts`, PR #571). A test that compares whole tables
+  fails if a `next dev` server (`npm run dev` or `dev:verify`) on it writes between its reads:
+  stop it or start it with `RECURRING_SCHEDULER=off`.
 - Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
   out of 3001 (the `finance-app` container). Check in a private window or a Playwright context,
   never the user's own signed-in browser (`app/README.md`, Issue #501). Open it at `localhost`:

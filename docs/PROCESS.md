@@ -36,7 +36,8 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       planned 400, 600 and 650 lines and shipped 478, 1,039 and 1,320, while #477, the tab its
       Part 3 mirrored, had shipped about 1,100. A server-action part runs about two lines of
       test per line of code, and a page with a card and dialogs about one. Estimated that way,
-      #543 planned 500 and 400 lines and shipped 497 and 404. A part that adds a new
+      #543 planned 500 and 400 lines and shipped 497 and 404, and #554 planned 500, 900 and 950
+      and shipped 615 (besides the generated snapshot), 1,027 and 966. A part that adds a new
       keyboard-operable control counts it on its own, with its focus tests, at about 350:
       #544's Part 2 mirrored #558's 404, planned 420, and opened at 590 (the nav and its test
       were 338) before review's focus fix took it to 807.
@@ -90,8 +91,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 - A control that unmounts or turns into another element when pressed (a row's Delete, a link
   that becomes a disabled button at a bound, a **This month** that only an earlier month shows)
   sends focus to one that stays, with a test that presses it, re-renders the result, and asserts
-  `document.activeElement`. Both PR #547 and PR #566 were found dropping focus to `<body>` in
-  review, after specs that named the Tab order but not where focus goes after a press.
+  `document.activeElement`. Test a refusal the same way: it revalidates the page, which can
+  remove the control that opened the dialog, or the row it acts on. PR #547 and PR #566 were
+  found dropping focus to `<body>` in review, after specs that named the Tab order but not where
+  focus goes after a press, and PR #572 after a refusal, which its spec didn't name.
 
 ## Testing
 
