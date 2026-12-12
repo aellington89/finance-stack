@@ -270,9 +270,6 @@ a budget, the total carries forward each month until you change it.
 - Every change applies from the current month on, as the dialog says, and earlier months keep the
   total they had. Changing the total twice in one month keeps only the last change, and the
   month is the database's, as for a budget.
-- **Available** reads "Over by", with an alert icon, if your budgets add up to more than the
-  total. That happens only after going back to an earlier version of the app that didn't check
-  them. Lowering a budget or raising the total still saves then.
 - **Spending vs. budget** shows your month's spending against the total as its first gauge,
   **Total spending** ([See spending against your budgets](#see-spending-against-your-budgets)).
 - [Database](database.md#the-monthly-total) has the details.
