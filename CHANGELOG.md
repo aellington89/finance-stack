@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Migration:** backward-compatible
 
-This release adds budgets to Personal Accounting → Budget. Upgrading adds two tables, `budget_caps` and `budget_totals`, and your data is upgraded automatically: `./deploy.sh 1.8.0` takes a fresh backup into `backups/` before it migrates, and prints its path ([Upgrading](docs/deployment.md#upgrading)). On a stack run from source, take one first with `docker compose exec pg-backup /scripts/backup.sh`. Rolling back is re-pinning 1.7.1: it runs on the new schema and doesn't read the two tables.
+This release adds budgets to Personal Accounting → Budget. Upgrading adds two tables, `budget_caps` and `budget_totals`, and your data is upgraded automatically: `./deploy.sh 1.8.0` takes a fresh backup into `backups/` before it migrates, and prints its path ([Upgrading](docs/deployment.md#upgrading)). On a stack run from source, take one first with `docker compose exec pg-backup /scripts/backup.sh`. Rolling back is re-pinning 1.7.1: it runs on the new schema and doesn't read the two tables. On 1.7.1, deleting a category that has a budget isn't refused, and removes its budget.
 
 ### Added
 
