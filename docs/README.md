@@ -11,7 +11,7 @@ Planning lives outside the repository: the roadmaps are GitHub [Projects](https:
 - [Using the app](using-the-app.md) — finding your way around, adding accounts and transactions, recurring transactions, budgets and the monthly total, date ranges, balance transfers, and categories
 - [Architecture](ARCHITECTURE.md) — the services and their profiles, the database roles, and how data flows: an app request and the audit log, imports, backups, releases, and the data model
 - [Authentication](auth.md) — the auth model, first-user CLI, `AUTH_SECRET`, and password resets
-- [Database](database.md) — schema, views, balance history, recurring transactions, budgets and the monthly total, first-launch init, and the test database
+- [Database](database.md) — schema, views, balance history, balance transfers, recurring transactions, budgets and the monthly total, first-launch init, the seed data, roles and privileges, and the test database
 - [Deployment & exposure](deployment.md) — installing and upgrading a release, rollback and database restore, and the trusted-network vs public-internet posture
 - [Secrets](secrets.md) — every credential, how production sources them, rotation, and what keeps them out of the repo and the images
 - [Audit log](audit-log.md) — how mutations are recorded, who gets attributed, reading the log, and retention
