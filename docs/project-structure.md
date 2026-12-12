@@ -58,7 +58,7 @@ finance-stack/
 │   │       │   │   ├── expenses/page.tsx     #       Expenses drill-down (stub)
 │   │       │   │   ├── investments/page.tsx  #       Investments drill-down (stub)
 │   │       │   │   ├── cash-flow/page.tsx    #       Cash Flow drill-down (stub)
-│   │       │   │   └── budget/page.tsx       #       Budget — spending against each cap for a month (?month=), and the budgets in force with add, edit and stop (#542, #543, #544)
+│   │       │   │   └── budget/page.tsx       #       Budget — spending against each cap and the monthly total for a month (?month=), the monthly total (set, edit, stop), and the budgets in force (add, edit, stop) (#542, #543, #544, #554, #555)
 │   │       │   ├── transactions/         #     Transactions:
 │   │       │   │   ├── page.tsx              #       Overview — filter bar + list + new-transaction form
 │   │       │   │   ├── categories/page.tsx   #       Categories drill-down (stub)
@@ -201,7 +201,7 @@ finance-stack/
 │   │   ├── actions/categories.ts         # Server actions for category/type create, update, delete
 │   │   ├── actions/balance-transfer.ts   # Server actions for balance transfer create, update, delete (#417)
 │   │   ├── actions/recurring-transaction.ts # Server actions for recurring transaction create, update, delete; a save adds what is already due (#135)
-│   │   ├── actions/budget.ts             # Server actions for budget create, update, stop; each change starts this month (#542)
+│   │   ├── actions/budget.ts             # Server actions for budget and monthly-total create, update, stop; each change starts this month, and budgets must fit the total (#542, #554)
 │   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, balance-at-date, bound IN-list, promo-active interval)
 │   │   ├── queries/_percent.ts           # Shared percent math (round2, pct, pctOrNull) for the drilldown queries
 │   │   ├── queries/accounts.ts           # Account balance queries (ROLLUP aggregation)
@@ -222,7 +222,6 @@ finance-stack/
 │   │   ├── queries/transactions.ts       # Transaction queries (filtered, sorted, form options)
 │   │   ├── queries/date-range.ts         # Shared dateFrom/dateTo URL-param parsing + 30-day default
 │   │   ├── queries/categories.ts         # Queries for all four reference-data tables
-│   │   ├── queries/protected-rows.ts     # Per-table reads backing the protection guards in actions/categories.ts (#109)
 │   │   ├── format/financial.ts           # Shared signed-currency, change-color, percent helpers (used by asset + liability tables)
 │   │   ├── forms/transaction.ts          # Post-submit state helper (persists Date, Account, Type across submits)
 │   │   ├── validations/account.ts        # Zod schema for account form validation
