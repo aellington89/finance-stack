@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-11
+
 **Migration:** backward-compatible
+
+This release adds budgets to Personal Accounting → Budget. Upgrading adds two tables, `budget_caps` and `budget_totals`, and your data is upgraded automatically: `./deploy.sh 1.8.0` takes a fresh backup into `backups/` before it migrates, and prints its path ([Upgrading](docs/deployment.md#upgrading)). On a stack run from source, take one first with `docker compose exec pg-backup /scripts/backup.sh`. Rolling back is re-pinning 1.7.1: it runs on the new schema and doesn't read the two tables.
 
 ### Added
 
@@ -946,7 +950,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Unified, persistent sidebar navigation (shadcn Sidebar) connecting all application sections, with a Next.js route-group split for the landing page vs. the app shell ([Issue #77](https://github.com/aellington89/finance-stack/issues/77)).
 
-[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/aellington89/finance-stack/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/aellington89/finance-stack/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/aellington89/finance-stack/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/aellington89/finance-stack/compare/v1.5.0...v1.6.0
