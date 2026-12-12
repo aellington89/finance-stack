@@ -58,7 +58,7 @@ finance-stack/
 │   │       │   │   ├── expenses/page.tsx     #       Expenses drill-down (stub)
 │   │       │   │   ├── investments/page.tsx  #       Investments drill-down (stub)
 │   │       │   │   ├── cash-flow/page.tsx    #       Cash Flow drill-down (stub)
-│   │       │   │   └── budget/page.tsx       #       Budget — spending against each cap and the monthly total for a month (?month=), the total, and the budgets in force, each with set or add, edit and stop (#542, #543, #544, #554, #555)
+│   │       │   │   └── budget/page.tsx       #       Budget — spending against each cap and the monthly total for a month (?month=), the monthly total (set, edit, stop), and the budgets in force (add, edit, stop) (#542, #543, #544, #554, #555)
 │   │       │   ├── transactions/         #     Transactions:
 │   │       │   │   ├── page.tsx              #       Overview — filter bar + list + new-transaction form
 │   │       │   │   ├── categories/page.tsx   #       Categories drill-down (stub)
