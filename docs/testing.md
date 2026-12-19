@@ -713,6 +713,11 @@ Both helpers live in [`tests/integration/blocked-sessions.ts`](../app/tests/inte
 
 Nothing depends on a timer being long enough, so the test is as reliable on a slow CI runner as locally. With the rebuild lock removed, its first test reads a balance of 50.00 instead of 150.00, which is the bug it guards. Waits that must time out pass a short `lockTimeout` (200–300 ms) rather than waiting out the 15-second default.
 
+The rebuild function, `rebuild_account_balance(integer)` (Issue [#394](https://github.com/aellington89/finance-stack/issues/394)), is tested the same way, in that file and in [`tests/integration/queries/rebuild-balance-function.test.ts`](../app/tests/integration/queries/rebuild-balance-function.test.ts), with two differences:
+
+- **Its timeout can't be shortened by the caller.** The function's own `SET lock_timeout` replaces the session's for the call. The timeout test instead runs `ALTER FUNCTION rebuild_account_balance(integer) SET lock_timeout = '200ms'` inside its own transaction, which no other session sees, and always rolls that transaction back, even when the call wrongly succeeds. Otherwise a broken function would leave `Finances_Test` with the short timeout.
+- **A call left pending to block must start at once.** A drizzle query is lazy: `db.execute()` runs only when something awaits it, so a bare one stored in a variable never reaches the database, and `waitForBlockedSessions()` times out. Start it from an `async` helper (`callRebuild()`, `callRebuildAll()`).
+
 ## The server action validation contract
 
 [`tests/integration/actions/validation-contract.test.ts`](../app/tests/integration/actions/validation-contract.test.ts) is the executable form of the [Issue #179](https://github.com/aellington89/finance-stack/issues/179) checklist. For every mutating server action it asserts that a signed-out call is refused by the session gate, and that an empty payload, and a payload carrying `1.5` / `Infinity` / `2147483648` in each ID field, is rejected with an authored message that contains no driver text.

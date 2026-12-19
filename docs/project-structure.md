@@ -261,7 +261,7 @@ finance-stack/
 │   │       ├── auth/                     #   Credential verification and sign-in rate limiting against the real users table
 │   │       ├── api/                      #   API route tests (health drift check)
 │   │       ├── recurring/                #   The recurring-transaction materializer against Postgres: exactly-once, backfill, ends, closed accounts, date parity, the link pair's constraints (#135)
-│   │       └── queries/                  #   Query function tests (accounting, grouping matrix, rebuild-balance and its lock, drilldowns, the recurring-transactions list)
+│   │       └── queries/                  #   Query function tests (accounting, grouping matrix, rebuild-balance, its lock and its database function, drilldowns, the recurring-transactions list)
 │   ├── e2e/                              # Playwright end-to-end suite (#141)
 │   │   ├── money-path.spec.ts            #   The main spec: account → transaction → rebuild → dashboard KPI
 │   │   ├── csp.spec.ts                   #   The nonce CSP in a real browser: Next's scripts run, nothing reports a violation (#237)
