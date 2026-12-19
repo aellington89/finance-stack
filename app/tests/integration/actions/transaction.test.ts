@@ -271,6 +271,43 @@ describe("updateTransaction", () => {
     expect(primaryHistory.length).toBeGreaterThan(0);
   });
 
+  // Issue #394: the rebuild replaces the account's history, so the days before
+  // the new date don't keep the moved transaction's old running balance.
+  it("leaves no history before the new date when an account's only transaction moves later", async () => {
+    const transactionId = await seedTransaction({
+      accountId: testAccountId,
+      amount: "300.00",
+      date: "2024-03-15",
+    });
+    const fields = {
+      transactionDescription: "Seed",
+      amount: "300.00",
+      accountId: String(testAccountId),
+      transactionTypeId: "1",
+      transactionCategoryId: "1",
+    };
+
+    // Build history from the original date first, through a real save.
+    const first = await updateTransaction(
+      emptyState,
+      makeFormData({ ...fields, transactionId: String(transactionId), transactionDate: "2024-03-15" })
+    );
+    expect(first.success).toBe(true);
+
+    const moved = await updateTransaction(
+      emptyState,
+      makeFormData({ ...fields, transactionId: String(transactionId), transactionDate: "2024-03-20" })
+    );
+    expect(moved.success).toBe(true);
+
+    const history = await db
+      .select({ balanceDate: accountBalanceHistory.balanceDate })
+      .from(accountBalanceHistory)
+      .where(eq(accountBalanceHistory.accountId, testAccountId));
+    expect(history.length).toBeGreaterThan(0);
+    expect(history.filter((row) => row.balanceDate < "2024-03-20")).toEqual([]);
+  });
+
   it("returns validation errors when amount is invalid", async () => {
     const transactionId = await seedTransaction({ accountId: testAccountId });
 

@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { db } from "@/lib/db";
-import { accounts, accountBalanceHistory } from "@/drizzle/schema";
-import { eq, and } from "drizzle-orm";
-import { ensureTodayBalances } from "@/lib/queries/rebuild-balance";
+import { accounts, accountBalanceHistory, transactions } from "@/drizzle/schema";
+import { eq, and, asc } from "drizzle-orm";
+import { ensureTodayBalances, rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
 
 const today = new Date().toISOString().slice(0, 10);
 const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
@@ -14,6 +14,7 @@ const createdAccountIds: number[] = [];
 
 afterEach(async () => {
   for (const id of createdAccountIds) {
+    await db.delete(transactions).where(eq(transactions.accountId, id));
     await db.delete(accountBalanceHistory).where(eq(accountBalanceHistory.accountId, id));
     await db.delete(accounts).where(eq(accounts.accountId, id));
   }
@@ -248,5 +249,60 @@ describe("ensureTodayBalances", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].dailyBalance).toBe("0.00");
     expect(rows[0].cumulativeBalance).toBe("0.00");
+  });
+});
+
+// Issue #394: rebuildAccountBalance goes through rebuild_account_balance(),
+// which replaces the account's history rather than upserting over it. The
+// function's own semantics are in rebuild-balance-function.test.ts; these
+// show the app's rebuild is that function, not a copy of the old statement.
+describe("rebuildAccountBalance (Issue #394)", () => {
+  async function accountWithStaleRow(name: string): Promise<number> {
+    const [account] = await db
+      .insert(accounts)
+      .values({ accountName: name, accountTypeId: 1 })
+      .returning({ accountId: accounts.accountId });
+    createdAccountIds.push(account.accountId);
+    await db.insert(accountBalanceHistory).values({
+      accountId: account.accountId,
+      balanceDate: "2024-03-10",
+      dailyBalance: "999.00",
+      cumulativeBalance: "999.00",
+    });
+    return account.accountId;
+  }
+
+  function historyOf(accountId: number) {
+    return db
+      .select({ balanceDate: accountBalanceHistory.balanceDate })
+      .from(accountBalanceHistory)
+      .where(eq(accountBalanceHistory.accountId, accountId))
+      .orderBy(asc(accountBalanceHistory.balanceDate));
+  }
+
+  it("removes a row dated before the account's earliest transaction", async () => {
+    const accountId = await accountWithStaleRow("Stale Row Rebuild Test");
+    await db.insert(transactions).values({
+      transactionDescription: "Rebuild seed",
+      transactionDate: "2024-03-15",
+      accountId,
+      amount: "100.00",
+      transactionTypeId: 1,
+      transactionCategoryId: 1,
+    });
+
+    await db.transaction((tx) => rebuildAccountBalance(tx, accountId));
+
+    const rows = await historyOf(accountId);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows[0].balanceDate).toBe("2024-03-15");
+  });
+
+  it("leaves an account with no transactions no rows", async () => {
+    const accountId = await accountWithStaleRow("Empty Account Rebuild Test");
+
+    await db.transaction((tx) => rebuildAccountBalance(tx, accountId));
+
+    expect(await historyOf(accountId)).toEqual([]);
   });
 });
