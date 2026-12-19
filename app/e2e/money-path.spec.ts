@@ -16,10 +16,10 @@ import { parseCurrency } from "./fixtures/currency";
  * Everything this touches is already unit- or integration-tested in isolation:
  * tests/integration/actions/transaction.test.ts calls submitTransaction() with
  * a hand-built FormData and a mocked session, and
- * tests/integration/queries/rebuild-balance.test.ts checks the SQL. What none
- * of them can fail on is the *wiring* — a renamed form field, a page that
- * stopped revalidating, a proxy redirect, a KPI reading the wrong point of the
- * series. That is this spec's whole job, which is why it drives the browser
+ * tests/integration/queries/rebuild-balance-function.test.ts checks the rebuild
+ * SQL. What none of them can fail on is the *wiring* — a renamed form field, a
+ * page that stopped revalidating, a proxy redirect, a KPI reading the wrong
+ * point of the series. That is this spec's whole job, which is why it drives the browser
  * and asserts only on what a person can see.
  *
  * One path, deliberately. The issue's out-of-scope note asks for one critical

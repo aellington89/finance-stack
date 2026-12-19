@@ -433,8 +433,8 @@ npm run test:e2e:ui     # the Playwright UI runner, for writing or debugging one
 them was not, and that is the whole reason this suite exists.**
 [`tests/integration/actions/transaction.test.ts`](../app/tests/integration/actions/transaction.test.ts)
 calls `submitTransaction()` with a hand-built `FormData` and a mocked session;
-[`tests/integration/queries/rebuild-balance.test.ts`](../app/tests/integration/queries/rebuild-balance.test.ts)
-checks the SQL. Neither can fail on a renamed form field, a page that stopped
+[`tests/integration/queries/rebuild-balance-function.test.ts`](../app/tests/integration/queries/rebuild-balance-function.test.ts)
+checks the rebuild SQL. Neither can fail on a renamed form field, a page that stopped
 revalidating, a proxy redirect, or a KPI reading the wrong point of the series.
 So the spec asserts only on what a person can see, and it reaches the database
 directly in exactly two places — creating the sign-in user, and deleting what
@@ -578,8 +578,8 @@ it go red:
 
 ```bash
 cd app
-# In lib/actions/transaction.ts, comment out the rebuildAccountBalance() call
-# inside submitTransaction's auditedTransaction block.
+# In lib/actions/transaction.ts, comment out the rebuildAccountBalances() call
+# in the insert helper that submitTransaction's auditedTransaction block calls.
 npm run test:e2e
 ```
 
