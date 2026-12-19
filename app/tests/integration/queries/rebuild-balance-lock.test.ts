@@ -1,10 +1,11 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { sql, eq, and, inArray } from "drizzle-orm";
+import { sql, eq, and, inArray, TransactionRollbackError } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, accountBalanceHistory, transactions } from "@/drizzle/schema";
 import {
   BalanceRebuildLockTimeoutError,
   REBUILD_LOCK_NAMESPACE,
+  REBUILD_LOCK_TIMEOUT,
   lockAccountBalance,
   rebuildAccountBalance,
   rebuildAccountBalances,
@@ -209,5 +210,190 @@ describe("rebuild lock (Issue #463)", () => {
       holdFirst.open();
     }
     await expect(Promise.all([first, second])).resolves.toBeDefined();
+  });
+});
+
+/**
+ * Holds `pg_advisory_xact_lock(REBUILD_LOCK_NAMESPACE, accountId)` in a
+ * transaction of its own until `release()`. Taken by hand rather than through
+ * lockAccountBalance(), so a test that fails when the function's namespace
+ * drifts from REBUILD_LOCK_NAMESPACE says so in one place.
+ */
+async function holdRebuildLock(accountId: number): Promise<{ release: () => Promise<void> }> {
+  const hold = gate();
+  const locked = gate();
+  const holder = db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${REBUILD_LOCK_NAMESPACE}::integer, ${accountId}::integer)`);
+    locked.open();
+    await hold.wait;
+  });
+  // A holder that fails before it takes the lock rejects here, rather than
+  // leaving the test waiting on `locked` until Vitest's timeout.
+  await Promise.race([locked.wait, holder]);
+  return {
+    release: async () => {
+      hold.open();
+      await holder;
+    },
+  };
+}
+
+// Async, so each call starts at once: a drizzle query is lazy, and runs only
+// when something awaits it, so a bare db.execute() left pending to block would
+// never reach the database.
+async function callRebuild(accountId: number): Promise<void> {
+  await db.execute(sql`SELECT rebuild_account_balance(${accountId}::integer)`);
+}
+
+async function callRebuildAll(): Promise<void> {
+  await db.execute(sql`CALL rebuild_all_account_balances()`);
+}
+
+describe("rebuild_account_balance's lock (Issue #394)", () => {
+  it("waits while another transaction holds the account's rebuild lock", async () => {
+    const accountId = await createAccount("Rebuild function lock: waits");
+    const holder = await holdRebuildLock(accountId);
+
+    const rebuilt = callRebuild(accountId);
+    let lockWaiters: number;
+    try {
+      await waitForBlockedSessions(1);
+      lockWaiters = await rebuildLockWaiters();
+    } finally {
+      await holder.release();
+    }
+
+    await expect(rebuilt).resolves.toBeUndefined();
+    expect(lockWaiters!).toBe(1);
+  });
+
+  it("fails with 55P03 when its lock_timeout passes", async () => {
+    const accountId = await createAccount("Rebuild function lock: timeout");
+    const holder = await holdRebuildLock(accountId);
+
+    // The function's own SET lock_timeout replaces a caller's for the call, so
+    // shortening it means altering the function. Inside this transaction only:
+    // other sessions keep the committed 15 seconds, and the transaction always
+    // rolls back, even when the call wrongly succeeds, so a failing run can't
+    // leave Finances_Test with the short timeout.
+    let error: unknown = null;
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`ALTER FUNCTION rebuild_account_balance(integer) SET lock_timeout = '200ms'`);
+        try {
+          await tx.execute(sql`SELECT rebuild_account_balance(${accountId}::integer)`);
+        } catch (e) {
+          error = e;
+        }
+        tx.rollback();
+      });
+    } catch (e) {
+      if (!(e instanceof TransactionRollbackError)) throw e;
+    } finally {
+      await holder.release();
+    }
+
+    expect(error).toMatchObject({ cause: { code: "55P03" } });
+  });
+
+  it("bounds its wait by REBUILD_LOCK_TIMEOUT, the app's own timeout", async () => {
+    const result = await db.execute<{ proconfig: string[] }>(sql`
+      SELECT proconfig FROM pg_proc WHERE oid = 'rebuild_account_balance(integer)'::regprocedure
+    `);
+    expect(result.rows[0].proconfig).toContain(`lock_timeout=${REBUILD_LOCK_TIMEOUT}`);
+  });
+});
+
+describe("rebuild_all_account_balances's locking (Issues #394, #465)", () => {
+  it("waits for a save in flight, so the save counts in its account's balance", async () => {
+    const accountId = await createAccount("Rebuild all lock: save in flight");
+    await db.insert(transactions).values({ ...insertRow(accountId, "50.00"), transactionDate: "2020-02-01" });
+    await db.transaction((tx) => rebuildAccountBalance(tx, accountId));
+    const holdSave = gate();
+    const saveRebuilt = gate();
+
+    // A save adds +100 and rebuilds, then holds its transaction open.
+    const save = db.transaction(async (tx) => {
+      await tx.insert(transactions).values(insertRow(accountId, "100.00"));
+      await rebuildAccountBalance(tx, accountId);
+      saveRebuilt.open();
+      await holdSave.wait;
+    });
+    await saveRebuilt.wait;
+
+    // Without the lock the full run would sum this account from a snapshot
+    // without the save's row, wait only on the save's balance rows, and then
+    // overwrite them with 50 once the save committed (#465).
+    const run = callRebuildAll();
+    let lockWaiters: number;
+    try {
+      await waitForBlockedSessions(1);
+      lockWaiters = await rebuildLockWaiters();
+    } finally {
+      holdSave.open();
+      await Promise.allSettled([save, run]);
+    }
+    await Promise.all([save, run]);
+
+    const today = (await db.execute<{ d: string }>(sql`SELECT CURRENT_DATE::text AS d`)).rows[0].d;
+    expect(await cumulativeOn(accountId, today)).toBe("150.00");
+    expect(lockWaiters!).toBe(1);
+  });
+
+  it("takes accounts in ascending id order, the order rebuildAccountBalances() locks in", async () => {
+    const low = await createAccount("Rebuild all lock: first");
+    const high = await createAccount("Rebuild all lock: later");
+    expect(low).toBeLessThan(high);
+    // `high` has a transaction and no history yet, so its rows show whether the
+    // run has reached it.
+    await db.insert(transactions).values(insertRow(high, "30.00"));
+    const holder = await holdRebuildLock(low);
+
+    const run = callRebuildAll();
+    let highRowsWhileBlocked: number;
+    try {
+      await waitForBlockedSessions(1);
+      highRowsWhileBlocked = (
+        await db.select().from(accountBalanceHistory).where(eq(accountBalanceHistory.accountId, high))
+      ).length;
+    } finally {
+      await holder.release();
+      await Promise.allSettled([run]);
+    }
+
+    await expect(run).resolves.toBeUndefined();
+    // Blocked on `low`, an ascending run hasn't reached `high`; a descending one
+    // would already have rebuilt and committed it.
+    expect(highRowsWhileBlocked!).toBe(0);
+    const today = (await db.execute<{ d: string }>(sql`SELECT CURRENT_DATE::text AS d`)).rows[0].d;
+    expect(await cumulativeOn(high, today)).toBe("30.00");
+  });
+
+  it("commits each account as it goes, so a save to one it has passed doesn't wait for the rest", async () => {
+    const low = await createAccount("Rebuild all lock: passed");
+    const high = await createAccount("Rebuild all lock: held");
+    expect(low).toBeLessThan(high);
+    const holder = await holdRebuildLock(high);
+
+    const run = callRebuildAll();
+    let waitersAfterSave: number;
+    try {
+      // The run takes accounts in ascending id order, so blocked on `high` it
+      // has already rebuilt `low`. Had it run in one transaction, it would
+      // still hold `low`'s lock, and this save would time out.
+      await waitForBlockedSessions(1);
+      await db.transaction(async (tx) => {
+        await tx.insert(transactions).values(insertRow(low, "20.00"));
+        await rebuildAccountBalance(tx, low, { lockTimeout: "2s" });
+      });
+      waitersAfterSave = await rebuildLockWaiters();
+    } finally {
+      await holder.release();
+      await Promise.allSettled([run]);
+    }
+
+    await expect(run).resolves.toBeUndefined();
+    // The save committed while the run was still waiting on `high`.
+    expect(waitersAfterSave!).toBe(1);
   });
 });
