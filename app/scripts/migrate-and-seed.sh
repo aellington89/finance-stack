@@ -26,7 +26,9 @@
 #   - Finances:      shared-lookups.sql, unconditionally.
 #   - Finances_Test: shared-lookups.sql + finances-test-mock-data.sql
 #                    + rebuild-balance-history.sql. All three files are
-#                    idempotent via ON CONFLICT DO NOTHING.
+#                    idempotent: the first two via ON CONFLICT DO NOTHING,
+#                    and the rebuild because it replaces each account's
+#                    history.
 #
 # The Finances seed used to be skipped whenever the DB held any accounts or
 # transactions, so a populated database never received a reference row added to

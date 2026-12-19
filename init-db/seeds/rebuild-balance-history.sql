@@ -1,67 +1,23 @@
 -- ============================================
--- Rebuilds the account_balance_history table with daily cumulative
--- balances for all open accounts through the current date.
+-- Rebuilds Finances_Test's account_balance_history after the mock data is
+-- seeded. The migrate job applies it from /seeds (app/scripts/migrate-and-seed.sh),
+-- and CI's seed steps run it the same way.
 --
--- This is a verbatim copy of scripts/update-account-balance-history.sql,
--- kept under init-db/seeds/ so the migrate job can apply it from /seeds
--- alongside the other seed files. The canonical file at
--- scripts/update-account-balance-history.sql is still used by the
--- `docker compose --profile init run --rm init-script` flow.
+-- The rebuild itself is the procedure rebuild_all_account_balances(), from
+-- migration 0014 (app/drizzle/migrations/0014_add_rebuild_account_balance.sql;
+-- ADR 0010), so it needs the migrations applied first. It rebuilds every
+-- account through rebuild_account_balance(), the function the app's saves call,
+-- committing after each account.
+--
+-- scripts/update-account-balance-history.sql makes the same call for
+-- init-script, from a different image, which is why both files exist.
+--
+-- The procedure COMMITs, so the CALL must run outside a transaction block:
+-- `psql -f` runs in autocommit, but `psql -1` (single transaction) fails it.
+-- ON_ERROR_STOP makes a failed CALL a non-zero exit, which psql -f otherwise
+-- reports as success.
 -- ============================================
 
-WITH date_series AS (
-    SELECT generate_series(
-        (SELECT MIN(DATE(transaction_date)) FROM transactions),
-        CURRENT_DATE,
-        INTERVAL '1 day'
-    )::DATE AS balance_date
-),
+\set ON_ERROR_STOP on
 
-account_dates AS (
-    SELECT a.account_id, d.balance_date
-    FROM accounts a
-    CROSS JOIN date_series d
-    WHERE (a.opened_date IS NULL OR a.opened_date <= d.balance_date)
-      AND (a.closed_date IS NULL OR a.closed_date > d.balance_date)
-),
-
-daily_transactions AS (
-    SELECT
-        account_id,
-        DATE(transaction_date) AS balance_date,
-        SUM(amount) AS daily_balance
-    FROM transactions
-    GROUP BY account_id, DATE(transaction_date)
-),
-
-daily_with_zeros AS (
-    SELECT
-        ad.account_id,
-        ad.balance_date,
-        COALESCE(dt.daily_balance, 0) AS daily_balance
-    FROM account_dates ad
-    LEFT JOIN daily_transactions dt
-        ON ad.account_id = dt.account_id
-       AND ad.balance_date = dt.balance_date
-),
-
-final_balances AS (
-    SELECT
-        account_id,
-        balance_date,
-        daily_balance,
-        SUM(daily_balance) OVER (
-            PARTITION BY account_id
-            ORDER BY balance_date
-            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-        ) AS cumulative_balance
-    FROM daily_with_zeros
-)
-
-INSERT INTO account_balance_history (account_id, balance_date, daily_balance, cumulative_balance)
-SELECT account_id, balance_date, daily_balance, cumulative_balance
-FROM final_balances
-ON CONFLICT (account_id, balance_date)
-DO UPDATE
-SET daily_balance = EXCLUDED.daily_balance,
-    cumulative_balance = EXCLUDED.cumulative_balance;
+CALL rebuild_all_account_balances();
