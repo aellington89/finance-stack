@@ -305,11 +305,11 @@ finance-stack/
 │   └── seeds/                            # Applied by the `migrate` Compose service after migrations
 │       ├── shared-lookups.sql            # account_type_categories + transaction_types (both DBs, every run — must stay additive, #187)
 │       ├── finances-test-mock-data.sql   # account_types, transaction_categories, accounts, ~400 txns (Finances_Test only)
-│       └── rebuild-balance-history.sql   # Balance history rebuild for Finances_Test post-seed
+│       └── rebuild-balance-history.sql   # CALLs rebuild_all_account_balances() for Finances_Test post-seed
 └── scripts/
     ├── Dockerfile                           # finance-backup image (FROM postgres — pg_dump must match the server) (#224)
     ├── build.sh                             # Stamped local build of all four images
-    ├── update-account-balance-history.sql   # Balance history rebuild script (manual / --profile init) — baked at /scripts
+    ├── update-account-balance-history.sql   # CALLs rebuild_all_account_balances() (manual / --profile init) — baked at /scripts
     ├── backup.sh                            # Scheduled pg_dump with retention pruning (pg-backup service) — baked at /scripts
     ├── restore.sh                           # Restore a dump into a clean database (#122) — baked at /scripts
     ├── check-deploy-parity.sh               # CI gate: deploy/compose.yml still matches docker-compose.yml (#227)

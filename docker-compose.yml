@@ -152,7 +152,10 @@ services:
       com.finance-stack.description: "One-shot Drizzle migration + seed runner"
 
   # One-shot job: runs update-account-balance-history.sql after postgres is healthy,
-  # then exits. Rebuilds the account_balance_history table with fresh cumulative balances.
+  # then exits. The repair tool: it CALLs rebuild_all_account_balances() (migration 0014),
+  # which rebuilds every account's balance history one account at a time, under each
+  # account's rebuild lock, committing after each (#394, #465). The procedure comes from
+  # migrate, so run `up` (which runs migrate) before this against a new image.
   # Behind the "init" profile — only runs when explicitly requested:
   #   docker compose --profile init run --rm init-script
   init-script:

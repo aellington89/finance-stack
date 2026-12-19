@@ -8,6 +8,7 @@ import {
   duplicateTransaction,
   deleteTransaction,
 } from "@/lib/actions/transaction";
+import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
 
 function makeFormData(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -271,6 +272,48 @@ describe("updateTransaction", () => {
     expect(primaryHistory.length).toBeGreaterThan(0);
   });
 
+  // Issue #394: the rebuild replaces the account's history, so the days before
+  // the new date don't keep the moved transaction's old running balance.
+  it("leaves no history before the new date when an account's only transaction moves later", async () => {
+    const transactionId = await seedTransaction({
+      accountId: testAccountId,
+      amount: "300.00",
+      date: "2024-03-15",
+    });
+    const fields = {
+      transactionDescription: "Seed",
+      amount: "300.00",
+      accountId: String(testAccountId),
+      transactionTypeId: "1",
+      transactionCategoryId: "1",
+    };
+
+    // Build history from the original date first, through a real save.
+    const first = await updateTransaction(
+      emptyState,
+      makeFormData({ ...fields, transactionId: String(transactionId), transactionDate: "2024-03-15" })
+    );
+    expect(first.success).toBe(true);
+    const built = await db
+      .select({ balanceDate: accountBalanceHistory.balanceDate })
+      .from(accountBalanceHistory)
+      .where(eq(accountBalanceHistory.accountId, testAccountId));
+    expect(built.some((row) => row.balanceDate === "2024-03-15")).toBe(true);
+
+    const moved = await updateTransaction(
+      emptyState,
+      makeFormData({ ...fields, transactionId: String(transactionId), transactionDate: "2024-03-20" })
+    );
+    expect(moved.success).toBe(true);
+
+    const history = await db
+      .select({ balanceDate: accountBalanceHistory.balanceDate })
+      .from(accountBalanceHistory)
+      .where(eq(accountBalanceHistory.accountId, testAccountId));
+    expect(history.length).toBeGreaterThan(0);
+    expect(history.filter((row) => row.balanceDate < "2024-03-20")).toEqual([]);
+  });
+
   it("returns validation errors when amount is invalid", async () => {
     const transactionId = await seedTransaction({ accountId: testAccountId });
 
@@ -396,15 +439,14 @@ describe("deleteTransaction", () => {
       amount: "100.00",
     });
 
-    // Confirm there's balance history first.
+    // seedTransaction writes no history, so build it first: otherwise the
+    // empty result below holds whether or not the delete clears anything.
+    await db.transaction((tx) => rebuildAccountBalance(tx, testAccountId));
     const before = await db
       .select()
       .from(accountBalanceHistory)
       .where(eq(accountBalanceHistory.accountId, testAccountId));
-    // Note: the seedTransaction helper doesn't trigger rebuildAccountBalance,
-    // so before may be empty. Force a rebuild via submitTransaction first
-    // would be heavyweight — instead, ensure the post-delete state is clean.
-    void before;
+    expect(before.length).toBeGreaterThan(0);
 
     const fd = makeFormData({ transactionId: String(transactionId) });
     const result = await deleteTransaction(emptyState, fd);
