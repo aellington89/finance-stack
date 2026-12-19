@@ -321,9 +321,11 @@ describe("rebuild_all_account_balances's locking (Issues #394, #465)", () => {
     });
     await saveRebuilt.wait;
 
-    // Without the lock the full run would sum this account from a snapshot
-    // without the save's row, wait only on the save's balance rows, and then
-    // overwrite them with 50 once the save committed (#465).
+    // The lockWaiters check below is what guards #465 here, not the balance.
+    // Without the lock the balance would still come out right: the function's
+    // DELETE waits on the save's balance rows, and its INSERT takes a fresh
+    // snapshot that sees the save's row. Only the old single-statement upsert
+    // summed from a stale snapshot and overwrote the save's rows with 50.
     const run = callRebuildAll();
     let lockWaiters: number;
     try {
