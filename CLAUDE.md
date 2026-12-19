@@ -39,9 +39,12 @@ with the shared dev process (Dev process, below).
 - The verify command lints no shell: CI's `backup-smoke` is the one shellcheck run, over the
   list in `.github/workflows/backup-smoke.yml`. Run `shellcheck` on a changed script before
   pushing (the `koalaman/shellcheck:stable` image works); in PR #507 it sat red for five pushes.
-- A write that changes several accounts rebuilds them with `rebuildAccountBalances`, which
-  locks them in ascending id order; a hand-rolled loop over `rebuildAccountBalance` can
-  deadlock (`app/lib/queries/rebuild-balance.ts`, Issue #463).
+- Every balance rebuild runs the definer function `rebuild_account_balance()` (ADR 0010: a
+  change to it changes the importer's privileges). Several accounts go through
+  `rebuildAccountBalances`, in ascending id order, or a hand-rolled loop can deadlock (Issue
+  #463). The function's `SET lock_timeout` beats a caller's, so a test shortens it with `ALTER
+  FUNCTION` in a transaction it rolls back. psycopg2 raises its 55P03 as an `OperationalError`,
+  so `poll.py` checks `LockNotAvailable` before `is_connection_error` (Issue #394).
 - A guard against deleting a parent with `ON DELETE CASCADE` children runs inside the delete's
   transaction, after `FOR UPDATE` on the parent; a save of a child locks the parent `FOR NO KEY
   UPDATE`, since `FOR UPDATE` blocks the `FOR KEY SHARE` every other child's FK write takes
@@ -91,16 +94,13 @@ with the shared dev process (Dev process, below).
 - A `<ul>` gets `role="list"`: Tailwind's preflight removes its bullets, and VoiceOver in Safari
   then drops the list (`budget-progress-card.tsx`, PR #558). `balance-transfers-card.tsx`'s
   list and the vendored sidebar's `SidebarMenu` and `SidebarMenuSub` still lack it.
-- Text made `truncate` that used to overflow freely gets `px-0.5`, or `overflow: hidden` clips
-  an antialiased pixel off its first or last letter; only a pixel comparison shows it
-  (`GaugeBadge`'s title, PR #558).
-- An integration test that reads `audit_log` filters on a watermark from `maxAuditId()`, taken
-  before the action; `row_pk` alone matches stale rows once a test database reuses ids
-  (`app/tests/integration/audit-watermark.ts`, PR #486).
+- Text newly made `truncate` gets `px-0.5`, or `overflow: hidden` clips an antialiased pixel off
+  its first or last letter, which only a pixel comparison shows (`GaugeBadge`'s title, PR #558).
+- An integration test that reads `audit_log` filters on a `maxAuditId()` watermark taken before
+  the action; `row_pk` alone matches stale rows once ids are reused (`audit-watermark.ts`, PR #486).
 - A transaction read that needs no joined name reads `transactions`, not `v_transactions_full`,
-  through the one `buildWhereClause(filters, source)`. It matches the view only while every
-  inner join there follows a `NOT NULL` foreign key, which
-  `app/tests/integration/queries/transactions.test.ts` checks (Issue #146).
+  through the one `buildWhereClause(filters, source)`. It matches the view only while every inner
+  join there follows a `NOT NULL` foreign key (`queries/transactions.test.ts` checks, Issue #146).
 - `Finances_Test` keeps what a `dev:verify` walk-through writes. A suite for a table nothing seeds
   empties it in `beforeEach`, ahead of any `maxAuditId()` watermark, rather than assuming it
   empty (`budget_totals` in `actions/budget.test.ts`, PR #571). One that sums the whole database

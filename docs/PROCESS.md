@@ -41,12 +41,19 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       445 and shipped 387 and 484. A part that adds a new
       keyboard-operable control counts it on its own, with its focus tests, at about 350:
       #544's Part 2 mirrored #558's 404, planned 420, and opened at 590 (the nav and its test
-      were 338) before review's focus fix took it to 807.
+      were 338) before review's focus fix took it to 807. A part whose criteria are lock,
+      race, or rollback cases runs two to three lines of test per line of code, since each case
+      needs a second connection and a fixture with something to lose: #394 planned 600, 380
+      and 340 and shipped 744 (besides the generated snapshot), 444 and 553, and its importer
+      tests came to 370 lines against 180.
 - [ ] A change to when something shows, or what it says, lists every sentence of its guide topic
       that states the old rule, found by searching the topic for the thing's name, not only the
       lines the spec happened to cite. #555's plan named two lines, and both reviews of its Part
       2 found two more that had gone false ("The card doesn't appear until a category has had a
-      budget.", PR #574).
+      budget.", PR #574). The same goes for what a test suite needs to run: #394's Part 3 added
+      `test_balance_rebuild.py` to docs/testing.md's table, while the prose under it still said
+      the admin URL was optional, so following it gave a green run that skipped the new tests
+      (PR #590).
 
 ## Definition of Done additions
 
@@ -95,6 +102,12 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   absent in that state's existing tests: they find the old line with `getByText`, which still
   passes with both printed (`queryByText(/^No category budgets/)` in
   `budget-progress-card.test.tsx`, PR #574, where dropping `total !== null` passed all 28 tests).
+- A test that asserts rows were removed, or left unchanged, first asserts they were there: a
+  `before` that is empty passes whether the code runs or not. #394 shipped four such checks
+  across two PRs (a delete test whose seed wrote no history, PR #589; two importer tests whose
+  account had none, PR #590). Remove the call or the lock under test and see which assertion
+  fails, and let a comment name only that one: PR #587's comment credited a balance check
+  with guarding #465, where only the lock-waiter count did.
 
 ### Accessibility
 
