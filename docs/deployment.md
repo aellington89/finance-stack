@@ -96,10 +96,10 @@ profile too, and is run with `run --rm`.
 - **`caddy` is opt-in**, even though on a deployment host it is the supported
   way in from elsewhere: it needs `PUBLIC_HOSTNAME` and ports 80 and 443, so it
   would fail on every fresh install that has neither.
-- **`init-script` stays.** It is the only full rebuild of `Finances` balance
-  history, because `migrate` rebuilds `Finances_Test` only. The importer can
-  append to `transactions` and nothing else, so **an import does not show up in
-  any balance, net worth figure or drilldown until `init-script` has run**. See
+- **`init-script` stays, as the repair tool.** It is the only full rebuild of
+  `Finances` balance history, because `migrate` rebuilds `Finances_Test` only.
+  Nothing has to run it: the app and the importer rebuild the accounts they
+  write as they write them (Issue #394). Run it when balances look wrong. See
   [Balance history](database.md#balance-history).
 - **There is no `dev` or `prod` profile.** The two environments differ in where
   images come from and in how `finance-app` binds, and the two compose files

@@ -10,13 +10,7 @@ Unmatched fields are still a hard failure for the file they occur in — there a
 
 The `importer/poll.py` dispatcher is committed to the repo. The `importer/parsers/` directory and `imports/` drop folder are gitignored — parser logic is user-specific since the field mapping depends on how you categorize your transactions.
 
-**Imported transactions don't show up in balances on their own.** The importer appends to `transactions` and can write nothing else, so the balance history that net worth, account balances and every drilldown read is not updated by an import. Run the rebuild after importing:
-
-```bash
-docker compose --profile init run --rm init-script
-```
-
-The transactions list shows imported rows straight away; only the balances wait for the rebuild. See [Balance history](database.md#balance-history).
+**An import updates balances in the same transaction as its rows** (Issue #394). Once the parser returns, and before the file is recorded as imported, the dispatcher rebuilds the balance history of every account the new rows name, as `account_id` or `related_account_id`, through the database function `rebuild_account_balance()`. The rows, their balances and the `import_log` row commit together, or none of them do. Net worth, account balances and every drilldown show an import as soon as it's logged, and parsers need do nothing for it. `init-script` is only for repair. See [Balance history](database.md#balance-history).
 
 ## The image
 
@@ -86,6 +80,15 @@ The full traceback is in the container log (`docker compose logs importer`); `er
 - **Fix the parser, then restart the importer.** The first sweep after a restart retries everything currently quarantined, on the assumption that a restart is what a parser change looks like. Later sweeps leave it alone, so a permanently bad file is not re-parsed every 60 seconds forever.
 
 Because `import_log` is append-only, a file that failed and then succeeded keeps both rows — the newest row is the one that describes where it stands.
+
+**A busy balance rebuild skips the file and quarantines nothing.** An account's rebuild waits at most 15 seconds for its lock, which an app save to that account or the full rebuild may hold. Past that, the importer rolls the file's rows back, records nothing, logs `Skipping <file>: the balance rebuild lock for account <id> was busy, so nothing was imported. The next poll retries it.`, and moves on. The next poll imports it. An app save holds the lock only for its own transaction, and the full rebuild commits after each account, so neither keeps it for 15 seconds. A line that repeats poll after poll means some session holds `pg_advisory_xact_lock(463001, <id>)` in a transaction it hasn't ended. To find it, replace `<id>` with the account id from the log line:
+
+```sql
+SELECT a.pid, a.usename, a.application_name, a.state, a.xact_start, a.query
+FROM pg_locks l
+JOIN pg_stat_activity a USING (pid)
+WHERE l.locktype = 'advisory' AND l.classid = 463001 AND l.objid = <id> AND l.granted;
+```
 
 **A dropped database connection is not a parser failure** and quarantines nothing. The poller abandons the cycle, reconnects with exponential backoff (from `POLL_INTERVAL`, doubling to a 15-minute ceiling), and picks up where it left off. This distinction is why a Postgres restart no longer poisons the whole drop folder.
 

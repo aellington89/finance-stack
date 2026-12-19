@@ -1,6 +1,6 @@
 # 0010. Balance history is rebuilt by one definer function that every writer calls
 
-Date: 2026-12-18 · Status: Proposed · Issue: #394
+Date: 2026-12-18 · Status: Accepted · Issue: #394
 
 ## Context
 

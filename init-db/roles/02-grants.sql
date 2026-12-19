@@ -22,7 +22,7 @@
 --                     sequences, and EXECUTE on rebuild_account_balance(integer).
 --   finance_importer  SELECT+INSERT on transactions and on import_log, SELECT
 --                     on the three lookup tables it resolves FKs against, and
---                     nothing else.
+--                     EXECUTE on rebuild_account_balance(integer).
 --   finance_bi        SELECT on the eleven core base tables and the four views.
 --                     Nothing on users or audit_log — that exclusion is the
 --                     whole point of the role existing (#249).
@@ -152,6 +152,14 @@ SELECT format('GRANT USAGE, SELECT ON SEQUENCE %s TO finance_importer',
               pg_get_serial_sequence('transactions', 'transaction_id'))\gexec
 SELECT format('GRANT USAGE, SELECT ON SEQUENCE %s TO finance_importer',
               pg_get_serial_sequence('import_log', 'import_id'))\gexec
+
+-- An import rebuilds the balance history of the accounts it touched, in the
+-- file's own transaction (Issue #394, ADR 0010). The function is SECURITY
+-- DEFINER and recomputes only from `transactions`, which this role can already
+-- read, so it can ask for a rebuild but can't choose a value written. A grant
+-- of INSERT or UPDATE on account_balance_history would let it write any
+-- balance, which is why it holds none.
+GRANT EXECUTE ON FUNCTION rebuild_account_balance(integer) TO finance_importer;
 
 -- ── finance_bi — Metabase when questions are built on base tables ─────────
 -- The one role Metabase authenticates as against Finances. A stricter

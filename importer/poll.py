@@ -41,6 +41,12 @@ reports the container unhealthy once that file goes stale. A hung parser goes
 stale, and so does a loop that fails every cycle: a failed cycle never gets its
 closing beat, and the backoff between retries soon outgrows the limit. See
 heartbeat.py and docs/importer.md.
+
+An import also updates balances (issue #394). Before the file's transaction
+commits, the dispatcher rebuilds the balance history of every account the
+parser's rows name, through rebuild_account_balance(), so the rows and their
+balances land together or not at all. It lives here rather than in the parsers,
+so the process() contract is unchanged and every parser gets it.
 """
 
 import hashlib
@@ -86,6 +92,34 @@ SKIP_ERROR_TEXT_LIMIT = 200
 # can be told apart from a unique violation raised by a parser against its own
 # tables, which is a real error and must be quarantined like any other.
 DEDUP_INDEX = "idx_import_log_sha256_imported"
+
+# The balance rebuild's two reads (issue #394). The parser's rows are the ones
+# above the highest transaction id read before it ran: the sequence only hands
+# out larger values. A row the app commits meanwhile can be included too, which
+# costs only a redundant rebuild.
+MAX_TRANSACTION_ID_SQL = "SELECT COALESCE(MAX(transaction_id), 0) FROM transactions"
+TOUCHED_ACCOUNTS_SQL = (
+    "SELECT account_id FROM transactions WHERE transaction_id > %s "
+    "UNION "
+    "SELECT related_account_id FROM transactions "
+    "WHERE transaction_id > %s AND related_account_id IS NOT NULL"
+)
+
+
+class RebuildLockBusy(Exception):
+    """
+    An account's balance rebuild waited out its lock_timeout (SQLSTATE 55P03).
+
+    Something else holds the account's rebuild lock: an app save, or the full
+    rebuild. That is neither the file's fault nor a lost connection, so the
+    file is skipped and retried on the next poll. Raised in place of
+    psycopg2's LockNotAvailable, an OperationalError that would otherwise read
+    as a lost connection and abandon the whole cycle.
+    """
+
+    def __init__(self, account_id):
+        super().__init__(f"the balance rebuild lock for account {account_id} was busy")
+        self.account_id = account_id
 
 
 def sha256_file(filepath):
@@ -390,6 +424,35 @@ def record_failure(conn, import_type, file_name, sha256, error_text):
     conn.commit()
 
 
+def max_transaction_id(conn):
+    """The highest transaction id so far, read before a parser runs."""
+    with conn.cursor() as cur:
+        cur.execute(MAX_TRANSACTION_ID_SQL)
+        return cur.fetchone()[0]
+
+
+def rebuild_balances(conn, since_transaction_id):
+    """
+    Rebuild the balance history of every account the new rows name, as
+    account_id or related_account_id, inside the caller's transaction.
+
+    Ascending id order, the order the app's rebuildAccountBalances locks in, so
+    the two can't deadlock. rebuild_account_balance() is SECURITY DEFINER: it
+    writes with its owner's rights, and recomputes only from `transactions`, so
+    this role still can't choose a value it writes (ADR 0010). Returns the ids
+    rebuilt.
+    """
+    with conn.cursor() as cur:
+        cur.execute(TOUCHED_ACCOUNTS_SQL, (since_transaction_id, since_transaction_id))
+        account_ids = sorted(row[0] for row in cur.fetchall())
+        for account_id in account_ids:
+            try:
+                cur.execute("SELECT rebuild_account_balance(%s)", (account_id,))
+            except psycopg2.errors.LockNotAvailable as exc:
+                raise RebuildLockBusy(account_id) from exc
+    return account_ids
+
+
 def next_backoff(current, cap=BACKOFF_CAP_SECONDS):
     """Double the delay up to the cap. `max(current, 1)` so POLL_INTERVAL=0 still grows."""
     return min(max(current, 1) * 2, cap)
@@ -449,15 +512,35 @@ def process_file(
     retried = False
     while True:
         try:
+            # Read on every attempt: a retry below starts a new transaction.
+            since = max_transaction_id(conn)
             result = parser.process(filepath, conn, lookup_maps)
             # bool is an int in Python, and a parser returning True meaning "done"
             # must not be recorded as one row.
             row_count = result if isinstance(result, int) and not isinstance(result, bool) else None
+            # Before the log row and the commit, so the rows, their balances and
+            # the record of the import commit together (issue #394).
+            rebuilt = rebuild_balances(conn, since)
             record_success(conn, import_type, filename, sha256, row_count)
             conn.commit()
-            print(f"[{import_type}] Imported: {filename}", flush=True)
+            print(
+                f"[{import_type}] Imported: {filename} (balances rebuilt for "
+                f"{len(rebuilt)} account{'' if len(rebuilt) == 1 else 's'})",
+                flush=True,
+            )
             return "imported"
         except Exception as exc:
+            if isinstance(exc, RebuildLockBusy):
+                # Nothing is recorded, so the next poll imports the file. Not
+                # quarantined: the file was never the problem.
+                conn.rollback()
+                print(
+                    f"[{import_type}] Skipping {filename}: {exc}, so nothing was "
+                    f"imported. The next poll retries it.",
+                    flush=True,
+                )
+                return "skipped"
+
             if is_connection_error(exc):
                 raise
 

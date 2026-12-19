@@ -114,7 +114,7 @@ Record money coming in or going out of an account, when it isn't imported from a
 **Good to know**
 
 - Balances update as soon as you save.
-- Transactions the importer adds reach your balances only after the balance rebuild runs
+- Transactions the importer adds reach your balances as soon as it imports their file
   ([Importer](importer.md)).
 - What "today" means for a date is the database server's date, which can turn over in the
   evening where you are ([Database](database.md#recurring-transactions)).
