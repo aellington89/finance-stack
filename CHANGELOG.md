@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Migration:** backward-compatible
 
+### Security
+
+- **shadow's `passwd` and `login.defs` in `finance-backup` move to Debian's fixed packages at build time, clearing CVE-2026-150246.** ([PR #588](https://github.com/aellington89/finance-stack/pull/588)) The HIGH advisory is a local privilege escalation in shadow's account tools: they read any argument that begins with `--prefix=` as their filesystem prefix, so a process that passes an attacker's string to `usermod` can, with a symlink race, overwrite `/etc/passwd`. Debian fixed it in 1:4.17.5-0+deb13u1, but `postgres:18.6` still carries 1:4.17.4-2, so re-running the scan couldn't clear it, and the `image` check failed on every PR. `scripts/Dockerfile` now takes `passwd` and `login.defs` from trixie-security in the layer that already takes zlib, krb5, zstd, OpenSSL and glibc, and the build fails unless each fixed version arrived. Only those packages move, so `pg_dump` stays version-matched to the server.
+- **`vite` moves from 8.3.5 to 8.4.4, clearing [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) / CVE-2026-140097.** ([PR #588](https://github.com/aellington89/finance-stack/pull/588)) The CRITICAL advisory lets a network-exposed Vite dev server run remote code, and covers 8.3.0 through 8.3.6. Vite reaches the tree only through `vitest` and `vite-tsconfig-paths`, and nothing in the stack serves it, but `finance-migrate` copies the full `node_modules`. So the advisory failed the build-time audit gate and that image's Trivy scan on every PR, alongside the shadow finding above, and neither fix could pass CI without the other. `npx -y npm@11 update vite` moves it within their ranges. The lockfile diff is vite and its dependencies (`rolldown` and its bindings, `@rolldown/pluginutils`, `@oxc-project/types`, and the Windows-only `napi-windows-process-start-time`), the same change as Dependabot's [#585](https://github.com/aellington89/finance-stack/pull/585).
+
 ## [1.8.0] - 2026-12-11
 
 **Migration:** backward-compatible

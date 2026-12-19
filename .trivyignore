@@ -83,6 +83,9 @@
 # trixie-security in the same layer. Nor was the glibc finding in finance-backup
 # (CVE-2026-136270 in libc6, libc-bin, libc-l10n and locales, 2.41-12+deb13u4,
 # DSA-6693-1): scripts/Dockerfile takes all four from trixie-security there too.
+# Nor was the shadow finding in finance-backup (CVE-2026-150246 in passwd and
+# login.defs, 1:4.17.4-2): scripts/Dockerfile takes both from trixie-security
+# the same way.
 #
 # EMPTIED ONCE BEFORE THAT, BECAUSE THE BASE CAUGHT UP. Before the apt entry,
 # this block held three entries from #352,
