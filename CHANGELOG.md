@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **shadow's `passwd` and `login.defs` in `finance-backup` move to Debian's fixed packages at build time, clearing CVE-2026-150246.** ([PR #TBD](https://github.com/aellington89/finance-stack/pull/TBD)) The HIGH advisory is a local privilege escalation in shadow's account tools: they read any argument that begins with `--prefix=` as their filesystem prefix, so a process that passes an attacker's string to `usermod` can, with a symlink race, overwrite `/etc/passwd`. Debian fixed it in 1:4.17.5-0+deb13u1, but `postgres:18.6` still carries 1:4.17.4-2, so re-running the scan couldn't clear it, and the `image` check failed on every PR. `scripts/Dockerfile` now takes `passwd` and `login.defs` from trixie-security in the layer that already takes zlib, krb5, zstd, OpenSSL and glibc, and the build fails unless each fixed version arrived. Only those packages move, so `pg_dump` stays version-matched to the server.
+
 ## [1.8.0] - 2026-12-11
 
 **Migration:** backward-compatible
