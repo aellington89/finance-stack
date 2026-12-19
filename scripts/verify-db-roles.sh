@@ -227,6 +227,11 @@ expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "SELECT users"    
 expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "SELECT audit_log"     "SELECT count(*) FROM audit_log"
 expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "SELECT a view"        "SELECT count(*) FROM v_transactions_full"
 expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "run the full balance rebuild" "$REBUILD_ALL"
+# An import rebuilds the accounts it touched through the definer function, the
+# only way it can write balance history (#394). The deny keeps it the only way.
+expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" allow "rebuild an account's balances" "BEGIN; ${REBUILD_ONE}; ROLLBACK"
+expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "INSERT balance history" \
+  "BEGIN; INSERT INTO account_balance_history (account_id, balance_date) SELECT min(account_id), CURRENT_DATE FROM accounts; ROLLBACK"
 
 
 # ── finance_bi — read-only analytics, never users or audit_log ────────────

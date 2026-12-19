@@ -31,6 +31,7 @@ DECLARE
     acct_seq text   := pg_get_serial_sequence('accounts', 'account_id');
     r        record;
     t        text;
+    msg      text;
 BEGIN
     -- ── Every login role in the cluster, not a list of three ──────────────
     -- This used to iterate a hand-maintained list of three role names, which is
@@ -230,6 +231,26 @@ BEGIN
     IF has_sequence_privilege('finance_importer', acct_seq, 'USAGE') THEN
         failures := failures || 'finance_importer has USAGE on the accounts sequence';
     END IF;
+    -- No UPDATE, DELETE or TRUNCATE on any table, a later one included, so a
+    -- bad parser can only ever add rows. The checks above name some tables;
+    -- this covers every other, and skips a failure they already listed
+    -- (Issue #394).
+    FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
+    LOOP
+        FOREACH t IN ARRAY ARRAY['UPDATE', 'DELETE', 'TRUNCATE']
+        LOOP
+            msg := format('finance_importer can %s %s', t, r.tablename);
+            IF has_table_privilege('finance_importer', format('public.%I', r.tablename), t)
+               AND msg <> ALL (failures) THEN
+                failures := failures || msg;
+            END IF;
+        END LOOP;
+    END LOOP;
+    -- Balance history is written only through rebuild_account_balance(), which
+    -- recomputes it from transactions. A direct write would let it set any value.
+    IF has_table_privilege('finance_importer', 'account_balance_history', 'INSERT') THEN
+        failures := failures || 'finance_importer can INSERT account_balance_history'::text;
+    END IF;
 
     -- ── finance_bi: the core tables and views, never users or audit_log ───
     -- The exclusions are the reason this role exists rather than reusing
@@ -264,7 +285,7 @@ BEGIN
     -- ── The balance rebuild routines (Issue #394) ─────────────────────────
     -- rebuild_account_balance(integer) is SECURITY DEFINER: it writes balance
     -- history with its owner's rights, so EXECUTE on it is a write. The app
-    -- holds it; finance_bi is read-only, so it must not. The full rebuild is the
+    -- and the importer hold it; finance_bi is read-only, so it must not. The full rebuild is the
     -- owner's alone. Resolved with to_regprocedure, so a missing routine is
     -- reported here rather than aborting the gate. A bare literal appended to
     -- the text[] is read as an array literal and aborts it too, hence ::text.
@@ -273,6 +294,9 @@ BEGIN
     ELSE
         IF NOT has_function_privilege('finance_app', 'rebuild_account_balance(integer)', 'EXECUTE') THEN
             failures := failures || 'finance_app cannot EXECUTE rebuild_account_balance(integer)'::text;
+        END IF;
+        IF NOT has_function_privilege('finance_importer', 'rebuild_account_balance(integer)', 'EXECUTE') THEN
+            failures := failures || 'finance_importer cannot EXECUTE rebuild_account_balance(integer)'::text;
         END IF;
         IF has_function_privilege('finance_bi', 'rebuild_account_balance(integer)', 'EXECUTE') THEN
             failures := failures || 'finance_bi can EXECUTE rebuild_account_balance(integer)'::text;
