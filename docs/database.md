@@ -521,9 +521,11 @@ The long-running services do **not** connect as the `postgres` superuser (Issue 
 
 | Role | Used by | Privileges |
 |---|---|---|
-| `finance_app` | `finance-app` | `SELECT`/`INSERT`/`UPDATE`/`DELETE` on every table **except `users` and `audit_log`, which are `SELECT`-only**; `SELECT` on the views; `USAGE` on the sequences |
+| `finance_app` | `finance-app` | `SELECT`/`INSERT`/`UPDATE`/`DELETE` on every table **except `users` and `audit_log`, which are `SELECT`-only**; `SELECT` on the views; `USAGE` on the sequences; `EXECUTE` on `rebuild_account_balance(integer)` |
 | `finance_importer` | `importer` | `SELECT` + `INSERT` on `transactions` and on `import_log`; `SELECT` on `accounts`, `transaction_categories`, `transaction_types`. No `UPDATE`, no `DELETE` |
 | `finance_bi` | Metabase's Finances connection | `SELECT` on the eleven core base tables and the four views. **Nothing on `users` or `audit_log`**, and no write anywhere |
+
+**The balance rebuild routines** (Issue #394, [0010](decisions/0010-balance-history-is-rebuilt-by-one-definer-function.md)). `rebuild_account_balance(integer)` is `SECURITY DEFINER`: it rewrites an account's balance history with its owner's rights, so `EXECUTE` on it is a write, and `finance_bi` doesn't hold it. Postgres grants `EXECUTE` on a new function to `PUBLIC`, so the migration and `02-grants.sql` both revoke it. Only `POSTGRES_USER` can run the full rebuild, `rebuild_all_account_balances()`.
 
 **What `finance_bi` deliberately does *not* get is `users` and `audit_log`.** Reusing `finance_app` would have served the same questions — it already holds `SELECT` on everything — but it can read `users.password_hash`, and Metabase permits native SQL, so hiding a table in its admin UI is a display setting rather than a privilege boundary (Issue #249).
 

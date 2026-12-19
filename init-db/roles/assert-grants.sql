@@ -261,6 +261,48 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- ── The balance rebuild routines (Issue #394) ─────────────────────────
+    -- rebuild_account_balance(integer) is SECURITY DEFINER: it writes balance
+    -- history with its owner's rights, so EXECUTE on it is a write. The app
+    -- holds it; finance_bi is read-only, so it must not. The full rebuild is the
+    -- owner's alone. Resolved with to_regprocedure, so a missing routine is
+    -- reported here rather than aborting the gate. A bare literal appended to
+    -- the text[] is read as an array literal and aborts it too, hence ::text.
+    IF to_regprocedure('rebuild_account_balance(integer)') IS NULL THEN
+        failures := failures || 'function rebuild_account_balance(integer) does not exist'::text;
+    ELSE
+        IF NOT has_function_privilege('finance_app', 'rebuild_account_balance(integer)', 'EXECUTE') THEN
+            failures := failures || 'finance_app cannot EXECUTE rebuild_account_balance(integer)'::text;
+        END IF;
+        IF has_function_privilege('finance_bi', 'rebuild_account_balance(integer)', 'EXECUTE') THEN
+            failures := failures || 'finance_bi can EXECUTE rebuild_account_balance(integer)'::text;
+        END IF;
+    END IF;
+    IF to_regprocedure('rebuild_all_account_balances()') IS NULL THEN
+        failures := failures || 'procedure rebuild_all_account_balances() does not exist'::text;
+    ELSE
+        FOREACH t IN ARRAY ARRAY['finance_app', 'finance_importer', 'finance_bi']
+        LOOP
+            IF has_function_privilege(t, 'rebuild_all_account_balances()', 'EXECUTE') THEN
+                failures := failures || format('%s can EXECUTE rebuild_all_account_balances()', t);
+            END IF;
+        END LOOP;
+    END IF;
+    -- Postgres grants EXECUTE on a new function to PUBLIC, and a NULL proacl
+    -- means exactly that default. Read from the ACL itself, since
+    -- has_function_privilege() can't name PUBLIC apart from a role.
+    FOR r IN
+        SELECT p.oid::regprocedure AS routine
+        FROM pg_proc p
+        WHERE p.oid IN (to_regprocedure('rebuild_account_balance(integer)'),
+                        to_regprocedure('rebuild_all_account_balances()'))
+          AND (p.proacl IS NULL
+               OR EXISTS (SELECT 1 FROM aclexplode(p.proacl) a
+                          WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'))
+    LOOP
+        failures := failures || format('PUBLIC holds EXECUTE on %s', r.routine);
+    END LOOP;
+
     -- ── PUBLIC holds nothing on this database ─────────────────────────────
     IF has_database_privilege('public', db, 'CONNECT') THEN
         failures := failures || format('PUBLIC still has CONNECT on %s', db);
