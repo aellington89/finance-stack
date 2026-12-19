@@ -378,6 +378,91 @@ def test_unreadable_file_is_skipped_not_quarantined(
     assert "cannot read" in capsys.readouterr().out
 
 
+
+# ── the balance rebuild (issue #394) ──────────────────────────────────────
+
+
+def test_the_touched_accounts_are_rebuilt_in_id_order_before_the_commit(
+    monkeypatch, drop_folder
+):
+    # In the file's own transaction, after the parser and before the log row,
+    # so an import and its balances commit together. Ascending, because that is
+    # the order the app locks accounts in, and two writers taking them in
+    # different orders could deadlock.
+    conn = FakeConn(fetchone_result=None, touched_accounts=(7, 3))
+
+    class RecordingParser(FakeParser):
+        def process(self, filepath, conn_, lookup_maps):
+            conn_.note("parser")
+            return super().process(filepath, conn_, lookup_maps)
+
+    stats = run_sweep(monkeypatch, RecordingParser(), drop_folder("march.pdf"), conn)
+
+    assert stats == {"imported": 1, "skipped": 0, "failed": 0}
+    assert conn.rebuilds == [3, 7]
+    assert has_run(
+        conn.verbs, ["parser", "SELECT", "SELECT", "SELECT", "INSERT", "commit"]
+    ), conn.verbs
+
+
+def test_the_rebuild_reads_rows_above_the_id_taken_before_the_parser(
+    monkeypatch, drop_folder
+):
+    # The parser's rows all have higher ids than the maximum read before it
+    # runs, which is how the dispatcher finds them without the parser saying.
+    conn = FakeConn(fetchone_result=None, max_transaction_id=41)
+    run_sweep(monkeypatch, FakeParser(), drop_folder("march.pdf"), conn)
+
+    reads = [params for sql, params in conn.executed if "related_account_id" in sql]
+    assert reads == [(41, 41)], conn.executed
+
+
+def test_the_import_line_says_how_many_accounts_were_rebuilt(
+    monkeypatch, drop_folder, capsys
+):
+    conn = FakeConn(fetchone_result=None, touched_accounts=(3, 7))
+    run_sweep(monkeypatch, FakeParser(), drop_folder("march.pdf"), conn)
+
+    assert (
+        "[paystubs] Imported: march.pdf (balances rebuilt for 2 accounts)"
+        in capsys.readouterr().out
+    )
+
+
+def test_a_busy_rebuild_lock_skips_the_file_for_the_next_poll(
+    monkeypatch, drop_folder, capsys
+):
+    # psycopg2 maps SQLSTATE 55P03 to an OperationalError subclass, which would
+    # otherwise read as a lost connection and abandon the whole cycle. It is
+    # neither that nor the file's fault: something else holds the account's
+    # lock. So nothing is recorded, and the next poll imports the file.
+    conn = FakeConn(
+        fetchone_result=None,
+        touched_accounts=(3,),
+        rebuild_error=psycopg2.errors.LockNotAvailable("lock timeout"),
+    )
+    stats = run_sweep(monkeypatch, FakeParser(), drop_folder("march.pdf"), conn)
+
+    assert stats == {"imported": 0, "skipped": 1, "failed": 0}
+    assert "rollback" in conn.verbs
+    assert "INSERT" not in conn.verbs
+    assert "commit" not in conn.verbs
+    assert "account 3" in capsys.readouterr().out
+
+
+def test_any_other_rebuild_failure_quarantines_the_file(monkeypatch, drop_folder):
+    # The rows and their rebuild roll back together, as a parser failure does.
+    conn = FakeConn(
+        fetchone_result=None,
+        touched_accounts=(3,),
+        rebuild_error=psycopg2.errors.InsufficientPrivilege("permission denied"),
+    )
+    stats = run_sweep(monkeypatch, FakeParser(), drop_folder("march.pdf"), conn)
+
+    assert stats == {"imported": 0, "skipped": 0, "failed": 1}
+    assert has_run(conn.verbs, ["rollback", "INSERT", "commit"]), conn.verbs
+
+
 # ── the two orderings that only fail silently ─────────────────────────────
 
 
@@ -395,7 +480,9 @@ def test_the_log_row_commits_with_the_parsers_work(monkeypatch, drop_folder):
 
     run_sweep(monkeypatch, RecordingParser(), drop_folder("march.pdf"), conn)
 
-    assert has_run(conn.verbs, ["parser", "INSERT", "commit"]), conn.verbs
+    # The SELECT is the balance rebuild's read of the accounts the parser's rows
+    # touched (issue #394). It touched none here, so nothing is rebuilt.
+    assert has_run(conn.verbs, ["parser", "SELECT", "INSERT", "commit"]), conn.verbs
 
 
 def test_connect_releases_the_lookup_snapshot(monkeypatch):

@@ -24,6 +24,11 @@ class FakeCursor:
 
     def __init__(self, conn):
         self.conn = conn
+        # The answer to the statement just run, when it is one of the balance
+        # rebuild's own queries (issue #394). Those are answered from FakeConn's
+        # rebuild settings rather than from fetchone_result or the fetchall
+        # queue, so a test about something else never has to account for them.
+        self.answer = None
 
     def __enter__(self):
         return self
@@ -34,11 +39,22 @@ class FakeCursor:
     def execute(self, sql, params=None):
         self.conn.calls.append(("execute", sql.strip().split()[0].upper()))
         self.conn.executed.append((sql, params))
+        self.answer = None
+        if "MAX(transaction_id)" in sql:
+            self.answer = [(self.conn.max_transaction_id,)]
+        elif "related_account_id" in sql:
+            self.answer = [(account_id,) for account_id in self.conn.touched_accounts]
+        elif "rebuild_account_balance" in sql and self.conn.rebuild_error is not None:
+            raise self.conn.rebuild_error
 
     def fetchone(self):
+        if self.answer is not None:
+            return self.answer[0]
         return self.conn.fetchone_result
 
     def fetchall(self):
+        if self.answer is not None:
+            return self.answer
         # A queue when one is supplied, so load_lookup_maps() — which runs three
         # SELECTs of different shapes against one cursor — can be handed a
         # different result set per statement. Falls back to the single result,
@@ -55,10 +71,21 @@ class FakeConn:
     A psycopg2 connection stand-in that records the sequence of calls made
     against it. The call log is what lets the suite assert that the rollback
     precedes the failure record rather than merely that both happened.
+
+    The last three arguments answer the balance rebuild (issue #394):
+    `touched_accounts` are the ids the import's rows name, `max_transaction_id`
+    is the id read before the parser runs, and `rebuild_error` is raised by
+    every call to rebuild_account_balance().
     """
 
     def __init__(
-        self, fetchone_result=None, fetchall_result=None, fetchall_results=None
+        self,
+        fetchone_result=None,
+        fetchall_result=None,
+        fetchall_results=None,
+        touched_accounts=(),
+        max_transaction_id=0,
+        rebuild_error=None,
     ):
         self.closed = 0
         self.calls = []
@@ -67,6 +94,9 @@ class FakeConn:
         self.fetchall_result = fetchall_result or []
         # Consumed one statement at a time when set — see FakeCursor.fetchall.
         self.fetchall_results = fetchall_results
+        self.touched_accounts = touched_accounts
+        self.max_transaction_id = max_transaction_id
+        self.rebuild_error = rebuild_error
 
     def note(self, label):
         """Record a non-SQL event so it can be ordered against the statements."""
@@ -83,6 +113,15 @@ class FakeConn:
 
     def close(self):
         self.closed = 1
+
+    @property
+    def rebuilds(self):
+        """The account ids rebuild_account_balance() was called with, in order."""
+        return [
+            params[0]
+            for sql, params in self.executed
+            if "rebuild_account_balance" in sql
+        ]
 
     @property
     def verbs(self):
