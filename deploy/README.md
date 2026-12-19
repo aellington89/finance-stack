@@ -399,15 +399,9 @@ bundle — an install with none logs a warning per unmatched import type and is
 otherwise fine. See
 [Importer](https://github.com/aellington89/finance-stack/blob/master/docs/importer.md).
 
-**An import does not update balances on its own.** The importer can only append
-transactions, so net worth, account balances and the drilldowns show imported
-transactions only after the balance rebuild:
-
-```sh
-docker compose --profile init run --rm init-script
-```
-
-It is safe to run while the app is up, and as often as you like.
+**An import updates balances as it commits.** Net worth, account balances and
+the drilldowns show imported transactions as soon as the importer logs the file.
+The balance rebuild, below, is for repair only.
 
 ## Optional services
 
@@ -437,13 +431,15 @@ a Metabase version bump reaches the container. It also warns that the profile is
 undeclared, and names the `COMPOSE_PROFILES` value to add.
 
 One profile stays out of that list. `init` holds the balance rebuild, a one-shot
-job run on demand (see [Importing files](#importing-files)):
+job that repairs every account's balance history, run on demand when balances
+look wrong:
 
 ```sh
 docker compose --profile init run --rm init-script
 ```
 
-Listed in `COMPOSE_PROFILES`, it would rerun on every `up`.
+It is safe to run while the app is up, and as often as you like. Listed in
+`COMPOSE_PROFILES`, it would rerun on every `up`.
 
 ## Troubleshooting
 

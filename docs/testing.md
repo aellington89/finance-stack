@@ -213,6 +213,7 @@ pytest tests
 | `tests/test_poll.py` | The dispatch loop — dedup, quarantine, backoff, error classification, the lookup preflight, the heartbeat and its healthcheck | No |
 | `tests/test_lookups.py` | Name-based PK resolution — missing rows, ambiguous names, last-4 collisions | No |
 | `tests/test_import_log.py` | The `import_log` constraints and the importer's privileges | Yes (`Finances_Test`) |
+| `tests/test_balance_rebuild.py` | That an import rebuilds the balances of every account it touched, rolls them back with a failed file, and skips a file whose rebuild lock is busy | Yes (`Finances_Test`, and `ADMIN_DATABASE_URL`) |
 | `tests/test_lookups_live.py` | That the lookup maps match the schema, and that no two reference rows share a name | Yes (`Finances_Test`) |
 
 The integration half is **skipped, not failed**, when `IMPORTER_DATABASE_URL` is
