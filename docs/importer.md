@@ -81,7 +81,14 @@ The full traceback is in the container log (`docker compose logs importer`); `er
 
 Because `import_log` is append-only, a file that failed and then succeeded keeps both rows — the newest row is the one that describes where it stands.
 
-**A busy balance rebuild skips the file and quarantines nothing.** An account's rebuild waits at most 15 seconds for its lock, which an app save to that account or the full rebuild may hold. Past that, the importer rolls the file's rows back, records nothing, logs `Skipping <file>: the balance rebuild lock for account <id> was busy, so nothing was imported. The next poll retries it.`, and moves on. The next poll imports it. A line that repeats poll after poll means something keeps that account's lock: look for a long-running `init-script`, or a session holding it in `pg_stat_activity`.
+**A busy balance rebuild skips the file and quarantines nothing.** An account's rebuild waits at most 15 seconds for its lock, which an app save to that account or the full rebuild may hold. Past that, the importer rolls the file's rows back, records nothing, logs `Skipping <file>: the balance rebuild lock for account <id> was busy, so nothing was imported. The next poll retries it.`, and moves on. The next poll imports it. An app save holds the lock only for its own transaction, and the full rebuild commits after each account, so neither keeps it for 15 seconds. A line that repeats poll after poll means some session holds `pg_advisory_xact_lock(463001, <id>)` in a transaction it hasn't ended. To find it, replace `<id>` with the account id from the log line:
+
+```sql
+SELECT a.pid, a.usename, a.application_name, a.state, a.xact_start, a.query
+FROM pg_locks l
+JOIN pg_stat_activity a USING (pid)
+WHERE l.locktype = 'advisory' AND l.classid = 463001 AND l.objid = <id> AND l.granted;
+```
 
 **A dropped database connection is not a parser failure** and quarantines nothing. The poller abandons the cycle, reconnects with exponential backoff (from `POLL_INTERVAL`, doubling to a 15-minute ceiling), and picks up where it left off. This distinction is why a Postgres restart no longer poisons the whole drop folder.
 
