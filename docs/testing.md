@@ -216,8 +216,11 @@ pytest tests
 | `tests/test_balance_rebuild.py` | That an import rebuilds the balances of every account it touched, rolls them back with a failed file, and skips a file whose rebuild lock is busy | Yes (`Finances_Test`, and `ADMIN_DATABASE_URL`) |
 | `tests/test_lookups_live.py` | That the lookup maps match the schema, and that no two reference rows share a name | Yes (`Finances_Test`) |
 
-The integration half is **skipped, not failed**, when `IMPORTER_DATABASE_URL` is
-unset, so a bare `pytest tests` is always green and useful. To run it:
+The integration half is **skipped, not failed**, when its URLs are unset, so a
+bare `pytest tests` is always green and useful. Every file in it needs
+`IMPORTER_DATABASE_URL`, and `test_balance_rebuild.py` also needs
+`ADMIN_DATABASE_URL`: with only the importer URL set, its three tests skip and
+the run stays green. Set both to run all of it:
 
 ```bash
 export IMPORTER_DATABASE_URL='postgresql://finance_importer:<pw>@localhost:5432/Finances_Test'
@@ -227,9 +230,11 @@ pytest tests
 
 It connects as `finance_importer` rather than as the superuser on purpose. The
 append-only guarantee on `import_log` is a *privilege*, so asserting it from a
-role that holds `UPDATE` anyway would prove nothing. `ADMIN_DATABASE_URL` is
-optional and used only to clean up the rows the two commit tests leave behind —
-`finance_importer` cannot `DELETE`, which is the point.
+role that holds `UPDATE` anyway would prove nothing. `ADMIN_DATABASE_URL` does
+what `finance_importer` can't, which is the point: it cleans up the rows the two
+`test_import_log.py` commit tests leave behind, and in `test_balance_rebuild.py`
+it creates and removes the throwaway accounts, reads their balance history, runs
+the reference rebuild, and holds the account's rebuild lock.
 
 Both halves run in CI's `ci` job, after the migrations, seed and grants have
 been applied — which is also what makes the integration half a live check that

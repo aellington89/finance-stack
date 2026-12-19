@@ -552,16 +552,20 @@ jobs:
         run: npm run check:docs
 
       # Issue #124. Two suites in one run: tests/test_poll.py is pure unit work
-      # over the dispatch loop, and tests/test_import_log.py needs the database
-      # — which is why this sits here rather than in a job of its own, after the
-      # migrations, the seed and the grants have all been applied above.
+      # over the dispatch loop, and tests/test_import_log.py and the other live
+      # files need the database — which is why this sits here rather than in a
+      # job of its own, after the migrations, the seed and the grants have all
+      # been applied above.
       #
       # It connects as finance_importer rather than postgres deliberately. The
       # append-only guarantee on import_log is a *privilege*, so a suite running
       # as the superuser would assert it against a role that cannot fail it and
       # the UPDATE/DELETE denials would pass for the wrong reason.
-      # ADMIN_DATABASE_URL is used only to clean up the rows the two commit
-      # tests have to leave behind — finance_importer cannot DELETE, by design.
+      # ADMIN_DATABASE_URL does what finance_importer can't, by design: it cleans
+      # up the rows test_import_log.py's two commit tests leave behind, and
+      # test_balance_rebuild.py (issue #394) uses it to create its throwaway
+      # accounts, read their balance history, run the reference rebuild and
+      # hold the rebuild lock. That file skips without it.
       - name: Importer tests
         working-directory: importer
         env:
