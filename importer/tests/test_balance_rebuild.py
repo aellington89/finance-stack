@@ -72,9 +72,10 @@ def accounts():
     """
     Two throwaway accounts, (a, b), and the list of sha256s a test imports.
 
-    b has a transaction committed with no rebuild, so its history is stale
-    before the import: it matches a fresh rebuild afterwards only if the import
-    rebuilt b too.
+    a has a transaction and a rebuild committed, so it starts with history a
+    leaked rebuild would change. b has a transaction committed with no rebuild,
+    so its history is stale before the import: it matches a fresh rebuild
+    afterwards only if the import rebuilt b too.
     """
     admin = admin_connect()
     tag = uuid.uuid4().hex[:12]
@@ -90,6 +91,8 @@ def accounts():
                     (f"import-rebuild-{side}-{tag}",),
                 )
                 ids.append(cur.fetchone()[0])
+            cur.execute(INSERT_TXN, ("import-rebuild-setup", 8, ids[0], "400.00", None))
+            cur.execute("SELECT rebuild_account_balance(%s)", (ids[0],))
             cur.execute(INSERT_TXN, ("import-rebuild-setup", 6, ids[1], "250.00", None))
         yield ids[0], ids[1], shas
     finally:
@@ -197,9 +200,13 @@ def test_a_failed_import_keeps_neither_its_rows_nor_their_balances(
 ):
     a, _b, shas = accounts
     description = f"import-rebuild-{uuid.uuid4().hex[:8]}"
+    # The parser raises before any rebuild runs, so this shows the rows and the
+    # history roll back together. A rebuild that itself fails is covered by
+    # test_poll.py::test_any_other_rebuild_failure_quarantines_the_file.
     parser = InsertingParser(description, [(3, a, "75.00", None)], ValueError("unmatched field"))
     folder, name = drop(tmp_path, shas)
     before = history([a])
+    assert before, "account a has no history to compare against"
 
     assert run(importer, parser, folder, name) == "failed"
 
@@ -219,6 +226,7 @@ def test_a_busy_rebuild_lock_skips_the_file_until_the_next_poll(
     parser = InsertingParser(description, [(3, a, "75.00", None)])
     folder, name = drop(tmp_path, shas)
     before = history([a])
+    assert before, "account a has no history to compare against"
 
     holder = psycopg2.connect(ADMIN_URL)
     try:

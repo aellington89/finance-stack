@@ -378,7 +378,6 @@ def test_unreadable_file_is_skipped_not_quarantined(
     assert "cannot read" in capsys.readouterr().out
 
 
-
 # ── the balance rebuild (issue #394) ──────────────────────────────────────
 
 
