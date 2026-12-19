@@ -65,12 +65,12 @@ function driverError(error: unknown): unknown {
  * enclosing transaction (Issue #463).
  *
  * Without it, two transactions rebuilding the same account at once each sum
- * from their own snapshot. The second to commit then overwrites the first's
- * totals through ON CONFLICT DO UPDATE with figures that leave the first one's
- * row out. Nothing errors and the balance is silently wrong until something
- * rewrites that account. With it, the second waits, and its rebuild statement,
- * under READ COMMITTED, takes a fresh snapshot that includes the first one's
- * committed rows.
+ * from their own snapshot, and the second to commit writes figures that leave
+ * the first one's row out. Nothing errors and the balance is silently wrong
+ * until something rewrites that account. With it, the second waits, and the
+ * statements of rebuild_account_balance() after it, under READ COMMITTED, each
+ * take a fresh snapshot that includes the first one's committed rows. The
+ * function takes this same lock itself (ADR 0010).
  *
  * The lock is reentrant within a transaction, so taking it again is free. A
  * transaction that touches several accounts must take them in ascending id
@@ -131,16 +131,22 @@ export function sortedAccountIds(accountIds: Iterable<number | null | undefined>
 }
 
 /**
- * Rebuilds account_balance_history rows for a single account.
+ * Rebuilds one account's balance history, inside an existing Drizzle
+ * transaction.
  *
- * Scoped version of scripts/update-account-balance-history.sql.
- * Generates a date series from the account's earliest transaction
- * through today, aggregates daily balances, computes cumulative
- * totals, and upserts into account_balance_history.
+ * The rebuild itself is the database function rebuild_account_balance(), the
+ * one copy of it that every writer calls (Issue #394, ADR 0010). It replaces
+ * the account's rows with the daily and running balances its transactions
+ * derive, from its earliest transaction to today, so an account with no
+ * transactions ends with none.
  *
- * Designed to run inside an existing Drizzle transaction. Takes the account's
- * rebuild lock first (lockAccountBalance), so concurrent rebuilds of one
- * account serialize rather than overwrite each other.
+ * The function takes the account's rebuild lock itself. Taking it here first,
+ * through lockAccountBalance(), keeps the app's typed
+ * BalanceRebuildLockTimeoutError and the `lockTimeout` option; the function's
+ * own lock is then a free re-entry. `lockTimeout` bounds only that lock wait:
+ * inside the function its own `SET lock_timeout` (REBUILD_LOCK_TIMEOUT)
+ * replaces the caller's value, so its row-lock waits are bounded at 15 seconds
+ * whatever the caller set.
  */
 export async function rebuildAccountBalance(
   tx: Tx,
@@ -148,61 +154,7 @@ export async function rebuildAccountBalance(
   options: { lockTimeout?: string } = {}
 ): Promise<void> {
   await lockAccountBalance(tx, accountId, options);
-  await tx.execute(sql`
-    WITH date_series AS (
-      SELECT generate_series(
-        (SELECT MIN(DATE(transaction_date)) FROM transactions WHERE account_id = ${accountId}),
-        CURRENT_DATE,
-        INTERVAL '1 day'
-      )::DATE AS balance_date
-    ),
-    account_dates AS (
-      SELECT a.account_id, d.balance_date
-      FROM accounts a
-      CROSS JOIN date_series d
-      WHERE a.account_id = ${accountId}
-        AND (a.opened_date IS NULL OR a.opened_date <= d.balance_date)
-        AND (a.closed_date IS NULL OR a.closed_date > d.balance_date)
-    ),
-    daily_transactions AS (
-      SELECT
-        account_id,
-        DATE(transaction_date) AS balance_date,
-        SUM(amount) AS daily_balance
-      FROM transactions
-      WHERE account_id = ${accountId}
-      GROUP BY account_id, DATE(transaction_date)
-    ),
-    daily_with_zeros AS (
-      SELECT
-        ad.account_id,
-        ad.balance_date,
-        COALESCE(dt.daily_balance, 0) AS daily_balance
-      FROM account_dates ad
-      LEFT JOIN daily_transactions dt
-        ON ad.account_id = dt.account_id
-       AND ad.balance_date = dt.balance_date
-    ),
-    final_balances AS (
-      SELECT
-        account_id,
-        balance_date,
-        daily_balance,
-        SUM(daily_balance) OVER (
-          PARTITION BY account_id
-          ORDER BY balance_date
-          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-        ) AS cumulative_balance
-      FROM daily_with_zeros
-    )
-    INSERT INTO account_balance_history (account_id, balance_date, daily_balance, cumulative_balance)
-    SELECT account_id, balance_date, daily_balance, cumulative_balance
-    FROM final_balances
-    ON CONFLICT (account_id, balance_date)
-    DO UPDATE
-    SET daily_balance = EXCLUDED.daily_balance,
-        cumulative_balance = EXCLUDED.cumulative_balance
-  `);
+  await tx.execute(sql`SELECT rebuild_account_balance(${accountId}::integer)`);
 }
 
 /**

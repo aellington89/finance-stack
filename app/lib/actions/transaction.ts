@@ -1,24 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { auditedTransaction, type Tx } from "@/lib/db/audited";
-import {
-  transactions,
-  accountBalanceHistory,
-  balanceTransfers,
-} from "@/drizzle/schema";
+import { transactions, balanceTransfers } from "@/drizzle/schema";
 import {
   transactionFormSchema,
   type TransactionFormData,
 } from "@/lib/validations/transaction";
 import { parseEntityId } from "@/lib/validations/id";
-import {
-  lockAccountBalance,
-  rebuildAccountBalance,
-  rebuildAccountBalances,
-  sortedAccountIds,
-} from "@/lib/queries/rebuild-balance";
+import { rebuildAccountBalances } from "@/lib/queries/rebuild-balance";
 import { type ActionState, buildFieldErrors } from "@/lib/actions/utils";
 import { actionFailure } from "@/lib/actions/failure";
 import { requireActionUser } from "@/lib/auth/guard";
@@ -325,28 +316,9 @@ export async function deleteTransaction(
         .delete(transactions)
         .where(eq(transactions.transactionId, transactionId));
 
-      // Ascending, like rebuildAccountBalances(), and locked before the count:
-      // a concurrent insert on this account must not land between the count
-      // and the history delete below.
-      for (const id of sortedAccountIds([existing.accountId, existing.relatedAccountId])) {
-        await lockAccountBalance(tx, id);
-
-        // rebuildAccountBalance starts its date series at MIN(transaction_date)
-        // for the account; with no transactions left, the series is empty and
-        // existing balance rows would be stale. Clear them first.
-        const [{ count }] = await tx
-          .select({ count: sql<number>`cast(count(*) as integer)` })
-          .from(transactions)
-          .where(eq(transactions.accountId, id));
-
-        if (count === 0) {
-          await tx
-            .delete(accountBalanceHistory)
-            .where(eq(accountBalanceHistory.accountId, id));
-        } else {
-          await rebuildAccountBalance(tx, id);
-        }
-      }
+      // rebuild_account_balance() leaves an account with no transactions no
+      // rows, so the last transaction's delete needs no branch of its own.
+      await rebuildAccountBalances(tx, [existing.accountId, existing.relatedAccountId]);
     });
   } catch (error) {
     return actionFailure(
