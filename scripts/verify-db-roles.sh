@@ -166,6 +166,21 @@ INSERT_IMPORT_LOG="INSERT INTO import_log
   (import_type, file_name, sha256, status)
   VALUES ('privilege-smoke', 'smoke.pdf', repeat('0', 64), 'imported')"
 
+# The balance rebuild (Issue #394): a SECURITY DEFINER function that writes the
+# account's history with its owner's rights, so calling it is a write. min()
+# keeps it data-independent: on an empty database it is a no-op on NULL, and
+# privileges are checked before it runs either way.
+REBUILD_ONE="SELECT rebuild_account_balance((SELECT min(account_id) FROM accounts))"
+
+# The full rebuild COMMITs per account, which a transaction block refuses
+# (2D000). Wrapped in one anyway: if a regression ever let a role run it, the
+# case fails on that error instead of rebuilding the database for real. It is
+# SECURITY INVOKER and calls rebuild_account_balance(), so a role that can't
+# execute that function is refused inside it even when granted the procedure:
+# the case is only meaningful for a role that holds the function, which is why
+# finance_app runs it too.
+REBUILD_ALL="BEGIN; CALL rebuild_all_account_balances(); ROLLBACK"
+
 READ_VIEWS="SELECT (SELECT count(*) FROM v_transactions_full)
                  + (SELECT count(*) FROM v_account_balances_current)
                  + (SELECT count(*) FROM v_daily_totals)
@@ -180,6 +195,8 @@ READ_VIEWS="SELECT (SELECT count(*) FROM v_transactions_full)
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "INSERT a transaction"     "BEGIN; ${INSERT_TXN}; ROLLBACK"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "DELETE balance history"   "BEGIN; DELETE FROM account_balance_history; ROLLBACK"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "SELECT the four views"    "$READ_VIEWS"
+expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "rebuild an account's balances" "BEGIN; ${REBUILD_ONE}; ROLLBACK"
+expect finance_app "$FINANCE_APP_DB_PASSWORD" deny  "run the full balance rebuild" "$REBUILD_ALL"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "SELECT users"             "SELECT count(*) FROM users"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "SELECT audit_log"         "SELECT count(*) FROM audit_log"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" deny  "INSERT a user"            "BEGIN; INSERT INTO users (username, password_hash) VALUES ('smoke','x'); ROLLBACK"
@@ -209,6 +226,7 @@ expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "DELETE import_log
 expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "SELECT users"         "SELECT count(*) FROM users"
 expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "SELECT audit_log"     "SELECT count(*) FROM audit_log"
 expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "SELECT a view"        "SELECT count(*) FROM v_transactions_full"
+expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "run the full balance rebuild" "$REBUILD_ALL"
 
 
 # ── finance_bi — read-only analytics, never users or audit_log ────────────
@@ -227,6 +245,9 @@ expect finance_bi "$FINANCE_BI_DB_PASSWORD" deny  "INSERT a transaction"   "BEGI
 expect finance_bi "$FINANCE_BI_DB_PASSWORD" deny  "UPDATE transactions"    "BEGIN; UPDATE transactions SET amount = 0; ROLLBACK"
 expect finance_bi "$FINANCE_BI_DB_PASSWORD" deny  "DELETE transactions"    "BEGIN; DELETE FROM transactions; ROLLBACK"
 expect finance_bi "$FINANCE_BI_DB_PASSWORD" deny  "CREATE TABLE"           "CREATE TABLE bi_privilege_smoke (id int)"
+# Read-only includes the definer function: through it, finance_bi could write
+# balance history without holding any write privilege on the table (#394).
+expect finance_bi "$FINANCE_BI_DB_PASSWORD" deny  "rebuild an account's balances" "BEGIN; ${REBUILD_ONE}; ROLLBACK"
 
 # ── MB_DB_USER — owns its metadata DB, and is nothing on the cluster ──────
 # The role Metabase authenticates as against its own metadata database. It was

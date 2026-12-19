@@ -19,13 +19,16 @@
 --
 --   finance_app       DML on every public table except users and audit_log
 --                     (SELECT only on both), SELECT on the views, USAGE on the
---                     sequences.
+--                     sequences, and EXECUTE on rebuild_account_balance(integer).
 --   finance_importer  SELECT+INSERT on transactions and on import_log, SELECT
 --                     on the three lookup tables it resolves FKs against, and
 --                     nothing else.
 --   finance_bi        SELECT on the eleven core base tables and the four views.
 --                     Nothing on users or audit_log — that exclusion is the
 --                     whole point of the role existing (#249).
+--
+-- No role but OWNER can run the full rebuild, rebuild_all_account_balances(),
+-- and PUBLIC holds EXECUTE on neither rebuild routine (Issue #394).
 --
 -- Table ownership stays with OWNER, so no service role can ALTER or DROP the
 -- schema, TRUNCATE a table, or touch the `drizzle` migration ledger.
@@ -64,6 +67,17 @@ REVOKE ALL ON DATABASE :"DBNAME"          FROM finance_app, finance_importer, fi
 REVOKE ALL ON SCHEMA public               FROM finance_app, finance_importer, finance_bi;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM finance_app, finance_importer, finance_bi;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM finance_app, finance_importer, finance_bi;
+-- ROUTINES rather than FUNCTIONS, which would skip the procedure, so a hand-run
+-- GRANT on rebuild_all_account_balances() would survive convergence (#394).
+REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM finance_app, finance_importer, finance_bi;
+
+-- Postgres grants EXECUTE on every new function to PUBLIC. The rebuild routines
+-- write balance history with their owner's rights, so PUBLIC must hold neither:
+-- otherwise finance_bi, read-only with native SQL in Metabase, could write
+-- through them. Migration 0014 revokes it too, which covers the window before
+-- this file runs. audit_row_change() keeps PUBLIC's EXECUTE on purpose (0004).
+REVOKE ALL ON FUNCTION rebuild_account_balance(integer) FROM PUBLIC;
+REVOKE ALL ON PROCEDURE rebuild_all_account_balances() FROM PUBLIC;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE :"OWNER" IN SCHEMA public
     REVOKE ALL ON TABLES FROM finance_app, finance_importer, finance_bi;
@@ -98,6 +112,11 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON audit_log FROM finance_app;
 -- setval — the lookup tables' GENERATED ALWAYS AS IDENTITY sequences need no
 -- grant at all.
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO finance_app;
+
+-- Every balance rebuild the app runs goes through this definer function
+-- (Issue #394, ADR 0010). It writes with its owner's rights, so EXECUTE is the
+-- only privilege a caller needs for it.
+GRANT EXECUTE ON FUNCTION rebuild_account_balance(integer) TO finance_app;
 
 -- Cover tables and sequences created by future migrations. Default privileges
 -- attach at CREATE time, so they only help from the *next* migrate run onward —
