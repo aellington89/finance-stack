@@ -137,8 +137,9 @@ export function sortedAccountIds(accountIds: Iterable<number | null | undefined>
  * The rebuild itself is the database function rebuild_account_balance(), the
  * one copy of it that every writer calls (Issue #394, ADR 0010). It replaces
  * the account's rows with the daily and running balances its transactions
- * derive, from its earliest transaction to today, so an account with no
- * transactions ends with none.
+ * derive, from its earliest transaction to today, on the days the account was
+ * open (its opened_date and closed_date), so an account with no transactions
+ * ends with none.
  *
  * The function takes the account's rebuild lock itself. Taking it here first,
  * through lockAccountBalance(), keeps the app's typed
