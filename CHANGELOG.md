@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   Every rebuild, the app's included, now goes through one database function, `rebuild_account_balance()`, which the importer's role may call but can't use to choose a balance ([ADR 0010](docs/decisions/0010-balance-history-is-rebuilt-by-one-definer-function.md)). The first full rebuild after upgrading drops two kinds of $0 row the old one wrote: days before an account's first transaction, and every day for an open account with no transactions. Totals don't change, but for a past date range such an account no longer appears in the net worth and assets drilldowns, as already happened for accounts the app rebuilt.
 
+### Internal
+
+- **The shared dev process moves to 3.1.0.** ([PR #591](https://github.com/aellington89/finance-stack/pull/591)) Run locally, the pull request check (`node scripts/dev-process/check-pr.mjs`) now finds its GitHub token in `gh`'s login and its repository in the `origin` remote, so its delivery-plan check runs instead of skipping unless `GITHUB_TOKEN` and `GITHUB_REPOSITORY` are set. It counts a delivery plan's merged parts under the issue's own repository, so a renamed repository works. The rest of 3.1.0 is guidance in the process's skills and standards: how a delivery plan estimates each PR and splits one past about 400 lines, the route each of the five issue types takes, and running `/review-pr` locally for a change to `claude.yml` or `claude-review.yml`.
+
 ## [1.8.0] - 2026-12-11
 
 **Migration:** backward-compatible
