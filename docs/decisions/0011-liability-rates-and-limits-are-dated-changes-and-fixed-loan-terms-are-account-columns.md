@@ -34,10 +34,13 @@ that carry forward ([ADR 0008](0008-budget-caps-are-dated-changes-that-carry-for
 - **Only liability accounts have terms or loan columns, on every path.** Each path that pairs an
   account with its type's category locks the `account_types` row `FOR SHARE`: saving terms,
   changing an account's type, and writing loan columns. A category change is a no-key `UPDATE`,
-  which `FOR SHARE` blocks and `FOR KEY SHARE` wouldn't. Changing an account with terms or loan
-  columns to a non-liability type is refused, under `FOR NO KEY UPDATE` on the account, not `FOR
-  UPDATE`, which would also block every foreign-key insert on it. Moving an account type out of
-  the liability categories is refused while any of its accounts has either. Locks are taken
+  which `FOR SHARE` blocks and `FOR KEY SHARE` wouldn't. Changing an account with terms to a
+  non-liability type is refused, under `FOR NO KEY UPDATE` on the account, not `FOR UPDATE`,
+  which would also block every foreign-key insert on it. The account's own loan columns
+  (`original_principal`, `maturity_date`, `payment_due_day`) don't refuse that change: its save
+  clears them, the form says so first, and the audit log keeps them. Moving an account type out
+  of the liability categories is refused while any of its accounts has terms or loan columns,
+  since clearing other accounts' fields from a settings page would be silent. Locks are taken
   account first, then type, and the type's own update locks no account, so there's no cycle.
 - **Fixed terms are nullable columns on `accounts`:** `original_principal`, `maturity_date`, and
   `payment_due_day` (1 to 31; a day past a month's end means its last day), edited in place in the

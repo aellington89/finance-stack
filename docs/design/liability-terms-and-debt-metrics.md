@@ -132,6 +132,9 @@ form:
 | `maturity_date`      | `date`          | `CHECK (maturity_date > opened_date)` when both are set | D     |
 | `payment_due_day`    | `smallint`      | `CHECK (payment_due_day BETWEEN 1 AND 31)`              | E     |
 
+These three are the account's **loan columns** wherever the guards below name them,
+`payment_due_day` included, since a due day is a liability's term too.
+
 - **Maturity date, not a term length:** the term is derived from `opened_date`, which accounts
   already hold, and a date can't drift from a start the user edits. The form takes a date.
   `accountFormSchema` refines "Maturity date must be after the opened date" with an authored
@@ -174,10 +177,12 @@ through `auditedTransaction`:
   - `saveLiabilityTerms` locks the account `FOR NO KEY UPDATE`, then its type `FOR SHARE`, and
     refuses unless the category is a liability: "Only liability accounts have rates and limits."
   - `updateAccount` (`app/lib/actions/account.ts:100`) locks the account `FOR NO KEY UPDATE`, then
-    the target type `FOR SHARE`, and refuses to move an account with terms (from issue D, or loan
-    columns) to a non-liability type: "Remove this account's rates, limits, and loan terms
-    first." `FOR NO KEY UPDATE` conflicts with the save's own `FOR NO KEY UPDATE`, which is all
-    the pair needs. `FOR UPDATE` would also block the `FOR KEY SHARE` that every foreign-key insert
+    the target type `FOR SHARE`, and refuses to move an account with `account_terms` rows to a
+    non-liability type: "Remove this account's rates and limits first." Its own loan columns
+    don't block the move: the same save clears them (the account form, below), since they're on
+    the row being saved, the form says they'll go, and the audit log keeps the old values.
+    `FOR NO KEY UPDATE` conflicts with the save's own `FOR NO KEY UPDATE`, which is all the pair
+    needs. `FOR UPDATE` would also block the `FOR KEY SHARE` that every foreign-key insert
     on the account takes (the importer's transactions, the recurring scheduler, balance rows), and
     CLAUDE.md reserves it for a guard on deleting a cascade parent (Issue #542).
   - From issue D, `createAccount` (`app/lib/actions/account.ts:26`) and `updateAccount` lock the
@@ -185,7 +190,9 @@ through `auditedTransaction`:
   - `updateAccountType` (`app/lib/actions/categories.ts:519`), which today changes the category
     with no check, locks its own row `FOR NO KEY UPDATE` and refuses to leave the liability
     categories while any account of the type has terms or loan columns: "Accounts of this type
-    have rates, limits, or loan terms. Remove them first."
+    have rates, limits, or loan terms. Remove them first." Here loan columns refuse too, rather
+    than being cleared: a settings change shouldn't silently blank fields on accounts the user
+    isn't looking at.
   - **Lock order:** account, then type. `updateAccountType` locks no account, so there's no cycle.
 - **No-op saves:** a save whose values equal the row already on that date compares in SQL (`IS
   NOT DISTINCT FROM`, cast to `numeric`) and returns before writing, as `runChange()` does in
@@ -194,8 +201,10 @@ through `auditedTransaction`:
   for the signed-in user (docs/audit-log.md).
 - **The account form** (issues D and E) gains `originalPrincipal`, `maturityDate`, and
   `paymentDueDay` in `accountFormSchema`, sent only for a liability type and set to `NULL` by
-  `createAccount` and `updateAccount` for any other. `AccountTypeOption`
-  (`app/components/accounts/account-form.tsx:49`) gains the type's category id so the form knows.
+  `createAccount` and `updateAccount` for any other, so changing a liability account to another
+  type clears its loan columns in that save. `AccountTypeOption`
+  (`app/components/accounts/account-form.tsx:49`) gains the type's category id so the form knows;
+  D and E can land in either order, and whichever lands first adds it.
 - **Issue E** adds `minimumPayment?` to `saveLiabilityTerms`.
 
 **Queries** (`app/lib/queries/liability-terms.ts` and `liabilities-drilldown.ts`), each reading
@@ -220,7 +229,8 @@ balances and terms as of one date it's given:
   the card through `splitCardBalance` (`:422`). After a promo ends, its balance joins the rest. A
   card with promos but no standard APR in force counts its promo balances, and leaves the rest
   out as having no APR. The weighted APR, the run-rate, the bands, and the payoff plan all apply
-  this rule.
+  this rule, through one pure function that issue B's first PR adds and F's simulation calls
+  each month, so F depends on B.
 - **Weighted-average APR:** Σ(owed × APR) ÷ Σ owed over open liabilities with a balance owed and
   an APR in force on the range's end, by the promo rule. Debt with no APR is left out of both
   sums, and the card says how much debt the figure covers ("Covers $12,400 of $15,000").
@@ -242,9 +252,16 @@ balances and terms as of one date it's given:
   at this pace" when the pace doesn't cover the interest.
 - **Upcoming obligations:** for each open liability with a balance owed, a minimum payment in
   force today, and a due day, the next due date on or after today, listed when it's within 30
-  days. A minimum is **Paid** when the amounts above zero posted on the account after its previous
-  due date, through today, add up to at least the minimum; a paid row stays listed, marked Paid,
-  and drops out of the total.
+  days. A minimum is **Paid** when the payments posted on the account after its previous due date,
+  through today, add up to at least the minimum; a paid row stays listed, marked Paid, and drops
+  out of the total. A payment is a row whose category has one of Debt Service's payment roles
+  (`DEBT_PAYMENT_ROLES`, `app/lib/constants/reporting-roles.ts:126-130`), the rows Debt Service
+  already counts as payments. Other rows that lower the debt don't count: a merchant refund (the
+  `Refund` type, `REFUND_TYPE`, `app/lib/constants/reference-ids.ts:11`), or a balance transfer's
+  outgoing leg, whose category carries no role (`init-db/seeds/finances-test-mock-data.sql:418`).
+  Counting rows with `related_account_id` set was rejected for that reason: a transfer to another
+  card would mark the source card's minimum paid. An account whose payments carry no role is
+  never marked Paid, and the card's note says which payments count.
 - **Payoff plan:** a month-by-month simulation from today over the accounts with a balance owed,
   an APR, and a minimum payment, in the current-liability category unless `includeLongTerm` is
   set. Each account pays its minimum, the extra goes to the target (highest APR first, or smallest
@@ -289,8 +306,11 @@ guards in Interfaces mean it never has terms to hide.
 - **The list** is a `<ul role="list">` (CLAUDE.md, PR #558).
 
 **The account form (issues D and E)** shows a **Loan terms** group (Original principal, Maturity
-date) and **Payment due day** only when the selected type is a liability; switching to another
-type hides them and the save clears them, or refuses while the account has rates and limits.
+date) and **Payment due day** only when the selected type is a liability. Switching an account
+that has any of them to another type hides the group and shows a note under **Type**: "Saving
+clears this account's loan terms and payment due day." The save then clears them. It's refused
+instead while the account has rates and limits, with the message in Interfaces, since those live
+on the **Rates and limits** card the new type won't show.
 
 **The Liabilities tab (issues B, D, E, F),** each section shown only when some account has the
 terms it needs, so the tab is unchanged for anyone who enters none:
@@ -311,7 +331,8 @@ terms it needs, so the tab is unchanged for anyone who enters none:
   payoff month, and the maturity, with its status in words as well as color.
 - **Upcoming minimums** (E): "Next 30 days, from today", a list of due date, account, amount, and
   **Paid** where it applies, and the unpaid total. It reads today, not the range; its heading says
-  so, and a note says what counts as paid.
+  so, and a note says what counts as paid: "Paid counts payments in a category with a Debt
+  Service payment role, since the last due date."
 - **Payoff plan** (F): "From today", the two strategies side by side, each with its debt-free
   month, total interest, and order, and the note "Assumes today's minimum payments stay the
   same." A GET form holds **Extra per month** (an amount) and **Include long-term loans** (a
@@ -343,15 +364,17 @@ existing charts', and states its figures in text, not color alone.
   (docs/PROCESS.md, Definition of Ready). docs/using-the-app.md has no Liabilities topic today.
   - docs/using-the-app.md, "Add an account", step 4's optional fields: gains **Original
     principal**, **Maturity date** (D), and **Payment due day** (E).
-  - "Edit, close, or delete an account", Good to know: gains the type-change refusal (A) and that
-    deleting an account deletes its rates and limits (A).
+  - "Edit, close, or delete an account", Good to know: gains the type-change refusal for an
+    account with rates and limits (A), that deleting an account deletes its rates and limits (A),
+    and that changing a liability account to another type clears its loan terms and due day (D).
   - "Manage categories and account types", Good to know: gains the category-change refusal (A).
     Step 4's "count toward the debt totals on the **Liabilities** tab" is reread in I, whose spec
     decides what it then means.
   - "Track a balance transfer", Tips: the tracker projects the rest of a card's debt at its APR
     when one is recorded (C).
   - New topics: "Record a card's or loan's rates and limits" (A), and one for reading the new
-    Liabilities sections, added to by B, D, E, and F.
+    Liabilities sections, added to by B, D, E, and F. E's part says which payments mark a minimum
+    paid, and that a category needs a Debt Service payment role for its payments to count.
   - docs/database.md: the table list (`:19`) gains `account_terms`, and a new **Liability terms**
     section beside **Balance transfers** states the in-force rule and the guards (A). `:113` and
     the comment at `app/lib/queries/balance-transfer-payoff.ts:38-43` become "when the card's
@@ -370,6 +393,8 @@ existing charts', and states its figures in text, not color alone.
 | A revolving or installment kind on account types | Hides fields that don't apply | A new app-owned attribute on user-defined types, a migration and a settings control, for what the entered fields already say | Having a limit is what makes a credit line |
 | Terms on a non-liability account kept but inert | No guards or lock pairs | Rows nobody can see or remove once the card hides, which reappear if the type changes back | Guarding both paths keeps every row visible and removable |
 | Every account with a limit in overall utilization, and every qualifying account in the payoff plan | No category rule | A HELOC's limit hides the cards' use, and a 30-year mortgage sets the debt-free date | The app-owned current-liability category separates them, with long-term loans one checkbox away |
+| Refuse an account's type change while it has loan columns, as for terms | One rule for both | The form hides the fields the user would have to blank first: switch back, clear, save, then switch | The columns are on the row being saved, the form says they'll go, and the audit log keeps them |
+| Mark a minimum paid by every amount that lowers the debt, or by rows with `related_account_id` set | No dependence on category roles | A refund, or a balance transfer to another card, marks the minimum paid | Debt Service's payment roles already name the rows that are payments |
 | A `principal_amount` and `interest_amount` on `transactions` (#110's Phase 4) | One row per payment | Duplicates what posted legs with reporting roles already record (#111) | Issue I uses the legs |
 | Payoff plan inputs in client state | No round trip | Lost on reload; a second source of the figures | A search parameter keeps the server the source |
 
@@ -400,16 +425,17 @@ fewer.
 | Id  | Issue | Size | Priority | PRs | Depends on |
 | --- | ----- | ---- | -------- | --- | ---------- |
 | A   | Liabilities: record rates and credit limits over time | M | P2 | 5: the table, `termsInForceOn`, and ADR 0011 (~400); save and delete (~400); the `updateAccount` and `updateAccountType` guards with their race tests (~400); the read-only card and history list (~350); the dialog and its focus handling (~400) | None |
-| B   | Liabilities: show debt cost and credit utilization | M | P2 | 3: the queries (~400); the KPI row (~300); the APR tiles and gauges (~400) | A |
+| B   | Liabilities: show debt cost and credit utilization | M | P2 | 3: the queries, with the promo rule's function (~400); the KPI row (~300); the APR tiles and gauges (~400) | A |
 | C   | Balance transfers: project non-promo debt at the card's APR | S | P2 | 1 (~250) | A |
-| D   | Liabilities: record loan terms and show payoff progress | M | P2 | 3: the columns, the maturity refine, and the guards extended to loan columns (~400); the form's Loan terms group (~300); the Loan progress card (~400) | A |
-| E   | Liabilities: show minimum payments due in the next 30 days | M | P2 | 3: the columns, with the form and dialog fields (~400); the query with its Paid check (~350); the card (~350) | A |
-| F   | Liabilities: plan a payoff and project a debt-free date | M | P2 | 4: the simulation's strategies and roll-over (~400); promo balances and negative amortization (~350); the query and card (~400); the form, with its range inputs, pending state, and focus tests (~350) | A, E |
+| D   | Liabilities: record loan terms and show payoff progress | M | P2 | 3: the columns, the maturity refine, the type-change clear, and `updateAccountType`'s guard extended to loan columns (~400); the form's Loan terms group and its clearing note (~300); the Loan progress card (~400) | A |
+| E   | Liabilities: show minimum payments due in the next 30 days | M | P2 | 3: the columns, with the form and dialog fields (~400); the query with its payment-role Paid check (~350); the card (~350) | A |
+| F   | Liabilities: plan a payoff and project a debt-free date | M | P2 | 4: the simulation's strategies and roll-over (~400); promo balances through B's promo rule, and negative amortization (~350); the query and card (~400); the form, with its range inputs, pending state, and focus tests (~350) | A, B, E |
 | G   | Liabilities: show the debt-to-income ratio | S | P3 | 1 (~300), after `/research` | E |
 | H   | Accounts: show equity and loan-to-value for financed assets | M | P3 | 2–3, after `/research` and its own spec | D |
 | I   | Debt Service: report exact principal paid from posted legs | S | P2 | 1 (~250) | None |
 
-A and I can start at once; B, C, D, and E follow A, since D extends A's guards. Each issue's
+A and I can start at once; B, C, D, and E follow A, since D extends A's guards; F follows B and
+E, using B's promo rule and E's minimums. Each issue's
 changelog entry goes in its PR that makes it visible.
 
 ## Testing strategy
@@ -422,15 +448,19 @@ changelog entry goes in its PR that makes it visible.
 - **Integration** (`test:integration`, `Finances_Test`): `termsInForceOn` on a date before the
   first change, between changes, on a change's date, and after a clearing row; each action's
   writes and refusals (a taken date, a removed `loadedTermId`, an `opened_date` after the first
-  change), its audit rows after a `maxAuditId()` watermark, and the no-op save writing nothing;
+  change, a type change with terms, a type's category change with loan columns), its audit rows
+  after a `maxAuditId()` watermark, and the no-op save writing nothing; a type change that clears
+  an account's loan columns, with its audit row; the Paid check counting a payment-role leg and
+  ignoring a refund and a balance transfer's outgoing leg in the same cycle;
   a race test per lock pair (save against an account's type change, save against a type's
   category change, an account's type change against that type's category change) with
   `waitForBlockedSessions()`; the grants in `assert-grants.sql`; each query on fixtures with a
   change inside the range, not on its first day (docs/PROCESS.md, Tests). Suites empty
   `account_terms` in `beforeEach`.
 - **Component** (`test:jsdom`): the dialog posts every field it edits; Delete and a refused save
-  send focus where Experience says; each Liabilities section is absent with no terms and present
-  with them; the payoff form submits with a range set and keeps it.
+  send focus where Experience says; the account form shows its clearing note when a liability
+  account with loan terms switches type; each Liabilities section is absent with no terms and
+  present with them; the payoff form submits with a range set and keeps it.
 - **Timing:** B's and F's specs add a read-only timing check of their queries against the live
   database, beside the page's current total.
 - **E2E:** none new by default; the walk-through below covers the flows. If issue A's card needs
