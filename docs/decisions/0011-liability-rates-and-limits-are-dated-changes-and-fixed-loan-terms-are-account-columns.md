@@ -1,0 +1,66 @@
+# 0011. Liability rates and limits are dated changes, and fixed loan terms are account columns
+
+Date: 2026-12-20 · Status: Proposed · Issue: #110
+
+## Context
+
+[Issue #110](https://github.com/aellington89/finance-stack/issues/110) records a liability's terms
+so the Liabilities tab can show what debt costs, how much credit is used, and when loans end
+([design doc](../design/liability-terms-and-debt-metrics.md)). Some terms change over a debt's
+life: a card's APR moves with the prime rate, its limit is raised, its minimum payment follows the
+balance. Others are fixed when the debt starts: a loan's original principal, its maturity date, the
+day its payment is due. The tab reads every figure "as of" its date range's end
+(`app/app/(app)/dashboard/liabilities/page.tsx`), so a past range judged by today's APR would
+report a cost the debt never had. Budget caps faced the same tension and became dated changes
+that carry forward ([ADR 0008](0008-budget-caps-are-dated-changes-that-carry-forward.md)).
+
+## Decision
+
+- **`account_terms` holds changes, not terms.** A row has an account, the date it takes effect
+  (`effective_on`), and the whole set of changing terms in force from that date: `apr`
+  (`numeric(6,3)`, 0 to 100, as a balance transfer's promo APR), `credit_limit`, and
+  `minimum_payment`, each nullable. `UNIQUE (account_id, effective_on)`; `ON DELETE CASCADE` from
+  `accounts`.
+- **The terms in force** on a date are the account's row with the latest `effective_on` on or
+  before it. A `NULL` value means "not set" from that date. One fragment, `termsInForceOn(date)`
+  in `app/lib/queries/liability-terms.ts`, is the only place that rule is written.
+- **A change may be backdated, never future-dated:** `effective_on` runs from the account's
+  `opened_date`, when set, through `CURRENT_DATE`. This departs from ADR 0008, where every change
+  starts this month, because a rate's history is dated by the lender and entered from old
+  statements.
+- **Only liability accounts have terms.** A save checks the account's category inside its
+  transaction, under `FOR NO KEY UPDATE` on the account, and changing a liability with terms to
+  another type is refused.
+- **Fixed terms are nullable columns on `accounts`:** `original_principal`, `maturity_date`, and
+  `payment_due_day` (1 to 31; a day past a month's end means its last day), edited in place in the
+  account form. A refinance is a new account.
+- **An account is a credit line when it has a credit limit in force.** There's no revolving or
+  installment kind.
+
+## Consequences
+
+- Any past range reads the APR and limit it had, from the table alone, once their history is
+  entered; an account with no history reads as having no terms, not today's.
+- Every read of the changing terms goes through `termsInForceOn()`, never `account_terms` rows
+  directly.
+- Changing one term restates the others in its row, so the form prefills them from the terms in
+  force on the chosen date.
+- A scheduled change (a promo ending next month) can't be entered ahead of time; it's entered on
+  the day, or backdated afterward.
+- The audit log keeps every change too, but the table is the history.
+- The previous image ignores the table and the columns, so each migration is
+  `backward-compatible`.
+
+## Alternatives considered
+
+- **Every term a column on `accounts`:** simplest, but a past range shows today's APR, and once a
+  value is overwritten its history is gone.
+- **A 1:1 side table with the current terms:** separates the fields, but costs a join and still
+  keeps no history.
+- **Every term dated, the fixed ones too:** one rule, but dating a maturity date or an original
+  principal adds a date to every edit for a value that doesn't change.
+- **A row per field change:** a change touches one value, but reading one date's terms takes a
+  `DISTINCT ON` per field, or a pivot, over untyped values.
+- **A revolving or installment kind on account types:** would hide the fields that don't apply,
+  but adds an app-owned attribute to user-defined types, with a migration and a settings control,
+  for what having a limit already says.
