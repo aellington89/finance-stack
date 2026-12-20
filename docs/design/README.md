@@ -5,4 +5,4 @@ Which artifact to write, and how, is in `~/.claude/dev_process/standards/designs
 
 | Doc | Status | Milestone | Issues |
 | --- | ------ | --------- | ------ |
-| [Liability terms and debt metrics](liability-terms-and-debt-metrics.md) | Draft | Phase 6 — Features | #110 |
+| [Liability terms and debt metrics](liability-terms-and-debt-metrics.md) | Accepted | Phase 6 — Features | #110 |

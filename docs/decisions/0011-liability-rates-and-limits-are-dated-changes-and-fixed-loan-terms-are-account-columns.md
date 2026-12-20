@@ -27,10 +27,18 @@ that carry forward ([ADR 0008](0008-budget-caps-are-dated-changes-that-carry-for
 - **A change may be backdated, never future-dated:** `effective_on` runs from the account's
   `opened_date`, when set, through `CURRENT_DATE`. This departs from ADR 0008, where every change
   starts this month, because a rate's history is dated by the lender and entered from old
-  statements.
-- **Only liability accounts have terms.** A save checks the account's category inside its
-  transaction, under `FOR NO KEY UPDATE` on the account, and changing a liability with terms to
-  another type is refused.
+  statements. An `opened_date` later than the earliest change is refused, so every row stays
+  inside that window.
+- **A taken date is refused, never overwritten:** a save on a date that already has a change is
+  refused unless it's an edit of that change.
+- **Only liability accounts have terms or loan columns, on every path.** Each path that pairs an
+  account with its type's category locks the `account_types` row `FOR SHARE`: saving terms,
+  changing an account's type, and writing loan columns. A category change is a no-key `UPDATE`,
+  which `FOR SHARE` blocks and `FOR KEY SHARE` wouldn't. Changing an account with terms or loan
+  columns to a non-liability type is refused, under `FOR NO KEY UPDATE` on the account, not `FOR
+  UPDATE`, which would also block every foreign-key insert on it. Moving an account type out of
+  the liability categories is refused while any of its accounts has either. Locks are taken
+  account first, then type, and the type's own update locks no account, so there's no cycle.
 - **Fixed terms are nullable columns on `accounts`:** `original_principal`, `maturity_date`, and
   `payment_due_day` (1 to 31; a day past a month's end means its last day), edited in place in the
   account form. A refinance is a new account.
@@ -48,6 +56,9 @@ that carry forward ([ADR 0008](0008-budget-caps-are-dated-changes-that-carry-for
 - A scheduled change (a promo ending next month) can't be entered ahead of time; it's entered on
   the day, or backdated afterward.
 - The audit log keeps every change too, but the table is the history.
+- Every row stays visible and removable: no account can hold terms the edit page hides. Each
+  new writer that pairs an account with a type (a future import of accounts, say) takes the same
+  `FOR SHARE` lock, and each lock pair keeps a race test.
 - The previous image ignores the table and the columns, so each migration is
   `backward-compatible`.
 
@@ -59,6 +70,9 @@ that carry forward ([ADR 0008](0008-budget-caps-are-dated-changes-that-carry-for
   keeps no history.
 - **Every term dated, the fixed ones too:** one rule, but dating a maturity date or an original
   principal adds a date to every edit for a value that doesn't change.
+- **Terms on a non-liability account kept but inert,** with every query joining through the
+  liability categories: no guards or lock pairs, but rows nobody can see or remove once the card
+  hides, which reappear if the type changes back.
 - **A row per field change:** a change touches one value, but reading one date's terms takes a
   `DISTINCT ON` per field, or a pivot, over untyped values.
 - **A revolving or installment kind on account types:** would hide the fields that don't apply,
