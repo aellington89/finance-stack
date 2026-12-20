@@ -47,7 +47,7 @@ jobs:
       - name: Install the dev process
         if: env.READY == 'true'
         run: node .dev-process/bin/dev-process.mjs install
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         if: env.READY == 'true'
         env:
           # CI has no session whose model and effort to keep, so the workflow sets them: the effort
