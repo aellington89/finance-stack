@@ -7,10 +7,12 @@
 // applies to a Dependabot PR):
 //   node scripts/dev-process/check-pr.mjs --title "<title>" --body-file <file> [--author <login>]
 //
-// With $GITHUB_TOKEN and $GITHUB_REPOSITORY (set in CI; locally, for example
-// GITHUB_TOKEN=$(gh auth token) GITHUB_REPOSITORY=<owner>/<repo>), it also reads each issue an
-// Issue PR closes, and fails the "Closes" line while a part of its delivery plan before the last
-// hasn't merged. Without them, it skips that step and says so.
+// It also reads each issue an Issue PR closes from GitHub, and fails the "Closes" line while a
+// part of its delivery plan before the last hasn't merged. The token is $GITHUB_TOKEN (set in
+// CI), or else gh's github.com login ("gh auth login"). The repository is $GITHUB_REPOSITORY (set
+// in CI), or else the one the `origin` remote names when it's on GitHub; set it when the issues
+// live in another repository, such as a fork's upstream. Without a token or a repository, it
+// skips that step with a warning.
 //
 // Exits 1 and lists the problems when the PR doesn't meet the standard.
 
@@ -21,7 +23,7 @@ import {
   mergedParts,
   withoutComments,
 } from './delivery-plan.mjs'
-import { github } from './github.mjs'
+import { github, localCredentials } from './github.mjs'
 
 function option(name) {
   const index = process.argv.indexOf(`--${name}`)
@@ -168,22 +170,29 @@ if (/^\s*Part of #\s*$/im.test(visible)) errors.push('"Part of #" is missing its
 
 // An issue delivered in parts closes with its last part, once every earlier part has merged
 // (standards/pull-requests.md, "Parts"). Only the GitHub API knows what has merged.
-const notes = []
 const closing =
   kind?.name === 'Issue' ? [...new Set([...visible.matchAll(CLOSES)].map((m) => Number(m[1])))] : []
 if (closing.length) {
-  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo } = process.env
+  const { token, repo } = localCredentials()
   if (!token || !repo) {
-    notes.push('skipped the delivery-plan check, which needs GITHUB_TOKEN and GITHUB_REPOSITORY')
+    warnings.push(
+      'skipped the delivery-plan check, which reads each issue it closes from GitHub: log in ' +
+        'with "gh auth login", or set GITHUB_TOKEN and GITHUB_REPOSITORY',
+    )
   } else {
     const api = github(token)
     for (const number of closing) {
       try {
-        const rows = deliveryPlanRows(
-          (await api('GET', `/repos/${repo}/issues/${number}`)).body ?? '',
-        )
+        const issue = await api('GET', `/repos/${repo}/issues/${number}`)
+        const rows = deliveryPlanRows(issue.body ?? '')
         if (rows.length > 1) {
-          errors.push(...closingProblems(number, rows, await mergedParts(api, repo, number)))
+          // GitHub redirects a renamed repository's old name, but the merged PRs on the
+          // timeline carry its new one, so they're counted under the issue's own repository.
+          // An issue transferred to another repository has a new number there, so its parts
+          // are counted under the name given, which GitHub redirects to it.
+          const own = issue.repository_url?.match(/\/repos\/([^/]+\/[^/]+)$/)?.[1]
+          const canonical = own && issue.number === number ? own : repo
+          errors.push(...closingProblems(number, rows, await mergedParts(api, canonical, number)))
         }
       } catch (error) {
         warnings.push(
@@ -195,7 +204,6 @@ if (closing.length) {
 }
 
 const inActions = process.env.GITHUB_ACTIONS === 'true'
-for (const note of notes) console.log(`check-pr: ${note}`)
 for (const warning of warnings) {
   console.log(inActions ? `::warning title=PR standards::${warning}` : `warning: ${warning}`)
 }
