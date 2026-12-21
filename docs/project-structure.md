@@ -88,6 +88,7 @@ finance-stack/
 │   │       ├── 0011_add_recurring_transactions.sql # recurring_transactions + the transactions link pair and its UNIQUE; audit trigger hand-appended (#135)
 │   │       ├── 0012_add_budget_caps.sql      # budget_caps, dated changes to each category's cap; audit trigger hand-appended (#542)
 │   │       ├── 0013_add_budget_totals.sql    # budget_totals, dated changes to the monthly total; audit trigger hand-appended (#554)
+│   │       ├── 0014_add_rebuild_account_balance.sql # rebuild_account_balance(), the definer function every balance rebuild runs; hand-written, no table changes (#394)
 │   │       ├── 0015_add_account_terms.sql    # account_terms, dated changes to a liability's APR and credit limit; audit trigger hand-appended (#597)
 │   │       └── meta/                     # Drizzle migration journal and snapshots
 │   │           ├── _journal.json         # Ordered list of applied migrations (idx, tag, breakpoints)
@@ -220,6 +221,7 @@ finance-stack/
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
 │   │   ├── queries/recurring-transactions.ts # The Recurring tab's template list, and the database's today with when it ends (#135)
 │   │   ├── queries/budgets.ts            # capsInForceOn(), the one in-force rule; the Budget tab's list, spending for the current or an earlier month, against each cap and the monthly total, the earliest changes, and the database's month with when it ends (#542, #543, #544, #555)
+│   │   ├── queries/liability-terms.ts    # termsInForceOn(), the one in-force rule for a liability's APR and credit limit (#597)
 │   │   ├── queries/transactions.ts       # Transaction queries (filtered, sorted, form options)
 │   │   ├── queries/date-range.ts         # Shared dateFrom/dateTo URL-param parsing + 30-day default
 │   │   ├── queries/categories.ts         # Queries for all four reference-data tables
