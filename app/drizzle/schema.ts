@@ -445,8 +445,8 @@ export const budgetTotals = pgTable("budget_totals", {
 // A change may be backdated, from the account's opened_date through its
 // closed_date or CURRENT_DATE, whichever is earlier, but never future-dated.
 // The table checks none of that, nor that the account is a liability: the
-// save action does, under the account's lock (Issue #597's later parts), and
-// #607 guards the paths that change an account's type or dates.
+// save action does, under the account's lock, and #607 guards the paths that
+// change an account's type or dates.
 //
 // The foreign key is CASCADE: an account can be deleted only while no
 // transaction uses it, so its terms judged nothing. The UNIQUE indexes the

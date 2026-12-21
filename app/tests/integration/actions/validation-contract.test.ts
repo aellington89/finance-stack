@@ -274,6 +274,11 @@ const REGISTRY: Record<string, ActionCase> = {
     valid: { accountId: "1", effectiveOn: "2020-03-17", apr: "19.99", creditLimit: "4000" },
     idFields: ["accountId"],
   },
+  deleteLiabilityTerms: {
+    action: liabilityTermsActions.deleteLiabilityTerms,
+    valid: { accountTermId: "1" },
+    idFields: ["accountTermId"],
+  },
 };
 
 /**

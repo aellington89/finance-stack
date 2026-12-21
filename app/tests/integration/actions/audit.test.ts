@@ -41,7 +41,7 @@ import {
   updateBudget,
   updateBudgetTotal,
 } from "@/lib/actions/budget";
-import { saveLiabilityTerms } from "@/lib/actions/liability-terms";
+import { deleteLiabilityTerms, saveLiabilityTerms } from "@/lib/actions/liability-terms";
 import { allocatedOn } from "@/lib/queries/budgets";
 import { maxAuditId } from "../audit-watermark";
 
@@ -820,6 +820,26 @@ describe("audit logging — liability terms (Issue #597)", () => {
       apr: 19.99,
       credit_limit: null,
     });
+  });
+
+  it("attributes a deleted change's row to the signed-in user (AC8)", async () => {
+    const [term] = await db
+      .insert(accountTerms)
+      .values({ accountId, effectiveOn: "2020-03-17", apr: "19.990", creditLimit: "4000.00" })
+      .returning({ id: accountTerms.accountTermId });
+    const watermark = await maxAuditId();
+
+    const result = await deleteLiabilityTerms(emptyState, makeFormData({ accountTermId: String(term.id) }));
+    expect(result.success).toBe(true);
+
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.tableName, "account_terms"), gt(auditLog.auditId, watermark)))
+      .orderBy(auditLog.auditId);
+    expect(rows.map((r) => r.action)).toEqual(["DELETE"]);
+    expectSessionActor(rows);
+    expect(rows[0].beforeData).toMatchObject({ account_term_id: term.id, account_id: accountId, apr: 19.99 });
   });
 
   it("attributes an account delete's cascade to its changes to the signed-in user", async () => {
