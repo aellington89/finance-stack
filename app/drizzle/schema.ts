@@ -431,6 +431,45 @@ export const budgetTotals = pgTable("budget_totals", {
 	check("budget_totals_starts_on_month", sql`starts_on = date_trunc('month', starts_on::timestamp)::date`),
 	check("budget_totals_amount_positive", sql`amount > 0`),
 ]);
+
+// One row per change to a liability account's terms (Issue #597, ADR 0011):
+// the date the change took effect, and the whole set of changing terms in
+// force from that date. A row is a change, not the terms: a change to one
+// value restates the others, so the form prefills them.
+//
+// The terms in force on a date are the account's row with the latest
+// effective_on on or before it; no row means no terms, and a NULL value means
+// that term is not set from that date. Ask that through termsInForceOn() in
+// lib/queries/liability-terms.ts rather than restating it.
+//
+// A change may be backdated, from the account's opened_date through its
+// closed_date or CURRENT_DATE, whichever is earlier, but never future-dated.
+// The table checks none of that, nor that the account is a liability: the
+// save action does, under the account's lock (Issue #597's later parts), and
+// #607 guards the paths that change an account's type or dates.
+//
+// The foreign key is CASCADE: an account can be deleted only while no
+// transaction uses it, so its terms judged nothing. The UNIQUE indexes the
+// key, and a backward scan of it serves termsInForceOn()'s DISTINCT ON with no
+// sort, so the table needs no other index. minimum_payment arrives with #601.
+export const accountTerms = pgTable("account_terms", {
+	accountTermId: integer("account_term_id").primaryKey().generatedAlwaysAsIdentity(),
+	accountId: integer("account_id").notNull(),
+	effectiveOn: date("effective_on").notNull(),
+	// NULL: not set from effective_on. Both may be NULL; the actions decide when.
+	apr: numeric({ precision: 6, scale: 3 }),
+	creditLimit: numeric("credit_limit", { precision: 15, scale: 2 }),
+}, (table) => [
+	unique("account_terms_account_effective_on_key").on(table.accountId, table.effectiveOn),
+	foreignKey({
+			columns: [table.accountId],
+			foreignColumns: [accounts.accountId],
+			name: "account_terms_account_id_fkey"
+		}).onDelete("cascade"),
+	// The same range as balance_transfers_promo_apr_range.
+	check("account_terms_apr_range", sql`apr >= 0 AND apr <= 100`),
+	check("account_terms_credit_limit_positive", sql`credit_limit > 0`),
+]);
 export const vTransactionsFull = pgView("v_transactions_full", {	transactionId: integer("transaction_id"),
 	transactionDescription: text("transaction_description"),
 	transactionDate: date("transaction_date"),
