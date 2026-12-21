@@ -4,7 +4,7 @@ import {
   getBalanceTransferCandidates,
   getBalanceTransfersForAccount,
 } from "@/lib/queries/balance-transfers";
-import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
+import { isLiabilityCategory } from "@/lib/queries/liability-categories";
 import { parseEntityId } from "@/lib/validations/id";
 import { AccountForm } from "@/components/accounts/account-form";
 import { DeleteAccountDialog } from "@/components/accounts/delete-account-dialog";
@@ -45,9 +45,7 @@ export default async function EditAccountPage({
 
   // Balance transfers are a liability concept (Issue #417): the section is not
   // rendered for an asset account, and the actions refuse one regardless.
-  const isLiability = (LIABILITY_CATEGORY_IDS as readonly number[]).includes(
-    account.accountTypeCategoryId
-  );
+  const isLiability = isLiabilityCategory(account.accountTypeCategoryId);
   const [transfers, candidates] = isLiability
     ? await Promise.all([
         getBalanceTransfersForAccount(accountId),

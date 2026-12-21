@@ -6,7 +6,7 @@ import { auditedTransaction, type Tx } from "@/lib/db/audited";
 import { accountTerms } from "@/drizzle/schema";
 import { liabilityTermsFormSchema } from "@/lib/validations/liability-terms";
 import { parseEntityId } from "@/lib/validations/id";
-import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
+import { isLiabilityCategory } from "@/lib/queries/liability-categories";
 import { type ActionState, buildFieldErrors } from "@/lib/actions/utils";
 import { actionFailure } from "@/lib/actions/failure";
 import { requireActionUser } from "@/lib/auth/guard";
@@ -42,8 +42,6 @@ const NOT_A_LIABILITY: ActionState = {
   errors: {},
   message: "Only liability accounts have rates and limits.",
 };
-
-const isLiabilityCategory = (id: number): boolean => (LIABILITY_CATEGORY_IDS as readonly number[]).includes(id);
 
 /** Steps 1 and 2: the refusal to hand back, or `null` once both locks are held. */
 async function lockLiabilityAccount(tx: Tx, accountId: number): Promise<ActionState | null> {
