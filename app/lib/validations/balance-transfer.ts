@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 import { isEntityId } from "@/lib/validations/id";
 import { isValidIsoDate } from "@/lib/validations/date-range";
-import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
+import { isLiabilityCategory } from "@/lib/queries/liability-categories";
 
 /**
  * Validation for the balance-transfer actions (Issue #417), in two halves.
@@ -17,7 +17,7 @@ import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
  * database.
  */
 
-const APR_MESSAGE = "APR must be between 0 and 100, with at most 3 decimal places";
+export const APR_MESSAGE = "APR must be between 0 and 100, with at most 3 decimal places";
 
 export const balanceTransferFormSchema = z
   .object({
@@ -89,9 +89,6 @@ export interface BalanceTransferLinkProblem {
   field: "accountId" | "transferTransactionId" | "feeTransactionId" | "promoEndDate";
   message: string;
 }
-
-const isLiabilityCategory = (id: number): boolean =>
-  (LIABILITY_CATEGORY_IDS as readonly number[]).includes(id);
 
 /**
  * The rules that need the database, as authored messages keyed by field.

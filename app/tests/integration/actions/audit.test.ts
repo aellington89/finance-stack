@@ -41,6 +41,7 @@ import {
   updateBudget,
   updateBudgetTotal,
 } from "@/lib/actions/budget";
+import { saveLiabilityTerms } from "@/lib/actions/liability-terms";
 import { allocatedOn } from "@/lib/queries/budgets";
 import { maxAuditId } from "../audit-watermark";
 
@@ -51,6 +52,7 @@ const SESSION_USER_NAME = "integration-test-user";
 const ACCOUNT_NAME = "Audit Test Account";
 const ACTION_ACCOUNT_NAME = "Audit Test Account (via action)";
 const CATEGORY_NAME = "Audit Test Category";
+const TYPE_CREDIT_CARD = 15; // Current Liability
 const emptyState = { success: false, errors: {}, message: "" };
 
 function makeFormData(fields: Record<string, string>): FormData {
@@ -761,8 +763,8 @@ describe("audit logging — the monthly total (Issue #554)", () => {
 });
 
 describe("audit logging — liability terms (Issue #597)", () => {
-  // The trigger alone, from the test's own connection: the actions that
-  // attribute these rows to a user come in the issue's later parts.
+  // The trigger alone, from the test's own connection. The cases after it go
+  // through the actions, which name the signed-in user.
   it("audits each insert, update and delete on account_terms, a cascaded delete included", async () => {
     const [account] = await db
       .insert(accounts)
@@ -788,6 +790,36 @@ describe("audit logging — liability terms (Issue #597)", () => {
     });
     expect(rows[1].changedColumns).toEqual(["apr"]);
     expect(rows[2].beforeData).toMatchObject({ account_term_id: term.id, account_id: account.id, apr: 21.49 });
+  });
+
+  it("attributes a saved change's row to the signed-in user (AC8)", async () => {
+    // The save refuses an account that isn't a liability.
+    const [card] = await db
+      .insert(accounts)
+      .values({ accountName: ACCOUNT_NAME, accountTypeId: TYPE_CREDIT_CARD })
+      .returning({ id: accounts.accountId });
+    createdAccountIds.push(card.id);
+    const watermark = await maxAuditId();
+
+    const result = await saveLiabilityTerms(
+      emptyState,
+      makeFormData({ accountId: String(card.id), effectiveOn: "2020-03-17", apr: "19.99", creditLimit: "" })
+    );
+    expect(result.success).toBe(true);
+
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.tableName, "account_terms"), gt(auditLog.auditId, watermark)))
+      .orderBy(auditLog.auditId);
+    expect(rows.map((r) => r.action)).toEqual(["INSERT"]);
+    expectSessionActor(rows);
+    expect(rows[0].afterData).toMatchObject({
+      account_id: card.id,
+      effective_on: "2020-03-17",
+      apr: 19.99,
+      credit_limit: null,
+    });
   });
 
   it("attributes an account delete's cascade to its changes to the signed-in user", async () => {

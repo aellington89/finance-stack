@@ -37,3 +37,7 @@ export const LIABILITY_CATEGORY_IDS = [
   LIABILITY_CURRENT_CATEGORY_ID,
   LIABILITY_NON_CURRENT_CATEGORY_ID,
 ] as const;
+
+/** Whether an account_type_category id makes an account a liability. */
+export const isLiabilityCategory = (id: number): boolean =>
+  (LIABILITY_CATEGORY_IDS as readonly number[]).includes(id);

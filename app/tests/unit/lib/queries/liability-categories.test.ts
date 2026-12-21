@@ -3,6 +3,7 @@ import {
   LIABILITY_CATEGORY_IDS,
   LIABILITY_CURRENT_CATEGORY_ID,
   LIABILITY_NON_CURRENT_CATEGORY_ID,
+  isLiabilityCategory,
 } from "@/lib/queries/liability-categories";
 
 // This file used to also cover DEBT_PAYMENT_CATEGORY_IDS and
@@ -21,5 +22,15 @@ describe("LIABILITY_CATEGORY_IDS", () => {
     expect(LIABILITY_CURRENT_CATEGORY_ID).toBe(5);
     expect(LIABILITY_NON_CURRENT_CATEGORY_ID).toBe(6);
     expect([...LIABILITY_CATEGORY_IDS].sort()).toEqual([5, 6]);
+  });
+});
+
+describe("isLiabilityCategory", () => {
+  it("is true for the two liability categories only", () => {
+    expect(isLiabilityCategory(5)).toBe(true);
+    expect(isLiabilityCategory(6)).toBe(true);
+    for (const id of [0, 1, 2, 3, 4, 7]) {
+      expect(isLiabilityCategory(id)).toBe(false);
+    }
   });
 });
