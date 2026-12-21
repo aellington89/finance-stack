@@ -424,19 +424,24 @@ fewer.
 
 | Id  | Issue | Size | Priority | PRs | Depends on |
 | --- | ----- | ---- | -------- | --- | ---------- |
-| A   | Liabilities: record rates and credit limits over time | M | P2 | 5: the table, `termsInForceOn`, and ADR 0011 (~400); save and delete (~400); the `updateAccount` and `updateAccountType` guards with their race tests (~400); the read-only card and history list (~350); the dialog and its focus handling (~400) | None |
-| B   | Liabilities: show debt cost and credit utilization | M | P2 | 3: the queries, with the promo rule's function (~400); the KPI row (~300); the APR tiles and gauges (~400) | A |
-| C   | Balance transfers: project non-promo debt at the card's APR | S | P2 | 1 (~250) | A |
-| D   | Liabilities: record loan terms and show payoff progress | M | P2 | 3: the columns, the maturity refine, the type-change clear, and `updateAccountType`'s guard extended to loan columns (~400); the form's Loan terms group and its clearing note (~300); the Loan progress card (~400) | A |
-| E   | Liabilities: show minimum payments due in the next 30 days | M | P2 | 3: the columns, with the form and dialog fields (~400); the query with its payment-role Paid check (~350); the card (~350) | A |
-| F   | Liabilities: plan a payoff and project a debt-free date | M | P2 | 4: the simulation's strategies and roll-over (~400); promo balances through B's promo rule, and negative amortization (~350); the query and card (~400); the form, with its range inputs, pending state, and focus tests (~350) | A, B, E |
+| A1  | Liabilities: store rates and credit limits with the dates they took effect (#597) | M | P2 | 4: the table, `termsInForceOn`, and ADR 0011 (~420); save inserts (~420); the date rules and delete (~330); edits and the edit-and-delete race (~400) | None |
+| A2  | Liabilities: keep rates and limits on liability accounts only (#607) | M | P2 | 2: `updateAccount`'s guards with three races (~400); `updateAccountType`'s guard with two (~300) | A1 |
+| A3  | Liabilities: enter rates and limits on an account's edit page (#608) | M | P2 | 3: the read-only card (~350); the change dialog (~400); delete, mounting the card, the guide, and the CHANGELOG (~350) | A1, A2 |
+| B   | Liabilities: show debt cost and credit utilization | M | P2 | 3: the queries, with the promo rule's function (~400); the KPI row (~300); the APR tiles and gauges (~400) | A1 |
+| C   | Balance transfers: project non-promo debt at the card's APR | S | P2 | 1 (~250) | A1 |
+| D   | Liabilities: record loan terms and show payoff progress | M | P2 | 3: the columns, the maturity refine, the type-change clear, and `updateAccountType`'s guard extended to loan columns (~400); the form's Loan terms group and its clearing note (~300); the Loan progress card (~400) | A1, A2 |
+| E   | Liabilities: show minimum payments due in the next 30 days | M | P2 | 3: the columns, with the form and dialog fields (~400); the query with its payment-role Paid check (~350); the card (~350) | A1, A3 |
+| F   | Liabilities: plan a payoff and project a debt-free date | M | P2 | 4: the simulation's strategies and roll-over (~400); promo balances through B's promo rule, and negative amortization (~350); the query and card (~400); the form, with its range inputs, pending state, and focus tests (~350) | A1, B, E |
 | G   | Liabilities: show the debt-to-income ratio | S | P3 | 1 (~300), after `/research` | E |
 | H   | Accounts: show equity and loan-to-value for financed assets | M | P3 | 2–3, after `/research` and its own spec | D |
 | I   | Debt Service: report exact principal paid from posted legs | S | P2 | 1 (~250) | None |
 
-A and I can start at once; B, C, D, and E follow A, since D extends A's guards; F follows B and
-E, using B's promo rule and E's minimums. Each issue's
-changelog entry goes in its PR that makes it visible.
+A is delivered as three issues, A1 to A3, split by #597's design review on 2026-12-20; elsewhere
+in this doc, issue A means all three. A1 and I can start at once. B and C need only A1's
+`termsInForceOn`. D follows A2, since it extends A2's guards, and E follows A3, since its minimum
+payment goes in A3's dialog. A3 follows A2, because mounting the card is the first path users
+have to write terms. F follows B and E, using B's promo rule and E's minimums. Each issue's
+changelog entry goes in its PR that makes it visible; A3's covers A1 to A3.
 
 ## Testing strategy
 
