@@ -12,7 +12,7 @@ import { sql, type SQL } from "drizzle-orm";
  *   FROM ${termsInForceOn(sql`CURRENT_DATE`)} t WHERE t.apr IS NOT NULL
  *
  * The date may be any expression: it's cast as a whole, so
- * `date_trunc('month', CURRENT_DATE)::date - 1` needs no parentheses.
+ * `date_trunc('month', CURRENT_DATE::timestamp)::date - 1` needs no parentheses.
  *
  * An account with no row has no terms on that date. A NULL `apr` or
  * `credit_limit` means that term is not set from the row's date, not that an

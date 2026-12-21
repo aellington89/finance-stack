@@ -160,7 +160,7 @@ describe("termsInForceOn()", () => {
 
     // Without parentheses around the argument, the cast binds to the 1 alone
     // (`… - 1::date`), and Postgres can't cast an integer to a date.
-    const lastDayOfMarch = sql`date_trunc('month', ${"2020-04-15"}::date)::date - 1`;
+    const lastDayOfMarch = sql`date_trunc('month', ${"2020-04-15"}::timestamp)::date - 1`;
     const result = await db.execute<{ effective_on: string; apr: string }>(sql`
       SELECT t.effective_on::text AS effective_on, t.apr::text AS apr
       FROM ${termsInForceOn(lastDayOfMarch)} t
