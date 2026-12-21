@@ -88,7 +88,7 @@ finance-stack/
 │   │       ├── 0011_add_recurring_transactions.sql # recurring_transactions + the transactions link pair and its UNIQUE; audit trigger hand-appended (#135)
 │   │       ├── 0012_add_budget_caps.sql      # budget_caps, dated changes to each category's cap; audit trigger hand-appended (#542)
 │   │       ├── 0013_add_budget_totals.sql    # budget_totals, dated changes to the monthly total; audit trigger hand-appended (#554)
-│   │       ├── 0014_add_rebuild_account_balance.sql # rebuild_account_balance(), the definer function every balance rebuild runs; hand-written, no table changes (#394)
+│   │       ├── 0014_add_rebuild_account_balance.sql # rebuild_account_balance(), the definer function every balance rebuild runs, and rebuild_all_account_balances(), the full rebuild only POSTGRES_USER can run; hand-written, no table changes (#394)
 │   │       ├── 0015_add_account_terms.sql    # account_terms, dated changes to a liability's APR and credit limit; audit trigger hand-appended (#597)
 │   │       └── meta/                     # Drizzle migration journal and snapshots
 │   │           ├── _journal.json         # Ordered list of applied migrations (idx, tag, breakpoints)
