@@ -111,11 +111,14 @@ restates the others, as the form prefills them.
   that rule, mirroring `capsInForceOn()` (`app/lib/queries/budgets.ts:29`): `DISTINCT ON
   (account_id)` with both sort keys `DESC`, so a backward scan of the `UNIQUE` serves it.
 - **Backdated, never future-dated:** unlike budget caps, a change may take effect on any date from
-  the account's `opened_date` (when set) through `CURRENT_DATE`, since APR history comes from old
-  statements. A change dated between two rows governs only until the next one.
-- **Moving `opened_date`:** `updateAccount` refuses an `opened_date` later than the account's
-  earliest `effective_on`, with a field error: "Opened date can't be after the first rate change,
-  on YYYY-MM-DD." So every row stays inside the rule above.
+  the account's `opened_date` (when set) through its `closed_date` or `CURRENT_DATE`, whichever is
+  earlier, since APR history comes from old statements. A change dated between two rows governs
+  only until the next one.
+- **Moving `opened_date` or `closed_date`:** `updateAccount` refuses an `opened_date` later than
+  the account's earliest `effective_on`, with a field error: "Opened date can't be after the first
+  rate change, on YYYY-MM-DD." It refuses a `closed_date` earlier than the latest one too: "Closed
+  date can't be before the last rate change, on YYYY-MM-DD." So every row stays inside the rule
+  above.
 - **The cascade:** deleting an account takes its terms with it. An account can be deleted only
   when no transaction uses it (`app/lib/actions/account.ts:183-199`), so its terms judged nothing.
 - **Grants and audit:** the audit trigger is installed on the table (ADR 0003), `finance_app` gets
@@ -169,7 +172,8 @@ through `auditedTransaction`:
   (`app/lib/actions/recurring-transaction.ts`).
 - **Validation:** `apr` matches the promo APR's rule (0 to 100, up to three decimals);
   `creditLimit` is a positive amount of up to 13 digits and 2 decimals; `effectiveOn` is a
-  `YYYY-MM-DD` date from `opened_date` through `CURRENT_DATE`, read in SQL. Each message is
+  `YYYY-MM-DD` date from `opened_date` through `closed_date` or `CURRENT_DATE`, whichever is
+  earlier, read in SQL. Each message is
   authored, as `accountFormSchema` does (`app/lib/validations/account.ts:13-19`).
 - **Only liability accounts have terms, on every path** (ADR 0011). Each path that pairs an
   account with its type's category locks the `account_types` row `FOR SHARE`. A category change is
@@ -212,7 +216,7 @@ balances and terms as of one date it's given:
 
 | Query                                          | Returns                                                                                 | Issue |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------- | ----- |
-| `getLiabilityTermsHistory(accountId)`          | An account's changes, newest first                                                      | A     |
+| `getLiabilityTerms(accountId, today)`          | The terms in force today, through `termsInForceOn`, and the account's changes, newest first | A3    |
 | `getDebtCost(dateFrom, dateTo)`                | Weighted APR, coverage, monthly interest run-rate, effective APR, debt by APR band      | B     |
 | `getCreditUtilization(dateTo)`                 | Overall utilization, available credit, and a row per account with a limit               | B     |
 | `getLoanProgress(asOf)`                        | Per loan: paid-down share, projected payoff date at pace, maturity                      | D     |
@@ -414,7 +418,7 @@ existing charts', and states its figures in text, not color alone.
 ## Delivery plan
 
 Phase 6 issues keep descriptive titles without roadmap ids (docs/PROCESS.md, "Older issues"), so
-the letters are this doc's names for them. Each becomes a sub-issue of #110, which closes when
+the letters are this doc's names for them, beside each issue's number. Each becomes a sub-issue of #110, which closes when
 they do. Estimates mirror merged PRs: #542's table (478 lines besides the snapshot), actions
 (1,039), and tab (1,350); #417's payoff module (924), edit-page card (912), and Liabilities
 section (675); #543's figures (497) and gauges (404). docs/PROCESS.md's rates apply: two to three
@@ -424,19 +428,26 @@ fewer.
 
 | Id  | Issue | Size | Priority | PRs | Depends on |
 | --- | ----- | ---- | -------- | --- | ---------- |
-| A   | Liabilities: record rates and credit limits over time | M | P2 | 5: the table, `termsInForceOn`, and ADR 0011 (~400); save and delete (~400); the `updateAccount` and `updateAccountType` guards with their race tests (~400); the read-only card and history list (~350); the dialog and its focus handling (~400) | None |
-| B   | Liabilities: show debt cost and credit utilization | M | P2 | 3: the queries, with the promo rule's function (~400); the KPI row (~300); the APR tiles and gauges (~400) | A |
-| C   | Balance transfers: project non-promo debt at the card's APR | S | P2 | 1 (~250) | A |
-| D   | Liabilities: record loan terms and show payoff progress | M | P2 | 3: the columns, the maturity refine, the type-change clear, and `updateAccountType`'s guard extended to loan columns (~400); the form's Loan terms group and its clearing note (~300); the Loan progress card (~400) | A |
-| E   | Liabilities: show minimum payments due in the next 30 days | M | P2 | 3: the columns, with the form and dialog fields (~400); the query with its payment-role Paid check (~350); the card (~350) | A |
-| F   | Liabilities: plan a payoff and project a debt-free date | M | P2 | 4: the simulation's strategies and roll-over (~400); promo balances through B's promo rule, and negative amortization (~350); the query and card (~400); the form, with its range inputs, pending state, and focus tests (~350) | A, B, E |
-| G   | Liabilities: show the debt-to-income ratio | S | P3 | 1 (~300), after `/research` | E |
-| H   | Accounts: show equity and loan-to-value for financed assets | M | P3 | 2–3, after `/research` and its own spec | D |
-| I   | Debt Service: report exact principal paid from posted legs | S | P2 | 1 (~250) | None |
+| A1  | Liabilities: store rates and credit limits with the dates they took effect (#597) | M | P2 | 4: the table, `termsInForceOn`, and ADR 0011 (~420); save inserts (~420); the date rules and delete (~310); edits, and the delete's lock with its race (~420) | None |
+| A2  | Liabilities: keep rates and limits on liability accounts only (#607) | M | P2 | 2: `updateAccount`'s guards with three races (~400); `updateAccountType`'s guard with two (~300) | A1 |
+| A3  | Liabilities: enter rates and limits on an account's edit page (#608) | M | P2 | 3: the read-only card (~350); the change dialog (~400); delete, mounting the card, the guide, and the CHANGELOG (~350) | A1, A2 |
+| B   | Liabilities: show debt cost and credit utilization (#598) | M | P2 | 3: the queries, with the promo rule's function (~400); the KPI row (~300); the APR tiles and gauges (~400) | A1 |
+| C   | Balance transfers: project non-promo debt at the card's APR (#599) | S | P2 | 1 (~250) | A1 |
+| D   | Liabilities: record loan terms and show payoff progress (#600) | M | P2 | 3: the columns, the maturity refine, the type-change clear, and `updateAccountType`'s guard extended to loan columns (~400); the form's Loan terms group and its clearing note (~300); the Loan progress card (~400) | A1, A2 |
+| E   | Liabilities: show minimum payments due in the next 30 days (#601) | M | P2 | 3: the columns, with the form and dialog fields (~400); the query with its payment-role Paid check (~350); the card (~350) | A1, A3 |
+| F   | Liabilities: plan a payoff and project a debt-free date (#602) | M | P2 | 4: the simulation's strategies and roll-over (~400); promo balances through B's promo rule, and negative amortization (~350); the query and card (~400); the form, with its range inputs, pending state, and focus tests (~350) | A1, B, E |
+| G   | Liabilities: show the debt-to-income ratio (#603) | S | P3 | 1 (~300), after `/research` | E |
+| H   | Accounts: show equity and loan-to-value for financed assets (#604) | M | P3 | 2–3, after `/research` and its own spec | D |
+| I   | Debt Service: report exact principal paid from posted legs (#605) | S | P2 | 1 (~250) | None |
 
-A and I can start at once; B, C, D, and E follow A, since D extends A's guards; F follows B and
-E, using B's promo rule and E's minimums. Each issue's
-changelog entry goes in its PR that makes it visible.
+A is delivered as three issues, A1 to A3, split by #597's design review on 2026-12-20; elsewhere
+in this doc, issue A means all three, and where #597, #607, or #608 differs from this doc, the
+issue wins. A1 and I can start at once. B and C need only A1's `termsInForceOn` to start, but
+nobody can enter a rate or limit until A3 mounts the card, so the PR that adds B's or C's
+CHANGELOG entry and guide topic waits for A3. D follows A2, since it extends A2's guards, and E follows A3, since its minimum
+payment goes in A3's dialog. A3 follows A2, because mounting the card is the first path users
+have to write terms. F follows B and E, using B's promo rule and E's minimums. Each issue's
+changelog entry goes in its PR that makes it visible; A3's covers A1 to A3.
 
 ## Testing strategy
 
@@ -452,9 +463,10 @@ changelog entry goes in its PR that makes it visible.
   after a `maxAuditId()` watermark, and the no-op save writing nothing; a type change that clears
   an account's loan columns, with its audit row; the Paid check counting a payment-role leg and
   ignoring a refund and a balance transfer's outgoing leg in the same cycle;
-  a race test per lock pair (save against an account's type change, save against a type's
-  category change, an account's type change against that type's category change) with
-  `waitForBlockedSessions()`; the grants in `assert-grants.sql`; each query on fixtures with a
+  a race test per lock pair (save against an account's type change, against a move of its
+  `opened_date` past the change, against a move of its `closed_date` before it, and against a
+  type's category change; an account's type change against that type's category change; an edit
+  against a delete of the same change, delete first) with `waitForBlockedSessions()`; the grants in `assert-grants.sql`; each query on fixtures with a
   change inside the range, not on its first day (docs/PROCESS.md, Tests). Suites empty
   `account_terms` in `beforeEach`.
 - **Component** (`test:jsdom`): the dialog posts every field it edits; Delete and a refused save
