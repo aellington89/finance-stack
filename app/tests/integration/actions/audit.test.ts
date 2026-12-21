@@ -11,6 +11,7 @@ import {
   recurringTransactions,
   budgetCaps,
   budgetTotals,
+  accountTerms,
 } from "@/drizzle/schema";
 import {
   submitTransaction,
@@ -18,7 +19,7 @@ import {
   duplicateTransaction,
   deleteTransaction,
 } from "@/lib/actions/transaction";
-import { createAccount } from "@/lib/actions/account";
+import { createAccount, deleteAccount } from "@/lib/actions/account";
 import { createTransactionCategory, deleteTransactionCategory } from "@/lib/actions/categories";
 import {
   createBalanceTransfer,
@@ -101,6 +102,9 @@ beforeEach(async () => {
   // server's, say) refuses the budget and total actions below. Deleted before
   // the watermark, so no case reads that delete's audit rows.
   await db.delete(budgetTotals);
+  // Nothing seeds account_terms, so anything in it is a killed run's or a dev
+  // server's: emptied ahead of the watermark too (Issue #597).
+  await db.delete(accountTerms);
   auditWatermark = await maxAuditId();
 
   createdAccountIds = [];
@@ -753,5 +757,57 @@ describe("audit logging — the monthly total (Issue #554)", () => {
     } finally {
       await deleteThisMonthsTotal();
     }
+  });
+});
+
+describe("audit logging — liability terms (Issue #597)", () => {
+  // The trigger alone, from the test's own connection: the actions that
+  // attribute these rows to a user come in the issue's later parts.
+  it("audits each insert, update and delete on account_terms, a cascaded delete included", async () => {
+    const [account] = await db
+      .insert(accounts)
+      .values({ accountName: ACCOUNT_NAME, accountTypeId: 1 })
+      .returning({ id: accounts.accountId });
+    createdAccountIds.push(account.id);
+    const [term] = await db
+      .insert(accountTerms)
+      .values({ accountId: account.id, effectiveOn: "2020-03-17", apr: "19.990", creditLimit: "4000.00" })
+      .returning({ id: accountTerms.accountTermId });
+    await db.update(accountTerms).set({ apr: "21.490" }).where(eq(accountTerms.accountTermId, term.id));
+    // ON DELETE CASCADE deletes the change row by row, so the trigger fires for it.
+    await db.delete(accounts).where(eq(accounts.accountId, account.id));
+
+    const rows = await auditRowsFor("account_terms", term.id);
+    expect(rows.map((r) => r.action)).toEqual(["INSERT", "UPDATE", "DELETE"]);
+    expect(rows[0].afterData).toMatchObject({
+      account_term_id: term.id,
+      account_id: account.id,
+      effective_on: "2020-03-17",
+      apr: 19.99,
+      credit_limit: 4000,
+    });
+    expect(rows[1].changedColumns).toEqual(["apr"]);
+    expect(rows[2].beforeData).toMatchObject({ account_term_id: term.id, account_id: account.id, apr: 21.49 });
+  });
+
+  it("attributes an account delete's cascade to its changes to the signed-in user", async () => {
+    // The beforeEach account has no transactions, so deleteAccount allows it.
+    await db.insert(accountTerms).values([
+      { accountId, effectiveOn: "2020-03-17", apr: "19.990", creditLimit: "4000.00" },
+      { accountId, effectiveOn: "2020-07-09", apr: null, creditLimit: null },
+    ]);
+    const watermark = await maxAuditId();
+
+    // Success redirects, which the test setup stubs, so there's no state to read.
+    await deleteAccount(emptyState, makeFormData({ accountId: String(accountId) }));
+    expect(await db.select().from(accounts).where(eq(accounts.accountId, accountId))).toEqual([]);
+
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.tableName, "account_terms"), gt(auditLog.auditId, watermark)))
+      .orderBy(auditLog.auditId);
+    expect(rows.map((r) => r.action)).toEqual(["DELETE", "DELETE"]);
+    expectSessionActor(rows);
   });
 });

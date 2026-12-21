@@ -16,7 +16,7 @@ import type { BudgetPeriod } from "@/lib/validations/budget";
  *   FROM ${capsInForceOn(sql`CURRENT_DATE`)} c WHERE c.amount IS NOT NULL
  *
  * The date may be any expression: it's cast as a whole, so
- * `date_trunc('month', CURRENT_DATE)::date - 1` needs no parentheses.
+ * `date_trunc('month', CURRENT_DATE::timestamp)::date - 1` needs no parentheses.
  *
  * A row with no amount is a stop, so a caller that wants the budgets in force
  * filters `amount IS NOT NULL`; a category with no row has never had one.

@@ -113,7 +113,7 @@ BEGIN
                              'transactions', 'transaction_categories',
                              'transaction_types', 'account_balance_history',
                              'balance_transfers', 'recurring_transactions',
-                             'budget_caps', 'budget_totals']
+                             'budget_caps', 'budget_totals', 'account_terms']
     LOOP
         IF NOT has_table_privilege('finance_app', t, 'SELECT')
            OR NOT has_table_privilege('finance_app', t, 'INSERT')
@@ -225,6 +225,14 @@ BEGIN
             failures := failures || format('finance_importer can %s budget_totals', t);
         END IF;
     END LOOP;
+    -- account_terms is hand-entered liability terms (Issue #597). The importer
+    -- holds nothing here either.
+    FOREACH t IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']
+    LOOP
+        IF has_table_privilege('finance_importer', 'account_terms', t) THEN
+            failures := failures || format('finance_importer can %s account_terms', t);
+        END IF;
+    END LOOP;
     IF NOT has_sequence_privilege('finance_importer', txn_seq, 'USAGE') THEN
         failures := failures || 'finance_importer lacks USAGE on the transactions sequence';
     END IF;
@@ -266,7 +274,7 @@ BEGIN
                              'transactions', 'transaction_categories',
                              'transaction_types', 'account_balance_history',
                              'balance_transfers', 'recurring_transactions',
-                             'budget_caps', 'budget_totals',
+                             'budget_caps', 'budget_totals', 'account_terms',
                              'v_transactions_full', 'v_account_balances_current',
                              'v_daily_totals', 'v_audit_log']
     LOOP

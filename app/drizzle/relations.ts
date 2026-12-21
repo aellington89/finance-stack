@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { accounts, transactions, transactionCategories, transactionTypes, accountTypeCategories, accountTypes, accountBalanceHistory, balanceTransfers, recurringTransactions, budgetCaps } from "./schema";
+import { accounts, transactions, transactionCategories, transactionTypes, accountTypeCategories, accountTypes, accountBalanceHistory, balanceTransfers, recurringTransactions, budgetCaps, accountTerms } from "./schema";
 
 export const transactionsRelations = relations(transactions, ({one, many}) => ({
 	account_accountId: one(accounts, {
@@ -46,6 +46,7 @@ export const accountsRelations = relations(accounts, ({one, many}) => ({
 	recurringTransactions_relatedAccountId: many(recurringTransactions, {
 		relationName: "recurringTransactions_relatedAccountId_accounts_accountId"
 	}),
+	accountTerms: many(accountTerms),
 }));
 
 export const transactionCategoriesRelations = relations(transactionCategories, ({many}) => ({
@@ -113,5 +114,11 @@ export const budgetCapsRelations = relations(budgetCaps, ({one}) => ({
 	transactionCategory: one(transactionCategories, {
 		fields: [budgetCaps.transactionCategoryId],
 		references: [transactionCategories.transactionCategoryId]
+	}),
+}));
+export const accountTermsRelations = relations(accountTerms, ({one}) => ({
+	account: one(accounts, {
+		fields: [accountTerms.accountId],
+		references: [accounts.accountId]
 	}),
 }));
