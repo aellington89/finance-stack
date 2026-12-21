@@ -1,6 +1,6 @@
 # 0011. Liability rates and limits are dated changes, and fixed loan terms are account columns
 
-Date: 2026-12-20 · Status: Proposed · Issue: #110
+Date: 2026-12-20 · Status: Accepted · Issue: #110
 
 ## Context
 
@@ -20,15 +20,17 @@ that carry forward ([ADR 0008](0008-budget-caps-are-dated-changes-that-carry-for
   (`effective_on`), and the whole set of changing terms in force from that date: `apr`
   (`numeric(6,3)`, 0 to 100, as a balance transfer's promo APR), `credit_limit`, and
   `minimum_payment`, each nullable. `UNIQUE (account_id, effective_on)`; `ON DELETE CASCADE` from
-  `accounts`.
+  `accounts`. The table arrives without `minimum_payment` (#597), which #601 adds with the
+  metric that reads it.
 - **The terms in force** on a date are the account's row with the latest `effective_on` on or
   before it. A `NULL` value means "not set" from that date. One fragment, `termsInForceOn(date)`
   in `app/lib/queries/liability-terms.ts`, is the only place that rule is written.
 - **A change may be backdated, never future-dated:** `effective_on` runs from the account's
-  `opened_date`, when set, through `CURRENT_DATE`. This departs from ADR 0008, where every change
+  `opened_date`, when set, through its `closed_date` or `CURRENT_DATE`, whichever is earlier, so a
+  closed card's past can still be backfilled. This departs from ADR 0008, where every change
   starts this month, because a rate's history is dated by the lender and entered from old
-  statements. An `opened_date` later than the earliest change is refused, so every row stays
-  inside that window.
+  statements. An `opened_date` later than the earliest change is refused, and so is a
+  `closed_date` earlier than the latest one (#607), so every row stays inside that window.
 - **A taken date is refused, never overwritten:** a save on a date that already has a change is
   refused unless it's an edit of that change.
 - **Only liability accounts have terms or loan columns, on every path.** Each path that pairs an

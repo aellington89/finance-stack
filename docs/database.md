@@ -20,6 +20,7 @@ Covers the schema, views, balance-history table, first-launch initialization, th
 | `recurring_transactions` | One row per recurring transaction template (Issue #135) — rent, pay, a subscription: the six fields every transaction it adds will carry, a cadence with an "every N" interval, and the next date it's due. Deleting an account, category or type that a template uses is refused — see [Recurring transactions](#recurring-transactions) |
 | `budget_caps` | One row per change to a category's budget (Issue #542): the month it starts, and a period (`month` or `year`) with a cap, or neither to stop the budget. The cap in force on a date is the category's latest change on or before it — see [Budgets](#budgets) |
 | `budget_totals` | One row per change to the monthly total that category budgets fit inside (Issue #554): the month it starts, and an amount, or none to stop the total. The total in force on a date is the latest change on or before it — see [The monthly total](#the-monthly-total) |
+| `account_terms` | One row per change to a liability account's APR and credit limit (Issue #597): the date it took effect, and either value, both, or neither, where an empty value means not set from that date. The terms in force on a date are the account's latest change on or before it — see [Liability terms](#liability-terms) |
 
 ## Views
 
@@ -288,6 +289,42 @@ WHERE t.amount IS NOT NULL;
 
 No row means no total is in force. For another month, replace each `CURRENT_DATE` with any day of it.
 
+## Liability terms
+
+Decision record: [0011](decisions/0011-liability-rates-and-limits-are-dated-changes-and-fixed-loan-terms-are-account-columns.md), why a liability's rate and limit are kept as dated changes.
+
+A credit card's APR moves with the prime rate and its limit is raised, so a past date range judged by today's terms would report a cost the debt never had (Issue #597, part of #110). `account_terms` holds **changes** to a liability account's terms, each with the date it took effect, and each row restates the whole set in force from that date. Issue #597 adds the actions that write it in its later parts, and the **Rates and limits** card that users see comes with #608; until then nothing writes the table.
+
+| Column | Holds |
+|---|---|
+| `account_id` | The account. Deleting it deletes its changes (`ON DELETE CASCADE`) |
+| `effective_on` | The date the change took effect, one change per account per date (`account_terms_account_effective_on_key`) |
+| `apr` | The APR as a percentage, 0 to 100 with up to three decimals (`account_terms_apr_range`), or `NULL` for not set |
+| `credit_limit` | The credit limit, greater than zero (`account_terms_credit_limit_positive`), or `NULL` for not set |
+
+**The terms in force** on a date are the account's row with the latest `effective_on` on or before it. No row means no terms. A `NULL` value means that term is not set from the row's date, so clearing a value is a change too, and an earlier value doesn't show through it. The rule is written once, as `termsInForceOn()` in [`lib/queries/liability-terms.ts`](../app/lib/queries/liability-terms.ts), and every read of an account's APR or limit goes through it.
+
+**Backdated, never future-dated.** Unlike a budget's changes, which always start this month, a change may take effect on any date from the account's `opened_date` (when set) through its `closed_date` or `CURRENT_DATE`, whichever is earlier, since a rate's history is entered from old statements. A change dated between two others governs only until the next one. The table doesn't check the date, or that the account is a liability: the save action will, under the account's lock, and [#607](https://github.com/aellington89/finance-stack/issues/607) keeps every row inside that window when an account's type or dates change.
+
+**Deleting an account** deletes its changes too. An account can be deleted only while no transaction uses it, so its terms judged nothing. Every row written or deleted, a cascaded one included, is in the [audit log](audit-log.md#what-is-covered).
+
+**The terms in force today, in SQL** (Metabase's `finance_bi` can read the table):
+
+```sql
+SELECT a.account_name, t.apr, t.credit_limit, t.effective_on AS since
+FROM (
+    SELECT DISTINCT ON (account_id)
+           account_id, effective_on, apr, credit_limit
+    FROM account_terms
+    WHERE effective_on <= CURRENT_DATE
+    ORDER BY account_id DESC, effective_on DESC
+) t
+JOIN accounts a USING (account_id)
+ORDER BY a.account_name;
+```
+
+For another date, replace `CURRENT_DATE` with it.
+
 ## First-launch database initialization
 
 Everything comes from the `migrate` Compose service, which runs after postgres is healthy. The `postgres` container itself does nothing but start a server: it has no initdb hook and no bind mount, only its data volume (Issue #225).
@@ -373,6 +410,7 @@ The top-right cell is the one that matters. It is not a bucket you file things i
 | `recurring_transactions` rows | Pure user data | Not seeded, in `Finances_Test` either: the scheduler would run a seeded template on every dev server, and move the fixture's totals as its dates came due (Issue #135) |
 | `budget_caps` rows | Pure user data | Not seeded, in `Finances_Test` either: integration tests add their own, and a seeded row would collide with them on the `UNIQUE` (Issue #542) |
 | `budget_totals` rows | Pure user data | Not seeded, in `Finances_Test` either, for the same reason: one row per month, so a seeded total would collide with every test that sets one (Issue #554) |
+| `account_terms` rows | Pure user data | Not seeded, in `Finances_Test` either: integration tests add their own, and a seeded row would collide with them on the `UNIQUE` and sit in every history they read (Issue #597) |
 
 **The case that used to be unresolved.** The Liabilities drilldown filtered on specific `transaction_category_id` values to identify debt payments and accrued interest. Those rows are user data — whether you carry a HELOC is your business — but the queries treated them as app-owned reference data, which put them squarely in the top-right cell. Shipping them was rejected: it would bake one person's loan portfolio into every install and still leave the set unextensible without a code change.
 
@@ -525,7 +563,7 @@ The long-running services do **not** connect as the `postgres` superuser (Issue 
 |---|---|---|
 | `finance_app` | `finance-app` | `SELECT`/`INSERT`/`UPDATE`/`DELETE` on every table **except `users` and `audit_log`, which are `SELECT`-only**; `SELECT` on the views; `USAGE` on the sequences; `EXECUTE` on `rebuild_account_balance(integer)` |
 | `finance_importer` | `importer` | `SELECT` + `INSERT` on `transactions` and on `import_log`; `SELECT` on `accounts`, `transaction_categories`, `transaction_types`; `EXECUTE` on `rebuild_account_balance(integer)`. No `UPDATE`, no `DELETE` |
-| `finance_bi` | Metabase's Finances connection | `SELECT` on the eleven core base tables and the four views. **Nothing on `users` or `audit_log`**, and no write anywhere |
+| `finance_bi` | Metabase's Finances connection | `SELECT` on the twelve core base tables and the four views. **Nothing on `users` or `audit_log`**, and no write anywhere |
 
 **The balance rebuild routines** (Issue #394, [0010](decisions/0010-balance-history-is-rebuilt-by-one-definer-function.md)). `rebuild_account_balance(integer)` is `SECURITY DEFINER`: it rewrites an account's balance history with its owner's rights, so `EXECUTE` on it is a write. `finance_app` and `finance_importer` hold it; `finance_bi` doesn't. The importer can ask for a rebuild, but can't choose a value it writes, so it still can only ever add rows. Postgres grants `EXECUTE` on a new function to `PUBLIC`, so the migration and `02-grants.sql` both revoke it. Only `POSTGRES_USER` can run the full rebuild, `rebuild_all_account_balances()`.
 

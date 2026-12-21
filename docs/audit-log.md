@@ -98,6 +98,11 @@ audited the same way, by its own trigger. Setting, editing or stopping the
 total writes at most one row change, attributed to the person saving, and an
 edit that changes nothing writes none.
 
+`account_terms` (Issue #597, migration 0015), each change to a liability
+account's APR and credit limit, is audited by its own trigger, a row an
+account delete cascades to included, attributed to whoever deleted the
+account.
+
 Two deliberate exclusions:
 
 - **`account_balance_history`** is derived, not entered. `rebuildAccountBalance()`
