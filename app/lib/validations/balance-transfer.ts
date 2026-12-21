@@ -17,7 +17,7 @@ import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
  * database.
  */
 
-const APR_MESSAGE = "APR must be between 0 and 100, with at most 3 decimal places";
+export const APR_MESSAGE = "APR must be between 0 and 100, with at most 3 decimal places";
 
 export const balanceTransferFormSchema = z
   .object({

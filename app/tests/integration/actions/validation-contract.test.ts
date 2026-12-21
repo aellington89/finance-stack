@@ -9,6 +9,7 @@ import * as categoryActions from "@/lib/actions/categories";
 import * as balanceTransferActions from "@/lib/actions/balance-transfer";
 import * as recurringTransactionActions from "@/lib/actions/recurring-transaction";
 import * as budgetActions from "@/lib/actions/budget";
+import * as liabilityTermsActions from "@/lib/actions/liability-terms";
 import { auth } from "@/auth";
 import type { ActionState } from "@/lib/actions/utils";
 
@@ -266,6 +267,13 @@ const REGISTRY: Record<string, ActionCase> = {
     valid: { loadedMonth: "2030-01" },
     idFields: [],
   },
+
+  // ── liability terms (Issue #597) ──
+  saveLiabilityTerms: {
+    action: liabilityTermsActions.saveLiabilityTerms,
+    valid: { accountId: "1", effectiveOn: "2020-03-17", apr: "19.99", creditLimit: "4000" },
+    idFields: ["accountId"],
+  },
 };
 
 /**
@@ -311,7 +319,7 @@ function expectCleanRejection(result: ActionState) {
 }
 
 describe("server action validation contract", () => {
-  it("covers every action the six modules export", () => {
+  it("covers every action the seven modules export", () => {
     const exported = [
       ...exportedActionNames(accountActions),
       ...exportedActionNames(transactionActions),
@@ -319,6 +327,7 @@ describe("server action validation contract", () => {
       ...exportedActionNames(balanceTransferActions),
       ...exportedActionNames(recurringTransactionActions),
       ...exportedActionNames(budgetActions),
+      ...exportedActionNames(liabilityTermsActions),
     ].sort();
 
     // Fails when an action is added without a row above. Add the row (and a
