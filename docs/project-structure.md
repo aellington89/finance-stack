@@ -204,6 +204,7 @@ finance-stack/
 │   │   ├── actions/balance-transfer.ts   # Server actions for balance transfer create, update, delete (#417)
 │   │   ├── actions/recurring-transaction.ts # Server actions for recurring transaction create, update, delete; a save adds what is already due (#135)
 │   │   ├── actions/budget.ts             # Server actions for budget and monthly-total create, update, stop; each change starts this month, and budgets must fit the total (#542, #554)
+│   │   ├── actions/liability-terms.ts    # Server action that saves a liability's dated APR and credit limit change, under the account's lock (#597)
 │   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, balance-at-date, bound IN-list, promo-active interval)
 │   │   ├── queries/_percent.ts           # Shared percent math (round2, pct, pctOrNull) for the drilldown queries
 │   │   ├── queries/accounts.ts           # Account balance queries (ROLLUP aggregation)
@@ -234,6 +235,7 @@ finance-stack/
 │   │   ├── validations/recurring-transaction.ts # Zod schema + the pure schedule checker for recurring transactions (#135)
 │   │   ├── validations/budget.ts         # Zod schemas for the budget actions, and the periods a cap can cover (#542)
 │   │   ├── validations/budget-month.ts   # parseBudgetMonth() — the Budget tab's month from the URL (#544)
+│   │   ├── validations/liability-terms.ts # Zod schema for a liability terms change: effective date, APR, credit limit (#597)
 │   │   ├── validations/date-range.ts     # Canonical dateFrom/dateTo validator (format + ordering) + isValidIsoDate
 │   │   ├── validations/id.ts             # parseEntityId()/isEntityId() — the one positive-int4 check for every ID (#179)
 │   │   ├── validations/search-params.ts  # validateFilterParams() — ID lists, amount, descriptions from the URL (#179)
