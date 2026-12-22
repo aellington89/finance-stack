@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AccountForm } from "@/components/accounts/account-form";
@@ -126,6 +126,10 @@ describe("AccountForm after a refused save", () => {
     vi.mocked(updateAccount).mockClear();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   async function typeNameAndIdentifier(
     user: ReturnType<typeof userEvent.setup>,
     name: string,
@@ -204,6 +208,40 @@ describe("AccountForm after a refused save", () => {
       accountIdentifier: "5678",
       openedDate: "2026-01-15",
       closedDate: "2026-03-20",
+    });
+  });
+
+  it("posts every field when a corrected new account is saved again", async () => {
+    // The empty date picker opens on today's month.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 3, 19) });
+    vi.mocked(createAccount).mockResolvedValueOnce(refusal);
+    const user = userEvent.setup();
+    render(<AccountForm accountTypes={accountTypes} defaultTypeId={1} />);
+
+    await typeNameAndIdentifier(user, "Brokerage", tooLong);
+    await user.click(screen.getByLabelText(/Account Type/));
+    await user.click(await screen.findByRole("option", { name: "Property" }));
+    await user.click(screen.getByLabelText("Liquidity"));
+    await user.click(await screen.findByRole("option", { name: "Restricted" }));
+    await user.click(screen.getByRole("button", { name: "Pick a date" }));
+    await user.click(await screen.findByRole("button", { name: /April 21st, 2026/ }));
+    await user.type(screen.getByLabelText("Initial Balance"), "250.5");
+    await user.click(screen.getByRole("button", { name: "Create Account" }));
+    await screen.findByText("Identifier must be 50 characters or fewer");
+
+    await user.clear(screen.getByLabelText(/Account Identifier/));
+    await user.type(screen.getByLabelText(/Account Identifier/), "5678");
+    await user.click(screen.getByRole("button", { name: "Create Account" }));
+
+    await vi.waitFor(() => expect(createAccount).toHaveBeenCalledTimes(2));
+    const fd = vi.mocked(createAccount).mock.calls[1][1] as FormData;
+    expect(Object.fromEntries(fd.entries())).toEqual({
+      accountName: "Brokerage",
+      accountTypeId: "2",
+      liquidityClass: "restricted",
+      accountIdentifier: "5678",
+      openedDate: "2026-04-21",
+      initialBalance: "250.50",
     });
   });
 });
