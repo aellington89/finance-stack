@@ -1,7 +1,6 @@
 /**
  * The Rates and limits dialog's view helpers (Issue #608), client-safe and
- * unit-tested. Every figure the card shows reads termsInForceOn() instead
- * (ADR 0011).
+ * unit-tested.
  */
 
 /**
