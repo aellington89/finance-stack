@@ -122,19 +122,12 @@ export function RatesAndLimitsDialog({
   const [creditLimit, setCreditLimit] = useState(initial.creditLimit);
 
   // Which values were typed or cleared, even back to what was filled in: a
-  // new date leaves those alone.
+  // new date leaves those alone. Set from onInput, not onChange: React fires no
+  // onChange for a paste of the same text, and CurrencyInput's blur calls it
+  // when nothing was typed.
   const [typed, setTyped] = useState({ apr: false, creditLimit: false });
+  const markTyped = (field: keyof typeof typed) => setTyped((t) => ({ ...t, [field]: true }));
 
-  const changeApr = (value: string) => {
-    setApr(value);
-    setTyped((t) => ({ ...t, apr: true }));
-  };
-  const changeCreditLimit = (value: string) => {
-    // Tabbing through isn't typing: CurrencyInput's blur sends the same text back.
-    if (value === creditLimit) return;
-    setCreditLimit(value);
-    setTyped((t) => ({ ...t, creditLimit: true }));
-  };
   const changeDate = (date: string) => {
     setEffectiveOn(date);
     if (isEdit || !isCompleteDate(date)) return;
@@ -196,7 +189,8 @@ export function RatesAndLimitsDialog({
               name="apr"
               inputMode="decimal"
               value={apr}
-              onChange={(e) => changeApr(e.target.value)}
+              onChange={(e) => setApr(e.target.value)}
+              onInput={() => markTyped("apr")}
               autoComplete="off"
               aria-invalid={state.errors.apr ? true : undefined}
               aria-describedby={describedBy(errorId("apr"), state.errors.apr)}
@@ -211,7 +205,8 @@ export function RatesAndLimitsDialog({
             <CurrencyInput
               id={ids.creditLimit}
               value={creditLimit}
-              onChange={changeCreditLimit}
+              onChange={setCreditLimit}
+              onInput={() => markTyped("creditLimit")}
               placeholder=""
               autoComplete="off"
               aria-invalid={state.errors.creditLimit ? true : undefined}

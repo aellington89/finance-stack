@@ -405,6 +405,21 @@ describe("RatesAndLimitsDialog's prefill (AC4)", () => {
     expectValues("18.75", "6200.00");
   });
 
+  // The text ends up unchanged, so React fires no onChange.
+  it.each([
+    ["an APR", "APR (%)", "24.125", ["24.125", "5000.00"]],
+    ["a limit", "Credit limit", "7500.50", ["21.99", "7500.50"]],
+  ])("keeps %s pasted over with the same value", async (_, label, text, [aprValue, limitValue]) => {
+    const { user, dialog, setDate, expectValues } = await openDialog();
+    const input = dialog.getByLabelText<HTMLInputElement>(label);
+
+    await user.click(input);
+    input.select();
+    await user.paste(text);
+    setDate("2020-06-20");
+    expectValues(aprValue, limitValue);
+  });
+
   it("doesn't take tabbing through Credit limit as typing", async () => {
     const { user, apr, limit, setDate, expectValues } = await openDialog();
 
