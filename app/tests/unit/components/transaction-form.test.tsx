@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TransactionForm } from "@/components/transactions/transaction-form";
@@ -128,5 +128,52 @@ describe("TransactionForm", () => {
     await vi.waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith("Transaction added")
     );
+  });
+});
+
+// Issue #614. React resets a form's uncontrolled fields once its action
+// finishes, refused or not, so a description kept only in the DOM was cleared
+// by a refusal while the other fields kept the user's entries.
+describe("TransactionForm after a save", () => {
+  beforeEach(() => {
+    vi.mocked(submitTransaction).mockClear();
+  });
+
+  it("keeps the typed description after a refusal, and posts it when saved again", async () => {
+    vi.mocked(submitTransaction).mockResolvedValueOnce({
+      success: false,
+      errors: { accountId: ["Account is required"] },
+      message: "Validation failed",
+    });
+    const user = userEvent.setup();
+    render(<TransactionForm {...props} />);
+
+    await user.type(screen.getByLabelText(/Description/), "Groceries");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(await screen.findByText("Account is required")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Description/)).toHaveValue("Groceries");
+
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    await vi.waitFor(() => expect(submitTransaction).toHaveBeenCalledTimes(2));
+    const fd = vi.mocked(submitTransaction).mock.calls[1][1] as FormData;
+    expect(fd.get("transactionDescription")).toBe("Groceries");
+  });
+
+  it("clears the description after a successful save", async () => {
+    vi.mocked(submitTransaction).mockResolvedValueOnce({
+      success: true,
+      errors: {},
+      message: "Transaction created successfully",
+    });
+    const user = userEvent.setup();
+    render(<TransactionForm {...props} />);
+
+    await user.type(screen.getByLabelText(/Description/), "Groceries");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+
+    await vi.waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Transaction created successfully")
+    );
+    expect(screen.getByLabelText(/Description/)).toHaveValue("");
   });
 });

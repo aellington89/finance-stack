@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AccountForm } from "@/components/accounts/account-form";
@@ -106,5 +106,84 @@ describe("AccountForm", () => {
     expect(
       container.querySelector('input[name="openedDate"]')?.closest(".grid")
     ).toBeNull();
+  });
+});
+
+// Issue #614. React resets a form's uncontrolled fields once its action
+// finishes, refused or not, so a field kept only in the DOM went back to its
+// saved value (or blank) while the fields around it kept the user's edits, and
+// the next save posted the old value without a word.
+describe("AccountForm after a refused save", () => {
+  const tooLong = "x".repeat(51);
+  const refusal = {
+    success: false,
+    errors: { accountIdentifier: ["Identifier must be 50 characters or fewer"] },
+    message: "Validation failed",
+  };
+
+  beforeEach(() => {
+    vi.mocked(createAccount).mockClear();
+    vi.mocked(updateAccount).mockClear();
+  });
+
+  async function typeNameAndIdentifier(
+    user: ReturnType<typeof userEvent.setup>,
+    name: string,
+    identifier: string
+  ) {
+    await user.clear(screen.getByLabelText(/Account Name/));
+    await user.type(screen.getByLabelText(/Account Name/), name);
+    await user.clear(screen.getByLabelText(/Account Identifier/));
+    await user.click(screen.getByLabelText(/Account Identifier/));
+    await user.paste(identifier);
+  }
+
+  it("keeps the typed name and identifier on an account's edit page", async () => {
+    vi.mocked(updateAccount).mockResolvedValueOnce(refusal);
+    const user = userEvent.setup();
+    render(<AccountForm accountTypes={accountTypes} account={existing} />);
+
+    await typeNameAndIdentifier(user, "Household", tooLong);
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    expect(
+      await screen.findByText("Identifier must be 50 characters or fewer")
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Account Name/)).toHaveValue("Household");
+    expect(screen.getByLabelText(/Account Identifier/)).toHaveValue(tooLong);
+  });
+
+  it("keeps the typed name and identifier when creating an account", async () => {
+    vi.mocked(createAccount).mockResolvedValueOnce(refusal);
+    const user = userEvent.setup();
+    render(<AccountForm accountTypes={accountTypes} defaultTypeId={1} />);
+
+    await typeNameAndIdentifier(user, "Brokerage", tooLong);
+    await user.click(screen.getByRole("button", { name: "Create Account" }));
+
+    expect(
+      await screen.findByText("Identifier must be 50 characters or fewer")
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Account Name/)).toHaveValue("Brokerage");
+    expect(screen.getByLabelText(/Account Identifier/)).toHaveValue(tooLong);
+  });
+
+  it("posts the typed name when the corrected form is saved again", async () => {
+    vi.mocked(updateAccount).mockResolvedValueOnce(refusal);
+    const user = userEvent.setup();
+    render(<AccountForm accountTypes={accountTypes} account={existing} />);
+
+    await typeNameAndIdentifier(user, "Household", tooLong);
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+    await screen.findByText("Identifier must be 50 characters or fewer");
+
+    await user.clear(screen.getByLabelText(/Account Identifier/));
+    await user.type(screen.getByLabelText(/Account Identifier/), "5678");
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    await vi.waitFor(() => expect(updateAccount).toHaveBeenCalledTimes(2));
+    const fd = vi.mocked(updateAccount).mock.calls[1][1] as FormData;
+    expect(fd.get("accountName")).toBe("Household");
+    expect(fd.get("accountIdentifier")).toBe("5678");
   });
 });
