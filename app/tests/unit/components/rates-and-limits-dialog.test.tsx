@@ -148,7 +148,7 @@ describe("RatesAndLimitsDialog", () => {
     else expect(date).toHaveAttribute("min", min);
   });
 
-  it("leaves a date outside the picker's bounds to the action, whose message says why (AC3)", async () => {
+  it("leaves a date outside the picker's bounds to the action (AC3)", async () => {
     const user = userEvent.setup();
     const { action } = renderDialog();
     const dialog = await screen.findByRole("dialog", { name: "Add a change" });
@@ -252,23 +252,26 @@ describe("RatesAndLimitsDialog", () => {
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("posts an APR it can't read as typed, not as not set, and keeps it under its error (AC6)", async () => {
+  it.each([
+    ["APR (%)", "apr", "21,99", "21,99", "APR must be between 0 and 100, with at most 3 decimal places"],
+    // Rewritten as it loses focus.
+    ["Credit limit", "creditLimit", "0", "0.00", "Credit limit must be a positive dollar amount (e.g. 5000 or 7500.50)"],
+  ])("posts a refused %s, not as not set, and keeps it under its error (AC6)", async (label, name, text, value, message) => {
     const user = userEvent.setup();
-    const message = "APR must be between 0 and 100, with at most 3 decimal places";
-    const { action } = renderDialog({ action: refuse("Validation failed", { apr: [message] }) });
+    const { action } = renderDialog({ action: refuse("Validation failed", { [name]: [message] }) });
     const dialog = await screen.findByRole("dialog", { name: "Add a change" });
 
-    const apr = within(dialog).getByLabelText("APR (%)");
-    expect(apr).not.toHaveAttribute("type", "number");
-    await user.type(apr, "21,99");
+    const field = within(dialog).getByLabelText(label);
+    expect(field).not.toHaveAttribute("type", "number");
+    await user.type(field, text);
     await user.click(within(dialog).getByRole("button", { name: "Add" }));
 
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
-    expect(posted(action).apr).toBe("21,99");
+    expect(posted(action)[name]).toBe(value);
     expect(await within(dialog).findByText(message)).toBeInTheDocument();
-    expect(apr).toHaveValue("21,99");
-    expect(apr).toHaveAttribute("aria-invalid", "true");
-    expect(apr).toHaveAccessibleDescription(message);
+    expect(field).toHaveValue(value);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(message);
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
 
