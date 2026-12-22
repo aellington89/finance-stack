@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, accountTerms } from "@/drizzle/schema";
+import { updateAccount } from "@/lib/actions/account";
 import { deleteLiabilityTerms, saveLiabilityTerms } from "@/lib/actions/liability-terms";
 import { termsInForceOn } from "@/lib/queries/liability-terms";
 import type { ActionState } from "@/lib/actions/utils";
@@ -409,13 +410,18 @@ describe("saveLiabilityTerms: a removed change (AC6)", () => {
     expect(await changesOf(card)).toEqual([]);
     expect(await changesOf(other)).toEqual([{ effectiveOn: "2020-03-17", apr: "19.990", creditLimit: "4000.00" }]);
   });
+});
 
+describe("two actions at once", () => {
   /**
-   * Runs the real delete of a change, and `second` while that delete waits:
-   * holding audit_log stops it in its audit trigger, with the row deleted but
-   * not committed. Returns both results.
+   * Runs the real `first`, and `second` while it waits: holding audit_log stops
+   * `first` in its audit trigger, with its row written but not committed.
+   * Returns both results.
    */
-  async function duringDelete(id: number, second: () => Promise<ActionState>): Promise<[ActionState, ActionState]> {
+  async function whileHeld(
+    first: () => Promise<ActionState>,
+    second: () => Promise<ActionState>
+  ): Promise<[ActionState, ActionState]> {
     const release = gate();
     const held = gate();
     const session = db.transaction(async (tx) => {
@@ -429,7 +435,7 @@ describe("saveLiabilityTerms: a removed change (AC6)", () => {
     session.catch(() => {});
     await held.wait;
 
-    const deletion = remove(id);
+    const earlier = first();
     let pending: Promise<ActionState> | undefined;
     try {
       await waitForBlockedSessions(1);
@@ -439,17 +445,17 @@ describe("saveLiabilityTerms: a removed change (AC6)", () => {
       // Released even when a wait fails, or cleanup would block on the lock.
       release.open();
       await session;
-      await Promise.all([deletion, pending]);
+      await Promise.all([earlier, pending]);
     }
-    return [await deletion, await pending];
+    return [await earlier, await pending];
   }
 
   // The one test for the delete's account lock. Without it, the edit still
   // reads the row, and its UPDATE then matches nothing and reports success.
-  it("refuses an edit that waits while the change is deleted", async () => {
+  it("refuses an edit that waits while the change is deleted (#597, AC6)", async () => {
     const id = await addChange(card, "2020-03-17", "19.990", "4000.00");
 
-    const [deletion, edited] = await duringDelete(id, () => edit(card, id, { apr: "22.49" }));
+    const [deletion, edited] = await whileHeld(() => remove(id), () => edit(card, id, { apr: "22.49" }));
 
     expect(deletion).toMatchObject({ success: true });
     expect(edited).toEqual(REMOVED);
@@ -458,13 +464,53 @@ describe("saveLiabilityTerms: a removed change (AC6)", () => {
 
   // The second delete finds the row before it waits, so only RETURNING tells it
   // that the first one took it.
-  it("refuses a delete that waits while the change is deleted", async () => {
+  it("refuses a delete that waits while the change is deleted (#597, AC6)", async () => {
     const id = await addChange(card, "2020-03-17", "19.990", "4000.00");
 
-    const [deletion, second] = await duringDelete(id, () => remove(id));
+    const [deletion, second] = await whileHeld(() => remove(id), () => remove(id));
 
     expect(deletion).toMatchObject({ success: true });
     expect(second).toEqual(REMOVED);
+  });
+
+  // The tests for updateAccount's account lock (Issue #607, AC5). Without it, the
+  // update still waits, but it has already read that the account has no changes.
+  it.each([
+    [
+      "type to an asset's",
+      { accountTypeId: String(TYPE_CHECKING) },
+      { errors: {}, message: "Remove this account's rates and limits first." },
+    ],
+    [
+      "opened date past the change",
+      { openedDate: "2020-03-18" },
+      {
+        errors: { openedDate: ["Opened date can't be after the first rate change, on 2020-03-17."] },
+        message: "Validation failed",
+      },
+    ],
+    [
+      "closed date before the change",
+      { closedDate: "2020-03-16" },
+      {
+        errors: { closedDate: ["Closed date can't be before the last rate change, on 2020-03-17."] },
+        message: "Validation failed",
+      },
+    ],
+  ])("refuses to move the account's %s while its first change is saved", async (_name, fields, refusal) => {
+    const account = { accountId: String(card), accountName: "Moved", accountTypeId: String(TYPE_CREDIT_CARD) };
+
+    const [saved, updated] = await whileHeld(
+      () => save(card, { apr: "19.99" }),
+      () => updateAccount(emptyState, makeFormData({ ...account, ...fields }))
+    );
+
+    expect(saved).toMatchObject({ success: true });
+    expect(updated).toEqual({ success: false, ...refusal });
+    expect((await changesOf(card)).map((c) => c.effectiveOn)).toEqual(["2020-03-17"]);
+    expect(await db.select().from(accounts).where(eq(accounts.accountId, card))).toEqual([
+      expect.objectContaining({ accountTypeId: TYPE_CREDIT_CARD, openedDate: null, closedDate: null }),
+    ]);
   });
 });
 

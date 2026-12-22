@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { auditedTransaction } from "@/lib/db/audited";
+import { auditedTransaction, type Tx } from "@/lib/db/audited";
 import { accounts, accountBalanceHistory, recurringTransactions, transactions } from "@/drizzle/schema";
-import { accountFormSchema } from "@/lib/validations/account";
+import { accountFormSchema, type AccountFormData } from "@/lib/validations/account";
 import { parseEntityId } from "@/lib/validations/id";
+import { isLiabilityCategory } from "@/lib/queries/liability-categories";
 import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
-import { eq, or } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { type ActionState, buildFieldErrors } from "@/lib/actions/utils";
 import { actionFailure } from "@/lib/actions/failure";
 import { requireActionUser } from "@/lib/auth/guard";
@@ -97,6 +98,61 @@ export async function createAccount(
   };
 }
 
+/**
+ * Keeps an account's rates and limits (account_terms) on a liability, and inside
+ * its dates (Issue #607, ADR 0011): the refusal to hand back, or `null` when the
+ * account can be saved as `data`. It judges what the save would leave, whether
+ * or not a field changed.
+ *
+ * The locks are saveLiabilityTerms' own, in its order: the account FOR NO KEY
+ * UPDATE, so a rate change saved at the same moment takes its turn, then the
+ * target type FOR SHARE, so its category can't change before this commits. The
+ * foreign key's FOR KEY SHARE wouldn't stop that. The changes are read in a
+ * statement after both, since each statement has its own snapshot: the locking
+ * one would miss a change committed while it waited.
+ */
+async function checkRatesAndLimits(tx: Tx, accountId: number, data: AccountFormData): Promise<ActionState | null> {
+  await tx.execute(sql`SELECT 1 FROM accounts WHERE account_id = ${accountId} FOR NO KEY UPDATE`);
+  const type = await tx.execute<{ account_type_category_id: number }>(sql`
+    SELECT account_type_category_id FROM account_types
+    WHERE account_type_id = ${Number(data.accountTypeId)}
+    FOR SHARE
+  `);
+  // A type that's gone fails the UPDATE's foreign key.
+  if (type.rows.length === 0) return null;
+
+  // An empty date compares as NULL, so COALESCE makes it one that's never refused.
+  const changes = await tx.execute<{
+    first: string | null;
+    last: string | null;
+    opened_late: boolean;
+    closed_early: boolean;
+  }>(sql`
+    SELECT to_char(min(effective_on), 'YYYY-MM-DD') AS first,
+           to_char(max(effective_on), 'YYYY-MM-DD') AS last,
+           COALESCE(${data.openedDate || null}::date > min(effective_on), false) AS opened_late,
+           COALESCE(${data.closedDate || null}::date < max(effective_on), false) AS closed_early
+    FROM account_terms
+    WHERE account_id = ${accountId}
+  `);
+  const { first, last, opened_late, closed_early } = changes.rows[0];
+  if (first === null) return null;
+
+  if (!isLiabilityCategory(type.rows[0].account_type_category_id)) {
+    return { success: false, errors: {}, message: "Remove this account's rates and limits first." };
+  }
+
+  const issues: { path: string[]; message: string }[] = [];
+  if (opened_late) {
+    issues.push({ path: ["openedDate"], message: `Opened date can't be after the first rate change, on ${first}.` });
+  }
+  if (closed_early) {
+    issues.push({ path: ["closedDate"], message: `Closed date can't be before the last rate change, on ${last}.` });
+  }
+  if (issues.length === 0) return null;
+  return { success: false, errors: buildFieldErrors(issues), message: "Validation failed" };
+}
+
 export async function updateAccount(
   prevState: ActionState,
   formData: FormData
@@ -128,11 +184,14 @@ export async function updateAccount(
 
   const data = result.data;
 
+  let refused: ActionState | null;
   try {
-    // Wrapped despite being a single statement: auditedTransaction is what
-    // names the actor for the audit trigger, and a bare db.update() runs in an
-    // implicit transaction with nowhere to set it (Issue #180).
-    await auditedTransaction(async (tx) => {
+    // One transaction, so the check's locks hold until the UPDATE commits.
+    // auditedTransaction also names the actor for the audit trigger (Issue #180).
+    refused = await auditedTransaction(async (tx) => {
+      const refusal = await checkRatesAndLimits(tx, accountId, data);
+      if (refusal) return refusal;
+
       await tx
         .update(accounts)
         .set({
@@ -144,6 +203,7 @@ export async function updateAccount(
           liquidityClass: data.liquidityClass ?? null,
         })
         .where(eq(accounts.accountId, accountId));
+      return null;
     });
   } catch (error) {
     return actionFailure(
@@ -151,6 +211,13 @@ export async function updateAccount(
       error,
       "Failed to update account. Please try again."
     );
+  }
+
+  if (refused) {
+    // The message names a change that another tab may have added, so refresh the
+    // page that lists it. Nothing was saved, so the page keeps its rates card.
+    revalidatePath(`/accounts/${accountId}/edit`);
+    return refused;
   }
 
   revalidateAccountPaths();
