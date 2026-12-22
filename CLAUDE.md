@@ -49,8 +49,8 @@ with the shared dev process (Dev process, below).
   (`categories.ts` and `lib/actions/budget.ts`, Issue #542). Deleting one child takes the save's
   lock too, or an edit that waits on it updates nothing and reports success. A race test commits
   only after `waitForBlockedSessions()` sees the other side waiting; committing first passes
-  without the lock. A `SHARE` lock on `audit_log` stops a real delete before its commit
-  (`duringDelete()` in `actions/liability-terms.test.ts`, PR #613).
+  without the lock. A `SHARE` lock on `audit_log` stops a real action before its commit
+  (`whileHeld()` in `actions/liability-terms.test.ts`, PR #613, Issue #607).
 - The audit trigger logs an `UPDATE` that changes nothing: a save that may be a no-op compares in
   SQL (`IS NOT DISTINCT FROM`, cast to `numeric`, so `600` equals `600.00`) and returns before
   writing (`runChange()` in `lib/actions/budget.ts`).

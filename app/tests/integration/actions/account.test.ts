@@ -1,10 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { accounts, accountBalanceHistory, transactions } from "@/drizzle/schema";
+import { accounts, accountBalanceHistory, accountTerms, accountTypes, transactions } from "@/drizzle/schema";
 import { eq } from "drizzle-orm";
 
 // Actions under test
 import { createAccount, updateAccount, deleteAccount } from "@/lib/actions/account";
+import { deleteLiabilityTerms } from "@/lib/actions/liability-terms";
+import { CURRENT_LIABILITY_CATEGORY, NON_CURRENT_LIABILITY_CATEGORY } from "@/lib/constants/reference-ids";
 
 // Helpers to build FormData from a plain object
 function makeFormData(fields: Record<string, string>): FormData {
@@ -19,6 +22,7 @@ const emptyState = { success: false, errors: {}, message: "" };
 
 // Track account IDs created during tests so we can clean them up
 const createdAccountIds: number[] = [];
+const createdTypeIds: number[] = [];
 
 afterEach(async () => {
   // Clean up any accounts (and their related rows) created during tests
@@ -28,6 +32,10 @@ afterEach(async () => {
     await db.delete(accounts).where(eq(accounts.accountId, id));
   }
   createdAccountIds.length = 0;
+
+  // After the accounts that use them.
+  for (const id of createdTypeIds) await db.delete(accountTypes).where(eq(accountTypes.accountTypeId, id));
+  createdTypeIds.length = 0;
 });
 
 // ─── createAccount ────────────────────────────────────────────────────────────
@@ -245,6 +253,146 @@ describe("updateAccount", () => {
     );
     expect(result.success).toBe(true);
     expect(await readLiquidity()).toBeNull();
+  });
+});
+
+// Issue #607: an account with rates and limits stays a liability, and its dates
+// keep every change between them. Every figure and date is made up. The races
+// against a rate change are in liability-terms.test.ts.
+describe("updateAccount: an account with rates and limits", () => {
+  const CURRENT_ASSET = 1; // No constant names this category.
+
+  const REMOVE_FIRST = { success: false, errors: {}, message: "Remove this account's rates and limits first." };
+  const OPENED_LATE = "Opened date can't be after the first rate change, on 2020-03-17.";
+  const CLOSED_EARLY = "Closed date can't be before the last rate change, on 2020-09-14.";
+  const dateRefusal = (errors: Record<string, string[]>) => ({ success: false, errors, message: "Validation failed" });
+
+  let cardType: number;
+  let loanType: number;
+  let assetType: number;
+  let card: number;
+
+  async function createType(accountType: string, accountTypeCategoryId: number): Promise<number> {
+    const [row] = await db
+      .insert(accountTypes)
+      .values({ accountType, accountTypeCategoryId })
+      .returning({ id: accountTypes.accountTypeId });
+    createdTypeIds.push(row.id);
+    return row.id;
+  }
+
+  /** A card open through 2020, with a change on each of the given dates. */
+  async function createCard(changes: string[]): Promise<number> {
+    const [row] = await db
+      .insert(accounts)
+      .values({ accountName: "Guard Test", accountTypeId: cardType, openedDate: "2020-01-10", closedDate: "2020-12-20" })
+      .returning({ id: accounts.accountId });
+    createdAccountIds.push(row.id);
+    for (const effectiveOn of changes) {
+      await db.insert(accountTerms).values({ accountId: row.id, effectiveOn, apr: "19.990" });
+    }
+    return row.id;
+  }
+
+  /** Saves the account form as createCard() left the account, but for `fields`. */
+  const update = (accountId: number, fields: Record<string, string>) =>
+    updateAccount(
+      emptyState,
+      makeFormData({
+        accountId: String(accountId),
+        accountName: "Guard Test",
+        accountTypeId: String(cardType),
+        openedDate: "2020-01-10",
+        closedDate: "2020-12-20",
+        ...fields,
+      })
+    );
+
+  const readAccount = async (accountId: number) =>
+    (await db.select().from(accounts).where(eq(accounts.accountId, accountId)))[0];
+
+  const changesOf = (accountId: number) =>
+    db
+      .select({ id: accountTerms.accountTermId, effectiveOn: accountTerms.effectiveOn })
+      .from(accountTerms)
+      .where(eq(accountTerms.accountId, accountId))
+      .orderBy(accountTerms.effectiveOn);
+
+  /** Asserts that the save is refused with `refusal`, changes nothing, and refreshes the edit page. */
+  async function expectRefused(fields: Record<string, string>, refusal: object) {
+    expect((await changesOf(card)).map((c) => c.effectiveOn)).toEqual(["2020-03-17", "2020-09-14"]);
+    const before = await readAccount(card);
+    vi.mocked(revalidatePath).mockClear();
+
+    expect(await update(card, fields)).toEqual(refusal);
+    expect(await readAccount(card)).toEqual(before);
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([[`/accounts/${card}/edit`]]);
+  }
+
+  beforeEach(async () => {
+    cardType = await createType("Guard Test - Card", CURRENT_LIABILITY_CATEGORY.id);
+    loanType = await createType("Guard Test - Loan", NON_CURRENT_LIABILITY_CATEGORY.id);
+    assetType = await createType("Guard Test - Asset", CURRENT_ASSET);
+    card = await createCard(["2020-03-17", "2020-09-14"]);
+  });
+
+  it("refuses a type that isn't a liability until the changes are deleted (AC1)", async () => {
+    await expectRefused({ accountTypeId: String(assetType) }, REMOVE_FIRST);
+    // Alone, even when a date is wrong too.
+    await expectRefused({ accountTypeId: String(assetType), openedDate: "2020-03-18" }, REMOVE_FIRST);
+
+    for (const { id } of await changesOf(card)) {
+      const deleted = await deleteLiabilityTerms(emptyState, makeFormData({ accountTermId: String(id) }));
+      expect(deleted).toMatchObject({ success: true });
+    }
+    expect(await update(card, { accountTypeId: String(assetType) })).toMatchObject({ success: true });
+    expect(await readAccount(card)).toMatchObject({ accountTypeId: assetType });
+  });
+
+  it("refuses an opened date after the first change, and allows its own date (AC2)", async () => {
+    await expectRefused({ openedDate: "2020-03-18" }, dateRefusal({ openedDate: [OPENED_LATE] }));
+
+    expect(await update(card, { openedDate: "2020-03-17" })).toMatchObject({ success: true });
+    expect(await readAccount(card)).toMatchObject({ openedDate: "2020-03-17" });
+  });
+
+  it("refuses a closed date before the last change, and allows its own date (AC3)", async () => {
+    await expectRefused({ closedDate: "2020-09-13" }, dateRefusal({ closedDate: [CLOSED_EARLY] }));
+
+    expect(await update(card, { closedDate: "2020-09-14" })).toMatchObject({ success: true });
+    expect(await readAccount(card)).toMatchObject({ closedDate: "2020-09-14" });
+  });
+
+  it("returns both errors when both dates are wrong (AC2, AC3)", async () => {
+    await expectRefused(
+      { openedDate: "2020-03-18", closedDate: "2020-09-13" },
+      dateRefusal({ openedDate: [OPENED_LATE], closedDate: [CLOSED_EARLY] })
+    );
+  });
+
+  // Each alone, so none is let through by another.
+  it.each([
+    ["a rename", () => ({ accountName: "Renamed" }), () => ({ accountName: "Renamed" })],
+    ["another liability type", () => ({ accountTypeId: String(loanType) }), () => ({ accountTypeId: loanType })],
+    ["an empty opened date", () => ({ openedDate: "" }), () => ({ openedDate: null })],
+    ["an empty closed date", () => ({ closedDate: "" }), () => ({ closedDate: null })],
+  ])("still saves %s (AC6)", async (_name, fields, stored) => {
+    const before = await readAccount(card);
+
+    expect(await update(card, fields())).toMatchObject({ success: true });
+    expect(await readAccount(card)).toEqual({ ...before, ...stored() });
+    expect(await changesOf(card)).toHaveLength(2);
+  });
+
+  it.each([
+    ["type", () => ({ accountTypeId: String(assetType) }), () => ({ accountTypeId: assetType })],
+    ["opened date", () => ({ openedDate: "2020-12-01" }), () => ({ openedDate: "2020-12-01" })],
+    ["closed date", () => ({ closedDate: "2020-01-11" }), () => ({ closedDate: "2020-01-11" })],
+  ])("saves any %s on an account with none (AC6)", async (_name, fields, stored) => {
+    const bare = await createCard([]);
+
+    expect(await update(bare, fields())).toMatchObject({ success: true });
+    expect(await readAccount(bare)).toMatchObject(stored());
   });
 });
 
