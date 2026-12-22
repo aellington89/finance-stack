@@ -550,6 +550,40 @@ describe("two actions at once", () => {
     ]);
   });
 
+  // The same pairs in the other order: the tests for the save reading the
+  // account from the row it locks, and its dates after that lock (Issue #607,
+  // AC5). Read before the lock, they're the ones the account had before.
+  it.each<[string, Record<string, string>, Pick<ActionState, "errors" | "message">]>([
+    ["type is changing to an asset's", { accountTypeId: String(TYPE_CHECKING) }, { errors: {}, message: NOT_A_LIABILITY }],
+    [
+      "opened date is moving past it",
+      { openedDate: "2020-03-18", closedDate: "2020-12-20" },
+      {
+        errors: { effectiveOn: ["Effective from must be from 2020-03-18 through 2020-12-20."] },
+        message: "Effective from must be from 2020-03-18 through 2020-12-20.",
+      },
+    ],
+    [
+      "closed date is moving before it",
+      { closedDate: "2020-03-16" },
+      {
+        errors: { effectiveOn: ["Effective from can't be after 2020-03-16."] },
+        message: "Effective from can't be after 2020-03-16.",
+      },
+    ],
+  ])("refuses a rate change on an account whose %s", async (_name, fields, refusal) => {
+    const account = { accountId: String(card), accountName: "Moved", accountTypeId: String(TYPE_CREDIT_CARD) };
+
+    const [updated, saved] = await whileHeld(
+      () => updateAccount(emptyState, makeFormData({ ...account, ...fields })),
+      () => save(card, { apr: "19.99" })
+    );
+
+    expect(updated).toMatchObject({ success: true });
+    expect(saved).toEqual({ success: false, ...refusal });
+    expect(await changesOf(card)).toEqual([]);
+  });
+
   // The test for updateAccount's FOR SHARE on the type (Issue #607, AC5). Without
   // it, the update reads the category the type had before, and saves.
   it("refuses to move the account to a type that's becoming an asset's", async () => {
