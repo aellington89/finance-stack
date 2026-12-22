@@ -83,7 +83,7 @@ const asTyped = (values: TermValues | null) => ({
  * means not set from that date.
  *
  * A new change starts from the values in force on its date, and a new date
- * refills each value still as it was filled: a backdated APR shouldn't carry
+ * refills each value not typed or cleared: a backdated APR shouldn't carry
  * today's limit back with it. An edit keeps its row's values.
  *
  * Every field is controlled, so a refusal keeps what was typed. The form is
@@ -115,24 +115,32 @@ export function RatesAndLimitsDialog({
   const [state, formAction] = useActionState(action, initialState);
 
   const [effectiveOn, setEffectiveOn] = useState(change?.effectiveOn ?? lastDate);
-  // What the form last filled in for each value: one that differs was typed or cleared.
-  const [filled, setFilled] = useState(() => asTyped(change ?? changeInForceOn(history, lastDate)));
+  const [initial] = useState(() => asTyped(change ?? changeInForceOn(history, lastDate)));
   // A text input, never type="number": that reads an entry it can't parse as
   // "", which the action takes as not set, so a typo would clear the APR.
-  const [apr, setApr] = useState(filled.apr);
-  const [creditLimit, setCreditLimit] = useState(filled.creditLimit);
+  const [apr, setApr] = useState(initial.apr);
+  const [creditLimit, setCreditLimit] = useState(initial.creditLimit);
 
+  // Which values were typed or cleared, even back to what was filled in: a
+  // new date leaves those alone.
+  const [typed, setTyped] = useState({ apr: false, creditLimit: false });
+
+  const changeApr = (value: string) => {
+    setApr(value);
+    setTyped((t) => ({ ...t, apr: true }));
+  };
+  const changeCreditLimit = (value: string) => {
+    // Tabbing through isn't typing: CurrencyInput's blur sends the same text back.
+    if (value === creditLimit) return;
+    setCreditLimit(value);
+    setTyped((t) => ({ ...t, creditLimit: true }));
+  };
   const changeDate = (date: string) => {
     setEffectiveOn(date);
     if (isEdit || !isCompleteDate(date)) return;
     const next = asTyped(changeInForceOn(history, date));
-    // A value that stays keeps its old `filled` too. Otherwise a typed APR that
-    // matched this date's would count as filled, and the next date would replace it.
-    if (apr === filled.apr) setApr(next.apr);
-    else next.apr = filled.apr;
-    if (creditLimit === filled.creditLimit) setCreditLimit(next.creditLimit);
-    else next.creditLimit = filled.creditLimit;
-    setFilled(next);
+    if (!typed.apr) setApr(next.apr);
+    if (!typed.creditLimit) setCreditLimit(next.creditLimit);
   };
 
   // A refusal no field shows, such as a date that already has a change, stays
@@ -188,7 +196,7 @@ export function RatesAndLimitsDialog({
               name="apr"
               inputMode="decimal"
               value={apr}
-              onChange={(e) => setApr(e.target.value)}
+              onChange={(e) => changeApr(e.target.value)}
               autoComplete="off"
               aria-invalid={state.errors.apr ? true : undefined}
               aria-describedby={describedBy(errorId("apr"), state.errors.apr)}
@@ -203,7 +211,7 @@ export function RatesAndLimitsDialog({
             <CurrencyInput
               id={ids.creditLimit}
               value={creditLimit}
-              onChange={setCreditLimit}
+              onChange={changeCreditLimit}
               placeholder=""
               autoComplete="off"
               aria-invalid={state.errors.creditLimit ? true : undefined}

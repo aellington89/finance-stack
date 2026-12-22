@@ -365,6 +365,8 @@ describe("RatesAndLimitsDialog's prefill (AC4)", () => {
     ["a cleared APR", "APR (%)", "", { apr: "", creditLimit: "5000.00" }],
     ["a typed limit", "Credit limit", "6200", { apr: "21.99", creditLimit: "6200.00" }],
     ["a cleared limit", "Credit limit", "", { apr: "21.99", creditLimit: "" }],
+    ["an APR typed back to its prefill", "APR (%)", "24.125", { apr: "24.125", creditLimit: "5000.00" }],
+    ["a limit typed back to its prefill", "Credit limit", "7500.50", { apr: "21.99", creditLimit: "7500.50" }],
   ])("keeps %s and refills the other value", async (_, label, text, values) => {
     const { user, dialog, setDate, action } = await openDialog();
 
