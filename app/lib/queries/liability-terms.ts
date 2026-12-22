@@ -83,15 +83,14 @@ export async function getLiabilityTerms(accountId: number, today: string): Promi
     ORDER BY h.effective_on DESC
   `);
 
-  const history = result.rows.map((r) => ({
-    accountTermId: r.account_term_id,
-    effectiveOn: r.effective_on,
-    apr: num(r.apr),
-    creditLimit: num(r.credit_limit),
-  }));
-  const current = history[result.rows.findIndex((r) => r.in_force)];
+  const current = result.rows.find((r) => r.in_force);
   return {
-    inForce: current ? { apr: current.apr, creditLimit: current.creditLimit } : null,
-    history,
+    inForce: current ? { apr: num(current.apr), creditLimit: num(current.credit_limit) } : null,
+    history: result.rows.map((r) => ({
+      accountTermId: r.account_term_id,
+      effectiveOn: r.effective_on,
+      apr: num(r.apr),
+      creditLimit: num(r.credit_limit),
+    })),
   };
 }
