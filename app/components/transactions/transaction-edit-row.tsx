@@ -173,8 +173,11 @@ export function TransactionEditRow({
   // Initialised once from the row's current values; never re-synced — closing
   // the row (Cancel/Save) unmounts this component, so a new edit starts fresh.
   // A duplicate starts from the same values, date included: the issue asks for
-  // the form "prefilled with the source transaction's data".
+  // the form "prefilled with the source transaction's data". The description
+  // is state too: React resets a form's uncontrolled fields once its action
+  // finishes, so a refused save put the saved description back (Issue #614).
   const [transactionDate, setTransactionDate] = useState(defaultDate);
+  const [description, setDescription] = useState(defaultDescription);
   const [amount, setAmount] = useState(defaultAmount);
   const [accountId, setAccountId] = useState(() =>
     initialAccountValue(mode, defaultAccountId, accounts)
@@ -253,7 +256,8 @@ export function TransactionEditRow({
               <Input
                 id={`${mode}-desc-${transactionId}`}
                 name="transactionDescription"
-                defaultValue={defaultDescription}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
                 autoComplete="off"
                 aria-invalid={
                   state.errors.transactionDescription ? true : undefined

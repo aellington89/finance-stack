@@ -51,10 +51,12 @@ export function TransactionForm({
   categories,
 }: TransactionFormProps) {
   const [state, formAction] = useActionState(submitTransaction, initialFormState);
-  const formRef = useRef<HTMLFormElement>(null);
   const handledStateRef = useRef(state);
 
-  // Controlled state for custom components (not native inputs)
+  // Every field is state, the description included: React resets a form's
+  // uncontrolled fields once its action finishes, refused or not, so a typed
+  // description was cleared by a refusal (Issue #614).
+  const [description, setDescription] = useState("");
   const [transactionDate, setTransactionDate] = useState(() => {
     const now = new Date();
     const yyyy = now.getFullYear();
@@ -74,7 +76,6 @@ export function TransactionForm({
     if (state.message) {
       if (state.success) {
         toast.success(state.message);
-        formRef.current?.reset();
         const next = getPostSubmitState({
           transactionDate,
           amount,
@@ -84,6 +85,7 @@ export function TransactionForm({
           transactionCategoryId,
         });
         // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: resets controlled inputs after successful form submission
+        setDescription("");
         setAmount(next.amount);
         setRelatedAccountId(next.relatedAccountId);
         setTransactionCategoryId(next.transactionCategoryId);
@@ -101,12 +103,14 @@ export function TransactionForm({
   // narrowest form whose halves still fit the longest date DatePicker renders
   // ("September 22nd, 2026" needs a 204px button).
   return (
-    <form ref={formRef} action={formAction} className="@container space-y-4">
+    <form action={formAction} className="@container space-y-4">
       <div className="space-y-2">
         <Label htmlFor="transactionDescription">Description *</Label>
         <Input
           id="transactionDescription"
           name="transactionDescription"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
           placeholder="e.g. Grocery Store"
           autoComplete="off"
           required

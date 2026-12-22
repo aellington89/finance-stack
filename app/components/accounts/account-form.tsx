@@ -167,6 +167,14 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
   const action = isEdit ? updateAccount : createAccount;
   const [state, formAction] = useActionState(action, initialFormState);
 
+  // Every field is state, the two text inputs included: React resets a form's
+  // uncontrolled fields once its action finishes, refused or not, so a name
+  // kept only in the DOM went back to the saved one after a refusal and the
+  // next save posted it (Issue #614).
+  const [accountName, setAccountName] = useState(account?.accountName ?? "");
+  const [accountIdentifier, setAccountIdentifier] = useState(
+    account?.accountIdentifier ?? ""
+  );
   const [accountTypeId, setAccountTypeId] = useState(
     account
       ? String(account.accountTypeId)
@@ -210,7 +218,8 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
         <Input
           id="accountName"
           name="accountName"
-          defaultValue={account?.accountName ?? ""}
+          value={accountName}
+          onChange={(e) => setAccountName(e.target.value)}
           placeholder="e.g. Chase Checking"
           autoComplete="off"
           required
@@ -273,7 +282,8 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
         <Input
           id="accountIdentifier"
           name="accountIdentifier"
-          defaultValue={account?.accountIdentifier ?? ""}
+          value={accountIdentifier}
+          onChange={(e) => setAccountIdentifier(e.target.value)}
           placeholder="e.g. last 4 digits"
           autoComplete="off"
           aria-invalid={state.errors.accountIdentifier ? true : undefined}
