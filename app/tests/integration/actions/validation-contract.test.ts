@@ -271,8 +271,8 @@ const REGISTRY: Record<string, ActionCase> = {
   // ── liability terms (Issue #597) ──
   saveLiabilityTerms: {
     action: liabilityTermsActions.saveLiabilityTerms,
-    valid: { accountId: "1", effectiveOn: "2020-03-17", apr: "19.99", creditLimit: "4000" },
-    idFields: ["accountId"],
+    valid: { accountId: "1", loadedTermId: "1", effectiveOn: "2020-03-17", apr: "19.99", creditLimit: "4000" },
+    idFields: ["accountId", "loadedTermId"],
   },
   deleteLiabilityTerms: {
     action: liabilityTermsActions.deleteLiabilityTerms,

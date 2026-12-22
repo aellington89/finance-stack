@@ -51,7 +51,7 @@ Six of them open with `requireAdminUser()` instead, which composes it ([Issue #8
 | `createBudgetTotal()` | `budgetTotalFormSchema` | — | Failed to save the monthly total. Please try again. |
 | `updateBudgetTotal()` | `budgetTotalFormSchema` | — | Failed to update the monthly total. Please try again. |
 | `stopBudgetTotal()` | `budgetTotalStopSchema` | — | Failed to stop the monthly total. Please try again. |
-| `saveLiabilityTerms()` | `liabilityTermsFormSchema` | `accountId` | Failed to save the rate change. Please try again. |
+| `saveLiabilityTerms()` | `liabilityTermsFormSchema` | `accountId`, and `loadedTermId` when it's posted | Failed to save the rate change. Please try again. |
 | `deleteLiabilityTerms()` | — | `accountTermId` | Failed to delete the rate change. Please try again. |
 
 **This table is a gate, not a note.** [`tests/integration/actions/validation-contract.test.ts`](../app/tests/integration/actions/validation-contract.test.ts) parses the rows out of it and asserts they exactly match the exported functions of the seven action modules. Add an action without a row here and the suite fails.

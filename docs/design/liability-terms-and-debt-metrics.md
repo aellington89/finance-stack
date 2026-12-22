@@ -167,9 +167,11 @@ through `auditedTransaction`:
 - **A date that's taken is refused, never overwritten:** a save whose `effectiveOn` already has a
   row other than `loadedTermId` is refused: "There's already a change on YYYY-MM-DD. Edit that one
   instead." A save whose `loadedTermId` no longer exists is refused: "This change was removed.
-  Reload to see the current history." So a second tab can't silently replace the first one's
-  change, as `loadedNextRunDate` guards the recurring form
-  (`app/lib/actions/recurring-transaction.ts`).
+  Reload to see the current history." So a second tab can't silently replace a change the first one
+  added, or bring back one it deleted. Two edits of one change aren't guarded: the last save wins,
+  and the audit log keeps the values it replaced. The recurring form's `loadedNextRunDate` guards
+  against a background job's writes (`app/lib/actions/recurring-transaction.ts`), and none writes
+  `account_terms`.
 - **Validation:** `apr` matches the promo APR's rule (0 to 100, up to three decimals);
   `creditLimit` is a positive amount of up to 13 digits and 2 decimals; `effectiveOn` is a
   `YYYY-MM-DD` date from `opened_date` through `closed_date` or `CURRENT_DATE`, whichever is

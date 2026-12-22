@@ -101,7 +101,8 @@ edit that changes nothing writes none.
 `account_terms` (Issue #597, migration 0015), each change to a liability
 account's APR and credit limit, is audited by its own trigger, a row an
 account delete cascades to included, attributed to whoever deleted the
-account.
+account. Adding, editing or deleting a change writes one row, attributed to
+the person saving, and an edit that changes nothing writes none.
 
 Two deliberate exclusions:
 

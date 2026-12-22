@@ -204,7 +204,7 @@ finance-stack/
 │   │   ├── actions/balance-transfer.ts   # Server actions for balance transfer create, update, delete (#417)
 │   │   ├── actions/recurring-transaction.ts # Server actions for recurring transaction create, update, delete; a save adds what is already due (#135)
 │   │   ├── actions/budget.ts             # Server actions for budget and monthly-total create, update, stop; each change starts this month, and budgets must fit the total (#542, #554)
-│   │   ├── actions/liability-terms.ts    # Server action that saves a liability's dated APR and credit limit change, under the account's lock (#597)
+│   │   ├── actions/liability-terms.ts    # Server actions that add, edit and delete a liability's dated APR and credit limit changes, under the account's lock (#597)
 │   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, balance-at-date, bound IN-list, promo-active interval)
 │   │   ├── queries/_percent.ts           # Shared percent math (round2, pct, pctOrNull) for the drilldown queries
 │   │   ├── queries/accounts.ts           # Account balance queries (ROLLUP aggregation)

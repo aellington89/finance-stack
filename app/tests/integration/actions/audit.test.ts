@@ -822,6 +822,46 @@ describe("audit logging — liability terms (Issue #597)", () => {
     });
   });
 
+  it("audits an edit as one update, and an edit that changes nothing not at all (AC8)", async () => {
+    const [card] = await db
+      .insert(accounts)
+      .values({ accountName: ACCOUNT_NAME, accountTypeId: TYPE_CREDIT_CARD })
+      .returning({ id: accounts.accountId });
+    createdAccountIds.push(card.id);
+    const [term] = await db
+      .insert(accountTerms)
+      .values({ accountId: card.id, effectiveOn: "2020-03-17", apr: "19.990", creditLimit: null })
+      .returning({ id: accountTerms.accountTermId });
+    const watermark = await maxAuditId();
+    const edit = (apr: string) =>
+      saveLiabilityTerms(
+        emptyState,
+        makeFormData({
+          accountId: String(card.id),
+          loadedTermId: String(term.id),
+          effectiveOn: "2020-03-17",
+          apr,
+          creditLimit: "",
+        })
+      );
+    const termRows = () =>
+      db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.tableName, "account_terms"), gt(auditLog.auditId, watermark)))
+        .orderBy(auditLog.auditId);
+
+    // Equal as a number: the stored value is 19.990.
+    expect(await edit("19.99")).toMatchObject({ success: true });
+    expect(await termRows()).toEqual([]);
+
+    expect(await edit("22.49")).toMatchObject({ success: true });
+    const rows = await termRows();
+    expect(rows.map((r) => r.action)).toEqual(["UPDATE"]);
+    expectSessionActor(rows);
+    expect(rows[0].changedColumns).toEqual(["apr"]);
+  });
+
   it("attributes a deleted change's row to the signed-in user (AC8)", async () => {
     const [term] = await db
       .insert(accountTerms)
