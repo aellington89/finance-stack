@@ -13,7 +13,8 @@ import { requireActionUser } from "@/lib/auth/guard";
 
 // A liability account's terms (Issue #597, ADR 0011): each change to its APR
 // and credit limit, with the date it took effect, in account_terms. Every read
-// goes through termsInForceOn() in lib/queries/liability-terms.ts.
+// of what's in force goes through termsInForceOn() in
+// lib/queries/liability-terms.ts; only the history there lists the rows.
 //
 // A save runs in one transaction:
 //   1. Lock the account FOR NO KEY UPDATE. An account delete waits for the

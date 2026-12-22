@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { eq, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, accountTerms } from "@/drizzle/schema";
-import { termsInForceOn } from "@/lib/queries/liability-terms";
+import { getLiabilityTerms, termsInForceOn } from "@/lib/queries/liability-terms";
 
 // Issue #597: the account_terms table and the one place its "in force" rule is
 // written (ADR 0011). Every history here is inserted by hand, so a test can
@@ -183,6 +183,62 @@ describe("termsInForceOn()", () => {
     });
     expect(plan).toContain("account_terms_account_effective_on_key");
     expect(plan).not.toMatch(/Sort/);
+  });
+});
+
+describe("getLiabilityTerms() (Issue #608)", () => {
+  it("gives the terms in force today and the whole history, newest first", async () => {
+    const account = await createAccount();
+    // Out of order, as old statements are entered.
+    await insertChange(account, change("2020-07-09", "22.240", "5500.00"));
+    await insertChange(account, change("2020-03-17", "19.990", "4000.00"));
+    await insertChange(account, change("2020-05-21", "20.740", null));
+
+    // Between two changes, so the terms in force aren't the newest row's.
+    const { inForce, history } = await getLiabilityTerms(account, "2020-06-15");
+    expect(inForce).toEqual({ apr: 20.74, creditLimit: null });
+    expect(history).toEqual([
+      { accountTermId: expect.any(Number), effectiveOn: "2020-07-09", apr: 22.24, creditLimit: 5500 },
+      { accountTermId: expect.any(Number), effectiveOn: "2020-05-21", apr: 20.74, creditLimit: null },
+      { accountTermId: expect.any(Number), effectiveOn: "2020-03-17", apr: 19.99, creditLimit: 4000 },
+    ]);
+  });
+
+  it("puts a change dated today in force", async () => {
+    const account = await createAccount();
+    await insertChange(account, change("2020-03-17", "19.990", "4000.00"));
+    expect((await getLiabilityTerms(account, "2020-03-17")).inForce).toEqual({ apr: 19.99, creditLimit: 4000 });
+  });
+
+  it("tells terms that were cleared from no terms yet", async () => {
+    const account = await createAccount();
+    await insertChange(account, change("2020-03-17", "0", "4000.00"));
+    await insertChange(account, change("2020-06-12", null, null));
+
+    expect((await getLiabilityTerms(account, "2020-08-03")).inForce).toEqual({ apr: null, creditLimit: null });
+    // Before the first change nothing is in force, but the history still shows.
+    const before = await getLiabilityTerms(account, "2020-03-16");
+    expect(before.inForce).toBeNull();
+    expect(before.history.map((c) => [c.effectiveOn, c.apr])).toEqual([
+      ["2020-06-12", null],
+      ["2020-03-17", 0],
+    ]);
+  });
+
+  it("leaves out other accounts' changes, even one on the same date", async () => {
+    const card = await createAccount("Liability Terms Test A");
+    const line = await createAccount("Liability Terms Test B");
+    const none = await createAccount("Liability Terms Test C");
+    await insertChange(card, change("2020-03-17", "19.990", "4000.00"));
+    await insertChange(line, change("2020-03-17", "8.750", null));
+    await insertChange(line, change("2020-05-26", "9.125", null));
+
+    // Both accounts' changes of 2020-03-17 are in force, so a join on the date
+    // alone would list the card's twice.
+    const terms = await getLiabilityTerms(card, "2020-05-02");
+    expect(terms.inForce).toEqual({ apr: 19.99, creditLimit: 4000 });
+    expect(terms.history.map((c) => c.effectiveOn)).toEqual(["2020-03-17"]);
+    expect(await getLiabilityTerms(none, "2020-05-02")).toEqual({ inForce: null, history: [] });
   });
 });
 

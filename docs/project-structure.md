@@ -143,6 +143,7 @@ finance-stack/
 │   │   │   ├── balance-transfers-card.tsx # Edit page's Balance transfers section on liability accounts: list with what's left on each + add/edit/delete dialogs (#417, #427)
 │   │   │   ├── balance-transfer-dialog.tsx # Add/edit dialog: posting + fee pickers, promo end date + APR (#417)
 │   │   │   ├── balance-transfer-candidates.ts # What the two pickers offer, and in what order, unit-tested (#417)
+│   │   │   ├── rates-and-limits-card.tsx # A liability account's APR and credit limit in force today, and every change to them; not on a page yet (#608)
 │   │   │   └── delete-account-dialog.tsx # Delete confirmation dialog with transaction check
 │   │   ├── settings/                     # Settings page components
 │   │   │   ├── entity-card.tsx           # Reusable card for flat entities (name-only CRUD)
@@ -222,7 +223,7 @@ finance-stack/
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
 │   │   ├── queries/recurring-transactions.ts # The Recurring tab's template list, and the database's today with when it ends (#135)
 │   │   ├── queries/budgets.ts            # capsInForceOn(), the one in-force rule; the Budget tab's list, spending for the current or an earlier month, against each cap and the monthly total, the earliest changes, and the database's month with when it ends (#542, #543, #544, #555)
-│   │   ├── queries/liability-terms.ts    # termsInForceOn(), the one in-force rule for a liability's APR and credit limit (#597)
+│   │   ├── queries/liability-terms.ts    # termsInForceOn(), the one in-force rule for a liability's APR and credit limit; getLiabilityTerms(), an account's terms in force and its history (#597, #608)
 │   │   ├── queries/transactions.ts       # Transaction queries (filtered, sorted, form options)
 │   │   ├── queries/date-range.ts         # Shared dateFrom/dateTo URL-param parsing + 30-day default
 │   │   ├── queries/categories.ts         # Queries for all four reference-data tables
