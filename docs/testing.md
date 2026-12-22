@@ -168,8 +168,8 @@ jsdom still has a `window` during `renderToString`, so code that branches on
 `typeof window` takes its client path there. What keeps client state out of
 server HTML in such a test is the server snapshot, not the missing global.
 
-A form's text field needs a hydration test too: React never hears about text
-typed before it hydrates
+A text field in a form the server renders needs a hydration test too: React
+never hears about text typed before it hydrates
 ([Issue #614](https://github.com/aellington89/finance-stack/issues/614)).
 [`hydrateAfterTyping()`](../app/tests/jsdom/hydrate-after-typing.tsx) renders on
 the server, puts the text in, and then hydrates. Change another field before
