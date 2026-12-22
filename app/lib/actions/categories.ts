@@ -24,6 +24,7 @@ import { actionFailure } from "@/lib/actions/failure";
 import { requireActionUser, requireAdminUser } from "@/lib/auth/guard";
 import { protectionFor, protectionRefusal } from "@/lib/constants/protected-rows";
 import { capsInForceOn } from "@/lib/queries/budgets";
+import { isLiabilityCategory } from "@/lib/queries/liability-categories";
 
 // Every write below goes through auditedTransaction() even where it is a single
 // statement: that helper is what names the actor for the audit trigger, and a
@@ -535,16 +536,42 @@ export async function updateAccountType(
     return { success: false, errors: buildFieldErrors(result.error.issues), message: "Validation failed" };
   }
 
+  const accountTypeCategoryId = Number(result.data.accountTypeCategoryId);
+
   try {
+    // A type stays a liability while an account of it has rates and limits
+    // (account_terms, Issue #607, ADR 0011). A rate change and an account's move
+    // to this type both hold the type FOR SHARE, so locking it first makes this
+    // wait for them, and the check, in a statement of its own, sees what they
+    // wrote. No account is locked: both lock the account and then its type, so
+    // the reverse here could deadlock.
+    let hasTerms = false;
     await auditedTransaction(async (tx) => {
+      await tx.execute(sql`SELECT 1 FROM account_types WHERE account_type_id = ${id} FOR NO KEY UPDATE`);
+      if (!isLiabilityCategory(accountTypeCategoryId)) {
+        const terms = await tx.execute(sql`
+          SELECT 1 FROM account_terms t
+          JOIN accounts a ON a.account_id = t.account_id
+          WHERE a.account_type_id = ${id}
+          LIMIT 1
+        `);
+        hasTerms = terms.rows.length > 0;
+        if (hasTerms) return;
+      }
+
       await tx
         .update(accountTypes)
-        .set({
-          accountType: result.data.name,
-          accountTypeCategoryId: Number(result.data.accountTypeCategoryId),
-        })
+        .set({ accountType: result.data.name, accountTypeCategoryId })
         .where(eq(accountTypes.accountTypeId, id));
     });
+
+    if (hasTerms) {
+      return {
+        success: false,
+        errors: {},
+        message: "Accounts of this type have rates, limits, or loan terms. Remove them first.",
+      };
+    }
   } catch (error) {
     return actionFailure("updateAccountType", error, "Failed to update account type. Please try again.");
   }

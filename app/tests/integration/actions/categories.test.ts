@@ -1,8 +1,12 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
+  accounts,
+  accountTerms,
   accountTypeCategories,
+  accountTypes,
   budgetCaps,
   transactionCategories,
   transactionTypes,
@@ -15,8 +19,13 @@ import {
   deleteTransactionType,
   updateAccountTypeCategory,
   deleteAccountTypeCategory,
+  updateAccountType,
 } from "@/lib/actions/categories";
-import { OPENING_BALANCE_CATEGORY } from "@/lib/constants/reference-ids";
+import {
+  CURRENT_LIABILITY_CATEGORY,
+  NON_CURRENT_LIABILITY_CATEGORY,
+  OPENING_BALANCE_CATEGORY,
+} from "@/lib/constants/reference-ids";
 import { REPORTING_ROLE_KEYS } from "@/lib/constants/reporting-roles";
 import { auditRowsSince, maxAuditId } from "../audit-watermark";
 import { gate, waitForBlockedSessions } from "../blocked-sessions";
@@ -491,5 +500,100 @@ describe("deleteTransactionCategory — budgets (Issue #542, AC7)", () => {
     expect(await deleting).toEqual(REFUSAL);
     expect(await categoryName(id)).toBe("Budget Guard Probe");
     expect(await capRows(id)).toHaveLength(1);
+  });
+});
+
+// Issue #607: a type stays a liability while an account of it has rates and
+// limits. Every figure and date is made up. The races against a rate change and
+// an account's own move are in liability-terms.test.ts.
+describe("updateAccountType: accounts with rates and limits", () => {
+  const CURRENT_ASSET = 1; // No constant names this category.
+  const NAME = "Type Guard Test";
+
+  const createdAccountIds: number[] = [];
+  const createdAccountTypeIds: number[] = [];
+
+  afterEach(async () => {
+    // Deleting an account deletes its changes (ON DELETE CASCADE).
+    await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
+    createdAccountIds.length = 0;
+    await db.delete(accountTypes).where(inArray(accountTypes.accountTypeId, createdAccountTypeIds));
+    createdAccountTypeIds.length = 0;
+  });
+
+  /** A current-liability type with one account per entry: `true` gives that account a change. */
+  async function createType(accountsWithChange: boolean[]): Promise<number> {
+    const [type] = await db
+      .insert(accountTypes)
+      .values({ accountType: NAME, accountTypeCategoryId: CURRENT_LIABILITY_CATEGORY.id })
+      .returning({ id: accountTypes.accountTypeId });
+    createdAccountTypeIds.push(type.id);
+    for (const withChange of accountsWithChange) {
+      const [account] = await db
+        .insert(accounts)
+        .values({ accountName: NAME, accountTypeId: type.id })
+        .returning({ id: accounts.accountId });
+      createdAccountIds.push(account.id);
+      if (withChange) await db.insert(accountTerms).values({ accountId: account.id, effectiveOn: "2020-03-17", apr: "19.990" });
+    }
+    return type.id;
+  }
+
+  const update = (id: number, name: string, categoryId: number) =>
+    updateAccountType(
+      emptyState,
+      makeFormData({ accountTypeId: String(id), name, accountTypeCategoryId: String(categoryId) })
+    );
+
+  const readType = async (id: number) =>
+    (await db.select().from(accountTypes).where(eq(accountTypes.accountTypeId, id)))[0];
+
+  const changesOfType = (id: number) =>
+    db
+      .select({ effectiveOn: accountTerms.effectiveOn, apr: accountTerms.apr })
+      .from(accountTerms)
+      .innerJoin(accounts, eq(accounts.accountId, accountTerms.accountId))
+      .where(eq(accounts.accountTypeId, id));
+
+  const CHANGE = { effectiveOn: "2020-03-17", apr: "19.990" };
+
+  it("refuses an asset category when only one of the type's accounts has a change (AC4)", async () => {
+    const id = await createType([false, true]);
+    expect(await changesOfType(id)).toEqual([CHANGE]);
+    const before = await readType(id);
+    vi.mocked(revalidatePath).mockClear();
+
+    expect(await update(id, "Renamed", CURRENT_ASSET)).toEqual({
+      success: false,
+      errors: {},
+      message: "Accounts of this type have rates, limits, or loan terms. Remove them first.",
+    });
+    expect(await readType(id)).toEqual(before);
+    expect(await changesOfType(id)).toEqual([CHANGE]);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  // Each alone, so none is let through by another.
+  it.each([
+    ["a rename", "Renamed", CURRENT_LIABILITY_CATEGORY.id],
+    ["the other liability category", NAME, NON_CURRENT_LIABILITY_CATEGORY.id],
+  ])("still saves %s (AC6)", async (_name, name, categoryId) => {
+    const id = await createType([true]);
+
+    expect(await update(id, name, categoryId)).toMatchObject({ success: true });
+    expect(await readType(id)).toMatchObject({ accountType: name, accountTypeCategoryId: categoryId });
+    expect(await changesOfType(id)).toEqual([CHANGE]);
+  });
+
+  it.each([
+    ["with an account that has none", [false]],
+    ["with no accounts", []],
+  ])("saves an asset category on a type %s (AC6)", async (_name, accountsWithChange) => {
+    // Another type's change, which mustn't count.
+    expect(await changesOfType(await createType([true]))).toEqual([CHANGE]);
+    const id = await createType(accountsWithChange);
+
+    expect(await update(id, NAME, CURRENT_ASSET)).toMatchObject({ success: true });
+    expect(await readType(id)).toMatchObject({ accountTypeCategoryId: CURRENT_ASSET });
   });
 });

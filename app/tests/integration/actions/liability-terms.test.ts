@@ -23,6 +23,7 @@ const CATEGORY_CURRENT_ASSET = 1;
 const DELETED = "This account was deleted. Reload the page.";
 const NOT_A_LIABILITY = "Only liability accounts have rates and limits.";
 const REMOVE_FIRST = "Remove this account's rates and limits first.";
+const TYPE_IN_USE = "Accounts of this type have rates, limits, or loan terms. Remove them first.";
 
 const REMOVED: ActionState = {
   success: false,
@@ -458,6 +459,34 @@ describe("two actions at once", () => {
     return [await earlier, await pending];
   }
 
+  const TYPE_NAME = "Terms Action Test - Type";
+
+  /** A liability type of the test's own, since it's about to change category. */
+  async function createType(): Promise<number> {
+    const [row] = await db
+      .insert(accountTypes)
+      .values({ accountType: TYPE_NAME, accountTypeCategoryId: CURRENT_LIABILITY_CATEGORY.id })
+      .returning({ id: accountTypes.accountTypeId });
+    createdTypeIds.push(row.id);
+    return row.id;
+  }
+
+  const makeTypeAnAsset = (typeId: number) =>
+    updateAccountType(
+      emptyState,
+      makeFormData({
+        accountTypeId: String(typeId),
+        name: TYPE_NAME,
+        accountTypeCategoryId: String(CATEGORY_CURRENT_ASSET),
+      })
+    );
+
+  const moveToType = (accountId: number, typeId: number) =>
+    updateAccount(
+      emptyState,
+      makeFormData({ accountId: String(accountId), accountName: "Moved", accountTypeId: String(typeId) })
+    );
+
   // The one test for the delete's account lock. Without it, the edit still
   // reads the row, and its UPDATE then matches nothing and reports success.
   it("refuses an edit that waits while the change is deleted (#597, AC6)", async () => {
@@ -525,31 +554,51 @@ describe("two actions at once", () => {
   // it, the update reads the category the type had before, and saves.
   it("refuses to move the account to a type that's becoming an asset's", async () => {
     await addChange(card, "2020-03-17", "19.990", "4000.00");
-    const name = "Terms Action Test - Type";
-    const [{ typeId }] = await db
-      .insert(accountTypes)
-      .values({ accountType: name, accountTypeCategoryId: CURRENT_LIABILITY_CATEGORY.id })
-      .returning({ typeId: accountTypes.accountTypeId });
-    createdTypeIds.push(typeId);
+    const typeId = await createType();
 
-    const [moved, updated] = await whileHeld(
-      () =>
-        updateAccountType(
-          emptyState,
-          makeFormData({ accountTypeId: String(typeId), name, accountTypeCategoryId: String(CATEGORY_CURRENT_ASSET) })
-        ),
-      () =>
-        updateAccount(
-          emptyState,
-          makeFormData({ accountId: String(card), accountName: "Moved", accountTypeId: String(typeId) })
-        )
-    );
+    const [moved, updated] = await whileHeld(() => makeTypeAnAsset(typeId), () => moveToType(card, typeId));
 
     expect(moved).toMatchObject({ success: true });
     expect(updated).toEqual({ success: false, errors: {}, message: REMOVE_FIRST });
     expect(await changesOf(card)).toHaveLength(1);
     expect(await db.select().from(accounts).where(eq(accounts.accountId, card))).toEqual([
       expect.objectContaining({ accountTypeId: TYPE_CREDIT_CARD }),
+    ]);
+  });
+
+  // The tests for updateAccountType's lock (Issue #607, AC5). Without it, the
+  // type's update still waits, but it has already read that no account of the
+  // type has changes. Each is also the test for the first action's FOR SHARE on
+  // the type: without that, the type's update reads the same and doesn't wait for it.
+  it.each([
+    [
+      "an account of it gets its first change",
+      async (typeId: number) => {
+        const account = await createAccount("Terms Action Test - Typed", typeId);
+        return { account, first: () => save(account, { apr: "19.99" }) };
+      },
+    ],
+    [
+      "an account with a change moves to it",
+      async (typeId: number) => {
+        await addChange(card, "2020-03-17", "19.990", null);
+        return { account: card, first: () => moveToType(card, typeId) };
+      },
+    ],
+  ])("refuses to make a type an asset's while %s", async (_name, setUp) => {
+    const typeId = await createType();
+    const { account, first } = await setUp(typeId);
+
+    const [earlier, moved] = await whileHeld(first, () => makeTypeAnAsset(typeId));
+
+    expect(earlier).toMatchObject({ success: true });
+    expect(moved).toEqual({ success: false, errors: {}, message: TYPE_IN_USE });
+    expect(await changesOf(account)).toEqual([{ effectiveOn: "2020-03-17", apr: "19.990", creditLimit: null }]);
+    expect(await db.select().from(accounts).where(eq(accounts.accountId, account))).toEqual([
+      expect.objectContaining({ accountTypeId: typeId }),
+    ]);
+    expect(await db.select().from(accountTypes).where(eq(accountTypes.accountTypeId, typeId))).toEqual([
+      expect.objectContaining({ accountTypeCategoryId: CURRENT_LIABILITY_CATEGORY.id }),
     ]);
   });
 });
