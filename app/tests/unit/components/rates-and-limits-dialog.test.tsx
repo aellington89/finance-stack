@@ -117,16 +117,21 @@ describe("RatesAndLimitsDialog", () => {
     expect(posted(action)).toEqual({ accountId: "7", effectiveOn: "2026-12-21", ...values });
   });
 
-  it("posts a limit submitted with Enter without its $ and commas (AC3)", async () => {
+  it.each([
+    ["an amount without its $ and commas", "$7,500", "7500"],
+    // Posted as "", it would save as not set.
+    ["a $ with no digit as typed", "$", "$"],
+    ["spaces alone as not set", "  ", ""],
+  ])("posts %s, for a limit submitted with Enter (AC3, AC5)", async (_, text, value) => {
     const user = userEvent.setup();
-    const { action } = renderDialog();
-    const dialog = await screen.findByRole("dialog", { name: "Add a change" });
+    const { action } = renderDialog({ change });
+    const dialog = await screen.findByRole("dialog", { name: "Edit change" });
 
     // Enter submits before the field's blur rewrites it.
-    await user.type(within(dialog).getByLabelText("Credit limit"), "$7,500{Enter}");
+    await retype(user, within(dialog).getByLabelText("Credit limit"), `${text}{Enter}`);
 
     await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
-    expect(posted(action).creditLimit).toBe("7500");
+    expect(posted(action).creditLimit).toBe(value);
   });
 
   it.each([

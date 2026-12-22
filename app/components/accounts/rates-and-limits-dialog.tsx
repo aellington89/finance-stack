@@ -61,8 +61,12 @@ function FieldError({ id, errors }: { id: string; errors?: string[] }) {
 /** A field's error, by its id, while it has one: `aria-describedby` for its input. */
 const describedBy = (id: string, errors?: string[]) => (errors?.length ? id : undefined);
 
-/** The limit as typed, less the "$", commas, and spaces an Enter posts before CurrencyInput's blur rewrite. */
-const postedLimit = (value: string) => value.replace(/[$,\s]/g, "");
+/**
+ * The limit as typed, less the "$", commas, and spaces an Enter posts before
+ * CurrencyInput's blur rewrite. With no digit it's only trimmed, so the action
+ * refuses a stray "$" instead of taking "" as not set and clearing the limit.
+ */
+const postedLimit = (value: string) => (/\d/.test(value) ? value.replace(/[$,\s]/g, "") : value.trim());
 
 /**
  * Add or edit one change to a liability account's terms (Issue #608): the date
