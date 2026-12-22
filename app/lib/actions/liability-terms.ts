@@ -22,8 +22,8 @@ import { requireActionUser } from "@/lib/auth/guard";
 //      transactions write on the account, which takes FOR KEY SHARE for its
 //      foreign key (Issue #542).
 //   2. Then lock its type FOR SHARE, so a change to the type's category waits
-//      for the save, and read whether it's a liability. #607 adds the guards
-//      on that path, and the race test for this lock with them.
+//      for the save, and read whether it's a liability. updateAccount and
+//      updateAccountType refuse to undo that while the account has changes.
 //   3. For an edit, read the loaded change, on this account only. One that's
 //      gone is refused, and an edit that changes nothing returns here: the
 //      audit trigger would log its UPDATE. This comes before the checks below,
