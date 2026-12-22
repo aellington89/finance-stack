@@ -392,6 +392,19 @@ describe("RatesAndLimitsDialog's prefill (AC4)", () => {
     expectValues(aprValue, limitValue);
   });
 
+  it.each([
+    ["the APR first", ["APR (%)", "Credit limit"]],
+    ["the limit first", ["Credit limit", "APR (%)"]],
+  ])("keeps both values typed, %s", async (_, labels) => {
+    const { user, dialog, setDate, expectValues } = await openDialog();
+    const text: Record<string, string> = { "APR (%)": "18.75", "Credit limit": "6200" };
+
+    for (const label of labels) await retype(user, dialog.getByLabelText(label), text[label]);
+    await user.tab();
+    setDate("2020-06-20");
+    expectValues("18.75", "6200.00");
+  });
+
   it("doesn't take tabbing through Credit limit as typing", async () => {
     const { user, apr, limit, setDate, expectValues } = await openDialog();
 
