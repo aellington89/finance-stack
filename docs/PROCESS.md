@@ -27,7 +27,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 - [ ] A schema change names its `**Migration:**` marker and how an operator rolls back
       (docs/schema-changes.md).
 - [ ] A new server action follows the validation checklist (docs/input-validation.md), and says what
-      it records in the audit log (docs/audit-log.md).
+      it records in the audit log (docs/audit-log.md) and which of its refusals refresh the page.
+      When another issue builds its UI, the two specs agree on that: #608's focus rule relied on a
+      refusal refreshing the page, which #597's spec never said, and review found it (PR #613).
 - [ ] A change to the deployment (services, profiles, or environment variables) lists what changes
       in both `docker-compose.yml` and `deploy/compose.yml`.
 - [ ] The delivery plan's size counts tests and docs, not only app code. A new Playwright spec
@@ -45,7 +47,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       race, or rollback cases runs two to three lines of test per line of code, since each case
       needs a second connection and a fixture with something to lose: #394 planned 600, 380
       and 340 and shipped 744 (besides the generated snapshot), 444 and 553, and its importer
-      tests came to 370 lines against 180.
+      tests came to 370 lines against 180. Leave room for review's tests: #597 planned 420, 420,
+      310 and 420 and shipped 519 (besides the generated snapshot), 453, 312 and 503, and its
+      last part opened at 402.
 - [ ] A change to when something shows, or what it says, lists every sentence of its guide topic
       that states the old rule, found by searching the topic for the thing's name, not only the
       lines the spec happened to cite. #555's plan named two lines, and both reviews of its Part
@@ -108,6 +112,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   account had none, PR #590). Remove the call or the lock under test and see which assertion
   fails, and let a comment name only that one: PR #587's comment credited a balance check
   with guarding #465, where only the lock-waiter count did.
+- A new refusal is also tested with each input it must still let through, alone and on a fresh
+  fixture. The test that saved an APR and then a credit limit, on one card, never reached the new
+  rule for an empty first change, so a version that refused every card with only a limit passed
+  all three action suites (PR #613).
 
 ### Accessibility
 

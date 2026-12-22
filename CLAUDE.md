@@ -32,13 +32,11 @@ with the shared dev process (Dev process, below).
 - `deploy.sh` runs on the host's awk, as old as mawk 1.3.3 (Debian 10), which has no
   `[[:space:]]`-style classes: spell the characters out (`env_file_read_line` in `deploy/deploy.sh`). The test's
   gawk and mawk 1.3.4 both accept classes, so only review catches this (PR #507).
-- A Dockerfile layer that takes a fixed package over the base asserts the version it got, and
-  passes only on a positive comparison: `apk version -t` prints nothing for a string it can't
-  read, so test for `>` or `=` rather than against `<` (`app/Dockerfile`'s migrate stage, PR
-  #520; `dpkg --compare-versions … ge` in `scripts/Dockerfile`).
-- The verify command lints no shell: CI's `backup-smoke` is the one shellcheck run, over the
-  list in `.github/workflows/backup-smoke.yml`. Run `shellcheck` on a changed script before
-  pushing (the `koalaman/shellcheck:stable` image works); in PR #507 it sat red for five pushes.
+- A Dockerfile layer that takes a fixed package over the base asserts the version it got, with
+  a positive comparison (`>` or `=`, never against `<`): `apk version -t` prints nothing for a
+  string it can't read (`app/Dockerfile`'s migrate stage, PR #520; `scripts/Dockerfile`).
+- The verify command lints no shell: run `shellcheck` on a changed script before pushing (the
+  `koalaman/shellcheck:stable` image works). CI runs it only over `backup-smoke.yml`'s list.
 - Every balance rebuild runs the definer function `rebuild_account_balance()` (ADR 0010: a
   change to it changes the importer's privileges). Several accounts go through
   `rebuildAccountBalances`, in ascending id order, or a hand-rolled loop can deadlock (Issue
@@ -48,8 +46,11 @@ with the shared dev process (Dev process, below).
 - A guard against deleting a parent with `ON DELETE CASCADE` children runs inside the delete's
   transaction, after `FOR UPDATE` on the parent; a save of a child locks the parent `FOR NO KEY
   UPDATE`, since `FOR UPDATE` blocks the `FOR KEY SHARE` every other child's FK write takes
-  (`categories.ts` and `lib/actions/budget.ts`, Issue #542). Its race test commits only after
-  `waitForBlockedSessions()` sees the delete waiting; committing first passes without the lock.
+  (`categories.ts` and `lib/actions/budget.ts`, Issue #542). Deleting one child takes the save's
+  lock too, or an edit that waits on it updates nothing and reports success. A race test commits
+  only after `waitForBlockedSessions()` sees the other side waiting; committing first passes
+  without the lock. A `SHARE` lock on `audit_log` stops a real delete before its commit
+  (`duringDelete()` in `actions/liability-terms.test.ts`, PR #613).
 - The audit trigger logs an `UPDATE` that changes nothing: a save that may be a no-op compares in
   SQL (`IS NOT DISTINCT FROM`, cast to `numeric`, so `600` equals `600.00`) and returns before
   writing (`runChange()` in `lib/actions/budget.ts`).
@@ -82,7 +83,8 @@ with the shared dev process (Dev process, below).
   acts only when the pressed control is gone, as Safari's mouse click doesn't focus a link
   (`budget-month-nav.tsx`, PR #566). A refused save revalidates the page too (`runChange()`),
   which can remove the opener under its open dialog, so a row dialog's `finalFocus` is a function:
-  the default while the opener `isConnected`, else one that stays (`focusOnClose`, PR #572).
+  the default while the opener `isConnected`, else one that stays (`focusOnClose`, PR #572). A
+  refusal that would turn the page into a 404, message and all, doesn't (`saveLiabilityTerms`).
 - A dialog reads what its save depends on (create or update, the month) when it opens, not from
   live props: the revalidation after a refusal can turn the month under it, and a second press
   saves into the next one (`saveTarget` and `stopMonth` in `budget-total-card.tsx`, PR #572).
@@ -109,19 +111,17 @@ with the shared dev process (Dev process, below).
   that compares whole tables fails if a `next dev` server (`npm run dev` or `dev:verify`) on it
   writes between its reads: stop it or start it with `RECURRING_SCHEDULER=off`.
 - Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
-  out of 3001 (the `finance-app` container). Check in a private window or a Playwright context,
-  never the user's own signed-in browser (`app/README.md`, Issue #501). Open it at `localhost`:
-  at `127.0.0.1` Next dev blocks `/_next/hmr` (no `allowedDevOrigins`), so the page never
-  hydrates. A full-page screenshot resizes the viewport, and Recharts then logs `width(0) and
-  height(0)` warnings the page doesn't: compare console logs without one (Issue #128).
+  out of 3001 (`finance-app`). Check in a private window or a Playwright context, never the user's
+  own signed-in browser (Issue #501), and at `localhost`: at `127.0.0.1` Next dev blocks
+  `/_next/hmr`, so the page never hydrates. A full-page screenshot resizes the viewport, and
+  Recharts then logs `width(0) and height(0)` warnings: compare console logs without one (#128).
 - An E2E check of the first paint reads the server HTML (`page.request.get`, which sends the
   context's cookies): `toHaveAttribute` retries for 10s, and `next start` reports no hydration
   mismatch. A click or key before hydration does nothing, so retry it in `toPass()`, acting only
   while the state isn't yet the target (`app/e2e/sidebar-state.spec.ts`). A new spec gets an
   entry under docs/testing.md's "The exceptions".
-- Change `app/package-lock.json` with CI's npm, `npx -y npm@11 install` or `uninstall` in `app/`.
-  The npm 10 that nvm's Node 22 brings strips the `@next/swc-linux-*` `libc` fields and re-adds
-  a nested `typescript` entry (Issue #128's diff: deletions only).
+- Change `app/package-lock.json` with CI's npm, `npx -y npm@11 install` or `uninstall` in `app/`:
+  npm 10 strips the `@next/swc-linux-*` `libc` fields and re-adds a nested `typescript` (#128).
 - About 30 tracked files are CRLF (`git ls-files --eol`), `app/app/(app)/layout.tsx` among
   them, and no `.gitattributes` normalizes them. Edit them with the Edit tool, or a script that
   keeps `\r\n`: one that writes `\n` turns the whole file into the diff (#118).
