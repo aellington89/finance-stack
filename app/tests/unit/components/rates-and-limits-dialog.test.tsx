@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ComponentProps } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RatesAndLimitsDialog } from "@/components/accounts/rates-and-limits-dialog";
 import type { ActionState } from "@/lib/actions/utils";
 import type { LiabilityTermsChange } from "@/lib/queries/liability-terms";
 
-// Issue #608, Part 2: the dialog that adds or edits one dated change to a
+// Issue #608: the dialog that adds or edits one dated change to a
 // liability's APR and credit limit, rendered on its own. All figures synthetic.
 
 const toastSuccess = vi.fn();
@@ -42,6 +42,7 @@ function renderDialog(props: Partial<ComponentProps<typeof RatesAndLimitsDialog>
       accountId={7}
       openedDate="2019-04-02"
       lastDate="2026-12-21"
+      history={[]}
       {...props}
       {...more}
     />
@@ -305,5 +306,131 @@ describe("RatesAndLimitsDialog", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(toastSuccess).toHaveBeenCalledTimes(1);
     expect(toastSuccess).toHaveBeenCalledWith("Rate change saved");
+  });
+});
+
+describe("RatesAndLimitsDialog's prefill (AC4)", () => {
+  // Newest first. The first change set no limit.
+  const history: LiabilityTermsChange[] = [
+    { accountTermId: 13, effectiveOn: "2020-08-14", apr: 24.125, creditLimit: 7500.5 },
+    { accountTermId: 12, effectiveOn: "2020-05-09", apr: 21.99, creditLimit: 5000 },
+    { accountTermId: 11, effectiveOn: "2019-06-03", apr: 19.49, creditLimit: null },
+  ];
+
+  async function openDialog(props: Parameters<typeof renderDialog>[0] = {}) {
+    const user = userEvent.setup();
+    const rendered = renderDialog({ history, ...props });
+    const dialog = within(await screen.findByRole("dialog"));
+    const date = dialog.getByLabelText("Effective from *");
+    const apr = dialog.getByLabelText("APR (%)");
+    const limit = dialog.getByLabelText("Credit limit");
+    return {
+      ...rendered,
+      user,
+      dialog,
+      apr,
+      limit,
+      // One change event, as a browser's date input sends for each edit of its parts.
+      setDate: (value: string) => fireEvent.change(date, { target: { value } }),
+      expectValues: (aprValue: string, limitValue: string) => {
+        expect(apr).toHaveValue(aprValue);
+        expect(limit).toHaveValue(limitValue);
+      },
+    };
+  }
+
+  it.each([
+    ["the newest change", "2026-12-21", "24.125", "7500.50"],
+    ["an earlier one, on an account closed before the newest", "2020-07-20", "21.99", "5000.00"],
+    ["one with no limit", "2019-09-12", "19.49", ""],
+  ])("starts a new change from %s", async (_, lastDate, apr, limit) => {
+    const { expectValues } = await openDialog({ lastDate });
+    expectValues(apr, limit);
+  });
+
+  it("refills both untouched values on each new date", async () => {
+    const { setDate, expectValues } = await openDialog();
+
+    setDate("2020-06-20");
+    expectValues("21.99", "5000.00");
+    // Before the first change, nothing is in force.
+    setDate("2019-06-02");
+    expectValues("", "");
+    setDate("2020-08-14");
+    expectValues("24.125", "7500.50");
+  });
+
+  it.each([
+    ["a typed APR", "APR (%)", "18.75", { apr: "18.75", creditLimit: "5000.00" }],
+    ["a cleared APR", "APR (%)", "", { apr: "", creditLimit: "5000.00" }],
+    ["a typed limit", "Credit limit", "6200", { apr: "21.99", creditLimit: "6200.00" }],
+    ["a cleared limit", "Credit limit", "", { apr: "21.99", creditLimit: "" }],
+  ])("keeps %s and refills the other value", async (_, label, text, values) => {
+    const { user, dialog, setDate, action } = await openDialog();
+
+    await retype(user, dialog.getByLabelText(label), text);
+    setDate("2020-06-20");
+    await user.click(dialog.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    expect(posted(action)).toEqual({ accountId: "7", effectiveOn: "2020-06-20", ...values });
+  });
+
+  it.each([
+    ["APR", "APR (%)", "21.99", ["21.99", ""]],
+    ["limit", "Credit limit", "5000", ["19.49", "5000.00"]],
+  ])("keeps a typed %s that matches one date's on the date after it", async (_, label, text, [aprValue, limitValue]) => {
+    const { user, dialog, setDate, expectValues } = await openDialog();
+
+    await retype(user, dialog.getByLabelText(label), text);
+    await user.tab();
+    setDate("2020-06-20");
+    expectValues("21.99", "5000.00");
+    setDate("2019-09-12");
+    expectValues(aprValue, limitValue);
+  });
+
+  it("doesn't take tabbing through Credit limit as typing", async () => {
+    const { user, apr, limit, setDate, expectValues } = await openDialog();
+
+    await user.click(apr);
+    await user.tab();
+    expect(limit).toHaveFocus();
+    await user.tab();
+    expect(limit).not.toHaveFocus();
+    setDate("2020-06-20");
+    expectValues("21.99", "5000.00");
+  });
+
+  it.each([
+    ["an incomplete date", ""],
+    ["a year part typed", "0202-06-20"],
+  ])("changes nothing on %s, then refills on the complete one", async (_, partial) => {
+    const { setDate, expectValues } = await openDialog();
+
+    setDate(partial);
+    expectValues("24.125", "7500.50");
+    setDate("2020-06-20");
+    expectValues("21.99", "5000.00");
+  });
+
+  it("never refills an edit", async () => {
+    const { setDate, expectValues } = await openDialog({ change: history[0] });
+
+    setDate("2020-06-20");
+    expectValues("24.125", "7500.50");
+  });
+
+  it("refills from the history a refusal's refresh brings, on the next date only", async () => {
+    const { user, dialog, setDate, expectValues, rerender } = await openDialog({ action: refuse("Already changed.") });
+    await user.click(dialog.getByRole("button", { name: "Add" }));
+    await dialog.findByRole("alert");
+
+    rerender({
+      history: [{ accountTermId: 15, effectiveOn: "2020-06-11", apr: 22.74, creditLimit: 5600 }, ...history.slice(1)],
+    });
+    expectValues("24.125", "7500.50");
+    setDate("2020-06-20");
+    expectValues("22.74", "5600.00");
   });
 });
