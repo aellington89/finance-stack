@@ -566,6 +566,20 @@ describe("two actions at once", () => {
     ]);
   });
 
+  // The test for the save reading the category from the row it locks (Issue #607,
+  // AC5). Read before the FOR SHARE, it's the one the type had before, and the
+  // rate change is stored on an asset.
+  it("refuses a rate change on an account whose type is becoming an asset's", async () => {
+    const typeId = await createType();
+    const account = await createAccount("Terms Action Test - Typed", typeId);
+
+    const [moved, saved] = await whileHeld(() => makeTypeAnAsset(typeId), () => save(account, { apr: "19.99" }));
+
+    expect(moved).toMatchObject({ success: true });
+    expect(saved).toEqual({ success: false, errors: {}, message: NOT_A_LIABILITY });
+    expect(await changesOf(account)).toEqual([]);
+  });
+
   // The tests for updateAccountType's lock (Issue #607, AC5). Without it, the
   // type's update still waits, but it has already read that no account of the
   // type has changes. Each is also the test for the first action's FOR SHARE on
