@@ -52,7 +52,14 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       and 340 and shipped 744 (besides the generated snapshot), 444 and 553, and its importer
       tests came to 370 lines against 180. Leave room for review's tests: #597 planned 420, 420,
       310 and 420 and shipped 519 (besides the generated snapshot), 453, 312 and 503, and its
-      last part opened at 402.
+      last part opened at 402. A fix to a form's fields counts, for each form and mode, a test
+      that changes every field and asserts the whole posted form, at about 35 lines, not only the
+      fields it fixes: #614 planned 210 lines and shipped 528, 58 of them app code (PR #622).
+- [ ] A bug caused by how a library behaves lists every place the behavior reaches, found from what
+      triggers it (every form with an `action`), not from how the first place is written. #614's
+      fields used `defaultValue`, and a search for that misses New Transaction's description, which
+      its plan caught, and a native `<select>`, a checkbox, and the sign-in form, which PR #622's
+      reviews found (#623).
 - [ ] A change to when something shows, or what it says, lists every sentence of its guide topic
       that states the old rule, found by searching the topic for the thing's name, not only the
       lines the spec happened to cite. #555's plan named two lines, and both reviews of its Part
@@ -97,7 +104,8 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 
 - A component test cited for an edit changes every editable field and asserts the whole posted
   form. One that checks only the prefill passes with a field unwired (`budget-dialog.test.tsx`,
-  PR #547).
+  PR #547). So does one that changes only the fields a fix touches: #614's first tests passed with
+  the amount, opened date, and liquidity wired to post their saved values (PR #622).
 - A test of a date window has a row that starts inside the window, not on its first day: a
   yearly cap from March, with January spending. While every fixture starts on the window's
   first day, a window that starts at the row's own date passes too (`budgets.test.ts`, PR #557).
