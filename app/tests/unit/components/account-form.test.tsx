@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AccountForm } from "@/components/accounts/account-form";
 import { createAccount, updateAccount } from "@/lib/actions/account";
+import { hydrateAfterTyping } from "../../jsdom/hydrate-after-typing";
 
 // Both actions reach next-auth through lib/auth/guard, which does not resolve
 // under jsdom; the form's own contract is which action it picks and what it
@@ -243,5 +244,56 @@ describe("AccountForm after a refused save", () => {
       openedDate: "2026-04-21",
       initialBalance: "250.50",
     });
+  });
+});
+
+// The other half of Issue #614: React never hears about text typed before it
+// hydrates, so a field that is state has to pick it up, or the next re-render
+// puts the saved value back.
+describe("AccountForm typed in before it hydrates", () => {
+  beforeEach(() => {
+    vi.mocked(createAccount).mockClear();
+    vi.mocked(updateAccount).mockClear();
+  });
+
+  const early = { "#accountName": "Household", "#accountIdentifier": "5678" };
+
+  it("keeps and posts the name and identifier on an account's edit page", async () => {
+    const user = userEvent.setup();
+    hydrateAfterTyping(<AccountForm accountTypes={accountTypes} account={existing} />, early);
+
+    // Changing another field re-renders the form.
+    await user.click(screen.getByLabelText("Liquidity"));
+    await user.click(await screen.findByRole("option", { name: "Restricted" }));
+    expect(screen.getByLabelText(/Account Name/)).toHaveValue("Household");
+    expect(screen.getByLabelText(/Account Identifier/)).toHaveValue("5678");
+
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+    await vi.waitFor(() => expect(updateAccount).toHaveBeenCalledTimes(1));
+    const fd = vi.mocked(updateAccount).mock.calls[0][1] as FormData;
+    expect(Object.fromEntries(fd.entries())).toEqual({
+      accountId: "7",
+      accountName: "Household",
+      accountTypeId: "1",
+      liquidityClass: "restricted",
+      accountIdentifier: "5678",
+      openedDate: "2026-01-01",
+      closedDate: "",
+    });
+  });
+
+  it("keeps and posts them when creating an account", async () => {
+    const user = userEvent.setup();
+    hydrateAfterTyping(<AccountForm accountTypes={accountTypes} defaultTypeId={1} />, early);
+
+    await user.type(screen.getByLabelText("Initial Balance"), "250.5");
+    expect(screen.getByLabelText(/Account Name/)).toHaveValue("Household");
+    expect(screen.getByLabelText(/Account Identifier/)).toHaveValue("5678");
+
+    await user.click(screen.getByRole("button", { name: "Create Account" }));
+    await vi.waitFor(() => expect(createAccount).toHaveBeenCalledTimes(1));
+    const fd = vi.mocked(createAccount).mock.calls[0][1] as FormData;
+    expect(fd.get("accountName")).toBe("Household");
+    expect(fd.get("accountIdentifier")).toBe("5678");
   });
 });

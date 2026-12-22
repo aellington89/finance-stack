@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TransactionForm } from "@/components/transactions/transaction-form";
+import { hydrateAfterTyping } from "../../jsdom/hydrate-after-typing";
 import { submitTransaction } from "@/lib/actions/transaction";
 
 vi.mock("@/lib/actions/transaction", () => ({
@@ -204,5 +205,25 @@ describe("TransactionForm after a save", () => {
     await vi.waitFor(() =>
       expect(screen.getByLabelText(/Description/)).toHaveValue("")
     );
+  });
+});
+
+// The other half of Issue #614: see the same block in account-form.test.tsx.
+describe("TransactionForm typed in before it hydrates", () => {
+  it("keeps and posts the description", async () => {
+    vi.mocked(submitTransaction).mockClear();
+    const user = userEvent.setup();
+    hydrateAfterTyping(<TransactionForm {...props} />, {
+      "#transactionDescription": "Groceries",
+    });
+
+    await user.type(screen.getByLabelText(/Amount/), "-90.5");
+    expect(screen.getByLabelText(/Description/)).toHaveValue("Groceries");
+
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    await vi.waitFor(() => expect(submitTransaction).toHaveBeenCalledTimes(1));
+    const fd = vi.mocked(submitTransaction).mock.calls[0][1] as FormData;
+    expect(fd.get("transactionDescription")).toBe("Groceries");
+    expect(fd.get("amount")).toBe("-90.50");
   });
 });
