@@ -30,6 +30,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       it records in the audit log (docs/audit-log.md) and which of its refusals refresh the page.
       When another issue builds its UI, the two specs agree on that: #608's focus rule relied on a
       refusal refreshing the page, which #597's spec never said, and review found it (PR #613).
+- [ ] A criterion that no race breaks something has a test plan that lists each pair of actions in
+      both orders, and the mistake each order catches (docs/testing.md, "Concurrency in
+      integration tests"). #607's spec listed one order of its last pair until design review.
 - [ ] A change to the deployment (services, profiles, or environment variables) lists what changes
       in both `docker-compose.yml` and `deploy/compose.yml`.
 - [ ] The delivery plan's size counts tests and docs, not only app code. A new Playwright spec
@@ -116,6 +119,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   fixture. The test that saved an APR and then a credit limit, on one card, never reached the new
   rule for an empty first change, so a version that refused every card with only a limit passed
   all three action suites (PR #613).
+- A pair of actions that lock the same rows is raced in both orders. To check the second, move one
+  read ahead of its lock and see which test fails: a rate change that read its account's type, or
+  the type's category, too early stored a rate on an asset and passed every other test
+  (`liability-terms.test.ts`, PR #617).
 
 ### Accessibility
 
