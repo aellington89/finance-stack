@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+import { useTextInput } from "@/hooks/use-text-input";
 import { createAccount, updateAccount } from "@/lib/actions/account";
 
 interface FormState {
@@ -171,10 +172,8 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
   // uncontrolled fields once its action finishes, refused or not, so a name
   // kept only in the DOM went back to the saved one after a refusal and the
   // next save posted it (Issue #614).
-  const [accountName, setAccountName] = useState(account?.accountName ?? "");
-  const [accountIdentifier, setAccountIdentifier] = useState(
-    account?.accountIdentifier ?? ""
-  );
+  const accountName = useTextInput(account?.accountName ?? "");
+  const accountIdentifier = useTextInput(account?.accountIdentifier ?? "");
   const [accountTypeId, setAccountTypeId] = useState(
     account
       ? String(account.accountTypeId)
@@ -218,8 +217,7 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
         <Input
           id="accountName"
           name="accountName"
-          value={accountName}
-          onChange={(e) => setAccountName(e.target.value)}
+          {...accountName.inputProps}
           placeholder="e.g. Chase Checking"
           autoComplete="off"
           required
@@ -282,8 +280,7 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
         <Input
           id="accountIdentifier"
           name="accountIdentifier"
-          value={accountIdentifier}
-          onChange={(e) => setAccountIdentifier(e.target.value)}
+          {...accountIdentifier.inputProps}
           placeholder="e.g. last 4 digits"
           autoComplete="off"
           aria-invalid={state.errors.accountIdentifier ? true : undefined}

@@ -100,7 +100,8 @@ finance-stack/
 │   │   ├── create-user.ts                 # First-user CLI / password reset (npm run auth:create-user -- <username>)
 │   │   └── seed-reference-check.ts        # Pure parse + diff helpers backing the gate (unit-tested)
 │   ├── hooks/
-│   │   └── use-mobile.ts                 # Mobile breakpoint detection hook (used by sidebar)
+│   │   ├── use-mobile.ts                 # Mobile breakpoint detection hook (used by sidebar)
+│   │   └── use-text-input.ts             # State for a server-rendered text field, keeping text typed before hydration (#614)
 │   ├── components/
 │   │   ├── app-sidebar.tsx               # Global sidebar navigation (Dashboard, Accounts, Settings) + sign-out
 │   │   ├── auth/login-form.tsx           # Sign-in form (useActionState → authenticate action)

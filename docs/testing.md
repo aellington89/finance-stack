@@ -168,6 +168,14 @@ jsdom still has a `window` during `renderToString`, so code that branches on
 `typeof window` takes its client path there. What keeps client state out of
 server HTML in such a test is the server snapshot, not the missing global.
 
+A form's text field needs a hydration test too: React never hears about text
+typed before it hydrates
+([Issue #614](https://github.com/aellington89/finance-stack/issues/614)).
+[`hydrateAfterTyping()`](../app/tests/jsdom/hydrate-after-typing.tsx) renders on
+the server, puts the text in, and then hydrates. Change another field before
+asserting: the text stays on screen until the first re-render, so a check made
+straight after hydration passes with the bug in place.
+
 **Accessibility contracts are queried the way assistive tech finds them**
 ([Issue #144](https://github.com/aellington89/finance-stack/issues/144)). An
 expandable row's toggle is `getByRole("button", { name: "Current Asset",
