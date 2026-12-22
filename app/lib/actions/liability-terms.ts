@@ -224,9 +224,14 @@ export async function saveLiabilityTerms(prevState: ActionState, formData: FormD
     return actionFailure("saveLiabilityTerms", error, "Failed to save the rate change. Please try again.");
   }
 
-  if (refused) return refused;
+  // A refusal revalidates too, since it usually means the page was out of date.
+  // Not these two: the page would then be a 404 or have no terms card, and the
+  // dialog showing the message would go with it.
+  if (refused === DELETED || refused === NOT_A_LIABILITY) return refused;
 
   revalidatePath(`/accounts/${accountId}/edit`);
+  if (refused) return refused;
+
   return { success: true, errors: {}, message: "Rate change saved" };
 }
 
@@ -261,7 +266,13 @@ export async function deleteLiabilityTerms(prevState: ActionState, formData: For
     return actionFailure("deleteLiabilityTerms", error, "Failed to delete the rate change. Please try again.");
   }
 
-  if (accountId === null) return REMOVED;
+  if (accountId === null) {
+    // Only the row names its account, so this names every account's edit page, by
+    // its route file: Next's tag for it includes the (app) group. When the
+    // account itself was deleted, that page is now a 404, as a reload would show.
+    revalidatePath("/(app)/accounts/[id]/edit", "page");
+    return REMOVED;
+  }
 
   revalidatePath(`/accounts/${accountId}/edit`);
   return { success: true, errors: {}, message: "Rate change deleted" };

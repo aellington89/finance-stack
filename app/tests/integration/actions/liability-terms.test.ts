@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { revalidatePath } from "next/cache";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, accountTerms } from "@/drizzle/schema";
@@ -16,6 +17,7 @@ const TYPE_CHECKING = 2; // Current Asset
 const TYPE_CREDIT_CARD = 15; // Current Liability
 
 const DELETED = "This account was deleted. Reload the page.";
+const NOT_A_LIABILITY = "Only liability accounts have rates and limits.";
 
 const REMOVED: ActionState = {
   success: false,
@@ -103,16 +105,15 @@ describe("saveLiabilityTerms: inserts", () => {
     expect(await changesOf(card)).toEqual([{ effectiveOn: "2020-03-17", apr: "19.990", creditLimit: "4000.00" }]);
   });
 
-  it("saves an APR alone, and a credit limit alone, leaving the other not set", async () => {
-    expect(await save(card, { effectiveOn: "2020-03-17", apr: "21.49", creditLimit: "" })).toMatchObject({
-      success: true,
-    });
-    expect(await save(card, { effectiveOn: "2020-08-04", creditLimit: "6500.50" })).toMatchObject({ success: true });
+  // Each on its own card, so each is a first change, which is refused only when both values are empty.
+  it("saves an APR alone, and a credit limit alone, as a first change, leaving the other not set", async () => {
+    const other = await createAccount("Terms Action Test - Other card", TYPE_CREDIT_CARD);
 
-    expect(await changesOf(card)).toEqual([
-      { effectiveOn: "2020-03-17", apr: "21.490", creditLimit: null },
-      { effectiveOn: "2020-08-04", apr: null, creditLimit: "6500.50" },
-    ]);
+    expect(await save(card, { apr: "21.49", creditLimit: "" })).toMatchObject({ success: true });
+    expect(await save(other, { apr: "", creditLimit: "6500.50" })).toMatchObject({ success: true });
+
+    expect(await changesOf(card)).toEqual([{ effectiveOn: "2020-03-17", apr: "21.490", creditLimit: null }]);
+    expect(await changesOf(other)).toEqual([{ effectiveOn: "2020-03-17", apr: null, creditLimit: "6500.50" }]);
   });
 
   it("returns field errors without writing when a value is malformed", async () => {
@@ -131,7 +132,7 @@ describe("saveLiabilityTerms: refusals (AC4)", () => {
     expect(await save(checking, { apr: "19.99" })).toEqual({
       success: false,
       errors: {},
-      message: "Only liability accounts have rates and limits.",
+      message: NOT_A_LIABILITY,
     });
     expect(await changesOf(checking)).toEqual([]);
   });
@@ -409,12 +410,12 @@ describe("saveLiabilityTerms: a removed change (AC6)", () => {
     expect(await changesOf(other)).toEqual([{ effectiveOn: "2020-03-17", apr: "19.990", creditLimit: "4000.00" }]);
   });
 
-  // The one test for the delete's account lock, so it runs the real delete.
-  // Holding audit_log stops that delete in its audit trigger, with the row
-  // deleted but not committed. Without the lock, the edit still reads the row,
-  // and its UPDATE then matches nothing and reports success.
-  it("refuses an edit that waits while the change is deleted", async () => {
-    const id = await addChange(card, "2020-03-17", "19.990", "4000.00");
+  /**
+   * Runs the real delete of a change, and `second` while that delete waits:
+   * holding audit_log stops it in its audit trigger, with the row deleted but
+   * not committed. Returns both results.
+   */
+  async function duringDelete(id: number, second: () => Promise<ActionState>): Promise<[ActionState, ActionState]> {
     const release = gate();
     const held = gate();
     const session = db.transaction(async (tx) => {
@@ -432,7 +433,7 @@ describe("saveLiabilityTerms: a removed change (AC6)", () => {
     let pending: Promise<ActionState> | undefined;
     try {
       await waitForBlockedSessions(1);
-      pending = edit(card, id, { apr: "22.49" });
+      pending = second();
       await waitForBlockedSessions(2);
     } finally {
       // Released even when a wait fails, or cleanup would block on the lock.
@@ -440,10 +441,30 @@ describe("saveLiabilityTerms: a removed change (AC6)", () => {
       await session;
       await Promise.all([deletion, pending]);
     }
+    return [await deletion, await pending];
+  }
 
-    expect(await deletion).toMatchObject({ success: true });
-    expect(await pending).toEqual(REMOVED);
+  // The one test for the delete's account lock. Without it, the edit still
+  // reads the row, and its UPDATE then matches nothing and reports success.
+  it("refuses an edit that waits while the change is deleted", async () => {
+    const id = await addChange(card, "2020-03-17", "19.990", "4000.00");
+
+    const [deletion, edited] = await duringDelete(id, () => edit(card, id, { apr: "22.49" }));
+
+    expect(deletion).toMatchObject({ success: true });
+    expect(edited).toEqual(REMOVED);
     expect(await changesOf(card)).toEqual([]);
+  });
+
+  // The second delete finds the row before it waits, so only RETURNING tells it
+  // that the first one took it.
+  it("refuses a delete that waits while the change is deleted", async () => {
+    const id = await addChange(card, "2020-03-17", "19.990", "4000.00");
+
+    const [deletion, second] = await duringDelete(id, () => remove(id));
+
+    expect(deletion).toMatchObject({ success: true });
+    expect(second).toEqual(REMOVED);
   });
 });
 
@@ -502,5 +523,48 @@ describe("saveLiabilityTerms: an empty first change (AC7)", () => {
       { effectiveOn: "2020-07-09", apr: null, creditLimit: null },
       { effectiveOn: "2020-11-23", apr: "19.990", creditLimit: "4000.00" },
     ]);
+  });
+});
+
+// A refusal usually means the page was out of date, so it's refreshed too.
+describe("the edit page after a refusal", () => {
+  const editPage = (accountId: number) => `/accounts/${accountId}/edit`;
+
+  it("is refreshed by a refused save, which leaves its card in place", async () => {
+    const id = await addChange(card, "2020-03-17", "19.990", "4000.00");
+    const { nextMonth } = await databaseDays();
+    const refusals: [Record<string, string>, string][] = [
+      [{ apr: "22.49" }, "There's already a change on 2020-03-17. Edit that one instead."],
+      [{ effectiveOn: nextMonth, apr: "22.49" }, "Effective from can't be after"],
+      [{ effectiveOn: "2020-01-08", apr: "", creditLimit: "" }, EMPTY_FIRST.message],
+      [{ loadedTermId: String(id + 1), apr: "22.49" }, REMOVED.message],
+    ];
+
+    for (const [fields, message] of refusals) {
+      vi.mocked(revalidatePath).mockClear();
+      expect(await save(card, fields)).toMatchObject({ success: false, message: expect.stringContaining(message) });
+      expect(vi.mocked(revalidatePath).mock.calls).toEqual([[editPage(card)]]);
+    }
+  });
+
+  // Refreshed, the page would be a 404 or have no card, and the dialog showing
+  // the message would go with it.
+  it("is left alone when the account was deleted or isn't a liability", async () => {
+    const checking = await createAccount("Terms Action Test - Checking", TYPE_CHECKING);
+    await db.delete(accounts).where(eq(accounts.accountId, card));
+    vi.mocked(revalidatePath).mockClear();
+
+    expect(await save(card, { apr: "19.99" })).toMatchObject({ success: false, message: DELETED });
+    expect(await save(checking, { apr: "19.99" })).toMatchObject({ success: false, message: NOT_A_LIABILITY });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("is refreshed by a refused delete, which no longer knows its account", async () => {
+    const id = await addChange(card, "2020-03-17", "19.990", "4000.00");
+    expect(await remove(id)).toMatchObject({ success: true });
+    vi.mocked(revalidatePath).mockClear();
+
+    expect(await remove(id)).toEqual(REMOVED);
+    expect(vi.mocked(revalidatePath).mock.calls).toEqual([["/(app)/accounts/[id]/edit", "page"]]);
   });
 });
