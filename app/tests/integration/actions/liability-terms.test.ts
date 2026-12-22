@@ -2,9 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accounts, accountTerms } from "@/drizzle/schema";
+import { accounts, accountTerms, accountTypes } from "@/drizzle/schema";
 import { updateAccount } from "@/lib/actions/account";
+import { updateAccountType } from "@/lib/actions/categories";
 import { deleteLiabilityTerms, saveLiabilityTerms } from "@/lib/actions/liability-terms";
+import { CURRENT_LIABILITY_CATEGORY } from "@/lib/constants/reference-ids";
 import { termsInForceOn } from "@/lib/queries/liability-terms";
 import type { ActionState } from "@/lib/actions/utils";
 import { gate, waitForBlockedSessions } from "../blocked-sessions";
@@ -16,9 +18,11 @@ import { gate, waitForBlockedSessions } from "../blocked-sessions";
 
 const TYPE_CHECKING = 2; // Current Asset
 const TYPE_CREDIT_CARD = 15; // Current Liability
+const CATEGORY_CURRENT_ASSET = 1;
 
 const DELETED = "This account was deleted. Reload the page.";
 const NOT_A_LIABILITY = "Only liability accounts have rates and limits.";
+const REMOVE_FIRST = "Remove this account's rates and limits first.";
 
 const REMOVED: ActionState = {
   success: false,
@@ -37,6 +41,7 @@ function makeFormData(fields: Record<string, string>): FormData {
 }
 
 let createdAccountIds: number[];
+let createdTypeIds: number[];
 let card: number;
 
 async function createAccount(
@@ -88,12 +93,15 @@ beforeEach(async () => {
   // server's.
   await db.delete(accountTerms);
   createdAccountIds = [];
+  createdTypeIds = [];
   card = await createAccount("Terms Action Test - Card", TYPE_CREDIT_CARD);
 });
 
 afterEach(async () => {
   // Deleting an account deletes its changes (ON DELETE CASCADE).
   await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
+  // After the accounts that use them.
+  await db.delete(accountTypes).where(inArray(accountTypes.accountTypeId, createdTypeIds));
 });
 
 describe("saveLiabilityTerms: inserts", () => {
@@ -479,7 +487,7 @@ describe("two actions at once", () => {
     [
       "type to an asset's",
       { accountTypeId: String(TYPE_CHECKING) },
-      { errors: {}, message: "Remove this account's rates and limits first." },
+      { errors: {}, message: REMOVE_FIRST },
     ],
     [
       "opened date past the change",
@@ -510,6 +518,38 @@ describe("two actions at once", () => {
     expect((await changesOf(card)).map((c) => c.effectiveOn)).toEqual(["2020-03-17"]);
     expect(await db.select().from(accounts).where(eq(accounts.accountId, card))).toEqual([
       expect.objectContaining({ accountTypeId: TYPE_CREDIT_CARD, openedDate: null, closedDate: null }),
+    ]);
+  });
+
+  // The test for updateAccount's FOR SHARE on the type (Issue #607, AC5). Without
+  // it, the update reads the category the type had before, and saves.
+  it("refuses to move the account to a type that's becoming an asset's", async () => {
+    await addChange(card, "2020-03-17", "19.990", "4000.00");
+    const name = "Terms Action Test - Type";
+    const [{ typeId }] = await db
+      .insert(accountTypes)
+      .values({ accountType: name, accountTypeCategoryId: CURRENT_LIABILITY_CATEGORY.id })
+      .returning({ typeId: accountTypes.accountTypeId });
+    createdTypeIds.push(typeId);
+
+    const [moved, updated] = await whileHeld(
+      () =>
+        updateAccountType(
+          emptyState,
+          makeFormData({ accountTypeId: String(typeId), name, accountTypeCategoryId: String(CATEGORY_CURRENT_ASSET) })
+        ),
+      () =>
+        updateAccount(
+          emptyState,
+          makeFormData({ accountId: String(card), accountName: "Moved", accountTypeId: String(typeId) })
+        )
+    );
+
+    expect(moved).toMatchObject({ success: true });
+    expect(updated).toEqual({ success: false, errors: {}, message: REMOVE_FIRST });
+    expect(await changesOf(card)).toHaveLength(1);
+    expect(await db.select().from(accounts).where(eq(accounts.accountId, card))).toEqual([
+      expect.objectContaining({ accountTypeId: TYPE_CREDIT_CARD }),
     ]);
   });
 });

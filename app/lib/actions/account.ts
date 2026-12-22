@@ -121,7 +121,8 @@ async function checkRatesAndLimits(tx: Tx, accountId: number, data: AccountFormD
   // A type that's gone fails the UPDATE's foreign key.
   if (type.rows.length === 0) return null;
 
-  // An empty date compares as NULL, so COALESCE makes it one that's never refused.
+  // An empty date compares as NULL, which refuses nothing. COALESCE returns it as
+  // false, so both flags are the booleans the type says.
   const changes = await tx.execute<{
     first: string | null;
     last: string | null;

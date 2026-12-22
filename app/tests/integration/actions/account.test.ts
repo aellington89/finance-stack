@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 // Actions under test
 import { createAccount, updateAccount, deleteAccount } from "@/lib/actions/account";
 import { deleteLiabilityTerms } from "@/lib/actions/liability-terms";
+import { CURRENT_LIABILITY_CATEGORY, NON_CURRENT_LIABILITY_CATEGORY } from "@/lib/constants/reference-ids";
 
 // Helpers to build FormData from a plain object
 function makeFormData(fields: Record<string, string>): FormData {
@@ -259,9 +260,7 @@ describe("updateAccount", () => {
 // keep every change between them. Every figure and date is made up. The races
 // against a rate change are in liability-terms.test.ts.
 describe("updateAccount: an account with rates and limits", () => {
-  const CURRENT_ASSET = 1;
-  const CURRENT_LIABILITY = 5;
-  const NON_CURRENT_LIABILITY = 6;
+  const CURRENT_ASSET = 1; // No constant names this category.
 
   const REMOVE_FIRST = { success: false, errors: {}, message: "Remove this account's rates and limits first." };
   const OPENED_LATE = "Opened date can't be after the first rate change, on 2020-03-17.";
@@ -331,8 +330,8 @@ describe("updateAccount: an account with rates and limits", () => {
   }
 
   beforeEach(async () => {
-    cardType = await createType("Guard Test - Card", CURRENT_LIABILITY);
-    loanType = await createType("Guard Test - Loan", NON_CURRENT_LIABILITY);
+    cardType = await createType("Guard Test - Card", CURRENT_LIABILITY_CATEGORY.id);
+    loanType = await createType("Guard Test - Loan", NON_CURRENT_LIABILITY_CATEGORY.id);
     assetType = await createType("Guard Test - Asset", CURRENT_ASSET);
     card = await createCard(["2020-03-17", "2020-09-14"]);
   });
