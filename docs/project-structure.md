@@ -145,6 +145,8 @@ finance-stack/
 │   │   │   ├── balance-transfer-dialog.tsx # Add/edit dialog: posting + fee pickers, promo end date + APR (#417)
 │   │   │   ├── balance-transfer-candidates.ts # What the two pickers offer, and in what order, unit-tested (#417)
 │   │   │   ├── rates-and-limits-card.tsx # A liability account's APR and credit limit in force today, and every change to them; not on a page yet (#608)
+│   │   │   ├── rates-and-limits-dialog.tsx # Add/edit dialog for one change: effective date, APR, credit limit; not on a page yet (#608)
+│   │   │   ├── liability-terms-view.ts # lastChangeDate(), the last date a change may take, for the dialog; unit-tested (#608)
 │   │   │   └── delete-account-dialog.tsx # Delete confirmation dialog with transaction check
 │   │   ├── settings/                     # Settings page components
 │   │   │   ├── entity-card.tsx           # Reusable card for flat entities (name-only CRUD)

@@ -1,0 +1,309 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { ComponentProps } from "react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { RatesAndLimitsDialog } from "@/components/accounts/rates-and-limits-dialog";
+import type { ActionState } from "@/lib/actions/utils";
+import type { LiabilityTermsChange } from "@/lib/queries/liability-terms";
+
+// Issue #608, Part 2: the dialog that adds or edits one dated change to a
+// liability's APR and credit limit, rendered on its own. All figures synthetic.
+
+const toastSuccess = vi.fn();
+const toastError = vi.fn();
+vi.mock("sonner", () => ({
+  toast: {
+    success: (m: string) => toastSuccess(m),
+    error: (m: string) => toastError(m),
+  },
+}));
+
+type Action = (prev: ActionState, formData: FormData) => Promise<ActionState>;
+
+const ok = () => vi.fn<Action>(async () => ({ success: true, errors: {}, message: "Rate change saved" }));
+const refuse = (message: string, errors: Record<string, string[]> = {}) =>
+  vi.fn<Action>(async () => ({ success: false, errors, message }));
+
+const change: LiabilityTermsChange = {
+  accountTermId: 42,
+  effectiveOn: "2020-05-09",
+  apr: 21.99,
+  creditLimit: 5000,
+};
+
+function renderDialog(props: Partial<ComponentProps<typeof RatesAndLimitsDialog>> = {}) {
+  const onOpenChange = vi.fn();
+  const action = props.action ?? ok();
+  const dialog = (more: typeof props = {}) => (
+    <RatesAndLimitsDialog
+      open
+      onOpenChange={onOpenChange}
+      action={action}
+      accountId={7}
+      openedDate="2019-04-02"
+      lastDate="2026-12-21"
+      {...props}
+      {...more}
+    />
+  );
+  const { rerender } = render(dialog());
+  return { onOpenChange, action: vi.mocked(action), rerender: (more: typeof props) => rerender(dialog(more)) };
+}
+
+/** The posted form, as an object. A field posted twice fails here, since an object would keep one. */
+function posted(action: ReturnType<typeof vi.fn<Action>>, call = 0) {
+  const entries = [...action.mock.calls[call][1].entries()];
+  const keys = entries.map(([key]) => key);
+  expect(new Set(keys).size).toBe(keys.length);
+  return Object.fromEntries(entries);
+}
+
+/** Clears a field and types `text` into it, unless `text` is empty. */
+async function retype(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, text: string) {
+  await user.clear(field);
+  if (text) await user.type(field, text);
+}
+
+beforeEach(() => {
+  toastSuccess.mockClear();
+  toastError.mockClear();
+});
+
+describe("RatesAndLimitsDialog", () => {
+  it("adds a change, posting every field and no loadedTermId (AC3)", async () => {
+    const user = userEvent.setup();
+    const { action } = renderDialog();
+    const dialog = await screen.findByRole("dialog", { name: "Add a change" });
+
+    expect(dialog).toHaveAccessibleDescription(
+      "The APR and credit limit from a date on. They apply until the next change."
+    );
+    expect(within(dialog).getByRole("form", { name: "Add a change" })).toBeInTheDocument();
+    const date = within(dialog).getByLabelText("Effective from *");
+    expect(date).toHaveValue("2026-12-21");
+    expect(within(dialog).getByLabelText("APR (%)")).toHaveValue("");
+    expect(within(dialog).getByLabelText("Credit limit")).toHaveValue("");
+    // Empty is not set, and a limit of 0 is refused, so no "0.00" hint.
+    expect(within(dialog).getByLabelText("Credit limit")).not.toHaveAttribute("placeholder", "0.00");
+
+    await retype(user, date, "2024-02-14");
+    await user.type(within(dialog).getByLabelText("APR (%)"), "19.49");
+    await user.type(within(dialog).getByLabelText("Credit limit"), "7500");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    // The limit is rewritten as it loses focus. An empty loadedTermId would be
+    // refused, so a new change posts none.
+    expect(posted(action)).toEqual({
+      accountId: "7",
+      effectiveOn: "2024-02-14",
+      apr: "19.49",
+      creditLimit: "7500.00",
+    });
+  });
+
+  it.each([
+    ["an APR alone", "APR (%)", "19.49", { apr: "19.49", creditLimit: "" }],
+    ["a credit limit alone", "Credit limit", "7500", { apr: "", creditLimit: "7500.00" }],
+  ])("posts %s, the other empty (AC3)", async (_, label, text, values) => {
+    const user = userEvent.setup();
+    const { action } = renderDialog();
+    const dialog = await screen.findByRole("dialog", { name: "Add a change" });
+
+    await user.type(within(dialog).getByLabelText(label), text);
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    expect(posted(action)).toEqual({ accountId: "7", effectiveOn: "2026-12-21", ...values });
+  });
+
+  it.each([
+    ["an amount without its $ and commas", "$7,500", "7500"],
+    // Posted as "", it would save as not set.
+    ["a $ with no digit as typed", "$", "$"],
+    ["spaces alone as not set", "  ", ""],
+  ])("posts %s, for a limit submitted with Enter (AC3, AC5)", async (_, text, value) => {
+    const user = userEvent.setup();
+    const { action } = renderDialog({ change });
+    const dialog = await screen.findByRole("dialog", { name: "Edit change" });
+
+    // Enter submits before the field's blur rewrites it.
+    await retype(user, within(dialog).getByLabelText("Credit limit"), `${text}{Enter}`);
+
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    expect(posted(action).creditLimit).toBe(value);
+  });
+
+  it.each([
+    ["an opened date", "2019-04-02", "2019-04-02"],
+    ["no opened date", null, null],
+  ])("bounds the picker with %s (AC3)", async (_, openedDate, min) => {
+    renderDialog({ openedDate, lastDate: "2025-08-31" });
+    const date = within(await screen.findByRole("dialog")).getByLabelText("Effective from *");
+
+    expect(date).toHaveAttribute("type", "date");
+    expect(date).toHaveValue("2025-08-31");
+    expect(date).toHaveAttribute("max", "2025-08-31");
+    if (min === null) expect(date).not.toHaveAttribute("min");
+    else expect(date).toHaveAttribute("min", min);
+  });
+
+  it("leaves a date outside the picker's bounds to the action (AC3)", async () => {
+    const user = userEvent.setup();
+    const { action } = renderDialog();
+    const dialog = await screen.findByRole("dialog", { name: "Add a change" });
+
+    await retype(user, within(dialog).getByLabelText("Effective from *"), "2027-03-01");
+    await user.type(within(dialog).getByLabelText("APR (%)"), "19.49");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    expect(posted(action).effectiveOn).toBe("2027-03-01");
+  });
+
+  it("reads Saving... and is disabled while the save runs (AC3)", async () => {
+    const user = userEvent.setup();
+    let finish: (state: ActionState) => void = () => {};
+    const action = vi.fn<Action>(() => new Promise((resolve) => (finish = resolve)));
+    renderDialog({ action });
+    const dialog = await screen.findByRole("dialog", { name: "Add a change" });
+
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    const saving = await within(dialog).findByRole("button", { name: "Saving..." });
+    expect(saving).toBeDisabled();
+
+    finish({ success: false, errors: {}, message: "Enter an APR or a credit limit." });
+    expect(await within(dialog).findByRole("button", { name: "Add" })).toBeEnabled();
+  });
+
+  it("edits a change, prefilled from its row, posting every field with loadedTermId (AC5)", async () => {
+    const user = userEvent.setup();
+    const { action } = renderDialog({ change });
+    const dialog = await screen.findByRole("dialog", { name: "Edit change" });
+
+    expect(within(dialog).getByRole("form", { name: "Edit change" })).toBeInTheDocument();
+    const date = within(dialog).getByLabelText("Effective from *");
+    const apr = within(dialog).getByLabelText("APR (%)");
+    const limit = within(dialog).getByLabelText("Credit limit");
+    expect(date).toHaveValue("2020-05-09");
+    expect(apr).toHaveValue("21.99");
+    expect(limit).toHaveValue("5000.00");
+
+    await retype(user, date, "2020-06-01");
+    await retype(user, apr, "24.24");
+    await retype(user, limit, "6200.5");
+    await user.click(within(dialog).getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    expect(posted(action)).toEqual({
+      accountId: "7",
+      loadedTermId: "42",
+      effectiveOn: "2020-06-01",
+      apr: "24.24",
+      creditLimit: "6200.50",
+    });
+  });
+
+  it("prefills a value that isn't set as empty, and a 0% APR as 0 (AC5)", async () => {
+    renderDialog({ change: { ...change, apr: 0, creditLimit: null } });
+    const dialog = await screen.findByRole("dialog", { name: "Edit change" });
+
+    expect(within(dialog).getByLabelText("APR (%)")).toHaveValue("0");
+    expect(within(dialog).getByLabelText("Credit limit")).toHaveValue("");
+  });
+
+  it("shows a refusal no field shows in the dialog, keeping what was typed (AC6)", async () => {
+    const user = userEvent.setup();
+    const message = "There's already a change on 2024-02-14. Edit that one instead.";
+    const { action, onOpenChange } = renderDialog({ action: refuse(message) });
+    const dialog = await screen.findByRole("dialog", { name: "Add a change" });
+
+    await retype(user, within(dialog).getByLabelText("Effective from *"), "2024-02-14");
+    await user.type(within(dialog).getByLabelText("APR (%)"), "19.49");
+    await user.type(within(dialog).getByLabelText("Credit limit"), "7500");
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(message);
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith(message);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(within(dialog).getByLabelText("Effective from *")).toHaveValue("2024-02-14");
+    expect(within(dialog).getByLabelText("APR (%)")).toHaveValue("19.49");
+    expect(within(dialog).getByLabelText("Credit limit")).toHaveValue("7500.00");
+
+    // A second save posts the same values.
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
+    expect(posted(action, 1)).toEqual(posted(action, 0));
+  });
+
+  it("shows a date refusal under Effective from, not in an alert (AC6)", async () => {
+    const user = userEvent.setup();
+    const message = "Effective from must be from 2019-04-02 through 2026-12-21.";
+    renderDialog({ action: refuse(message, { effectiveOn: [message] }) });
+    const dialog = await screen.findByRole("dialog", { name: "Add a change" });
+
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    const date = within(dialog).getByLabelText("Effective from *");
+    expect(date).toHaveAttribute("aria-invalid", "true");
+    expect(date).toHaveAccessibleDescription(message);
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["APR (%)", "apr", "21,99", "21,99", "APR must be between 0 and 100, with at most 3 decimal places"],
+    // Rewritten as it loses focus.
+    ["Credit limit", "creditLimit", "0", "0.00", "Credit limit must be a positive dollar amount (e.g. 5000 or 7500.50)"],
+  ])("posts a refused %s, not as not set, and keeps it under its error (AC6)", async (label, name, text, value, message) => {
+    const user = userEvent.setup();
+    const { action } = renderDialog({ action: refuse("Validation failed", { [name]: [message] }) });
+    const dialog = await screen.findByRole("dialog", { name: "Add a change" });
+
+    const field = within(dialog).getByLabelText(label);
+    expect(field).not.toHaveAttribute("type", "number");
+    await user.type(field, text);
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    expect(posted(action)[name]).toBe(value);
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    expect(field).toHaveValue(value);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(message);
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("saves the change it opened on, even once the row is gone from its props (AC6)", async () => {
+    const user = userEvent.setup();
+    const message = "This change was removed. Reload to see the current history.";
+    const { action, rerender } = renderDialog({ change, action: refuse(message) });
+    const dialog = await screen.findByRole("dialog", { name: "Edit change" });
+
+    await user.click(within(dialog).getByRole("button", { name: "Save Changes" }));
+    await within(dialog).findByRole("alert");
+
+    // The refusal's refresh drops the row, and a later date bound comes with it.
+    rerender({ change: undefined, lastDate: "2026-12-22" });
+    expect(screen.getByRole("dialog", { name: "Edit change" })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Effective from *")).toHaveAttribute("max", "2026-12-21");
+    await user.click(within(dialog).getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(2));
+    expect(posted(action, 1).loadedTermId).toBe("42");
+  });
+
+  it("closes on success, toasting once", async () => {
+    const user = userEvent.setup();
+    const { onOpenChange } = renderDialog({ change });
+    const dialog = await screen.findByRole("dialog", { name: "Edit change" });
+
+    await retype(user, within(dialog).getByLabelText("APR (%)"), "24.24");
+    await user.click(within(dialog).getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(toastSuccess).toHaveBeenCalledTimes(1);
+    expect(toastSuccess).toHaveBeenCalledWith("Rate change saved");
+  });
+});
