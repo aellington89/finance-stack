@@ -168,12 +168,25 @@ describe("AccountForm after a refused save", () => {
     expect(screen.getByLabelText(/Account Identifier/)).toHaveValue(tooLong);
   });
 
-  it("posts the typed name when the corrected form is saved again", async () => {
+  it("posts every edited field when the corrected form is saved again", async () => {
     vi.mocked(updateAccount).mockResolvedValueOnce(refusal);
     const user = userEvent.setup();
-    render(<AccountForm accountTypes={accountTypes} account={existing} />);
+    render(
+      <AccountForm
+        accountTypes={accountTypes}
+        account={{ ...existing, closedDate: "2026-03-10" }}
+      />
+    );
 
     await typeNameAndIdentifier(user, "Household", tooLong);
+    await user.click(screen.getByLabelText(/Account Type/));
+    await user.click(await screen.findByRole("option", { name: "Property" }));
+    await user.click(screen.getByLabelText("Liquidity"));
+    await user.click(await screen.findByRole("option", { name: "Restricted" }));
+    await user.click(screen.getByRole("button", { name: "January 1st, 2026" }));
+    await user.click(await screen.findByRole("button", { name: /January 15th, 2026/ }));
+    await user.click(screen.getByRole("button", { name: "March 10th, 2026" }));
+    await user.click(await screen.findByRole("button", { name: /March 20th, 2026/ }));
     await user.click(screen.getByRole("button", { name: "Save Changes" }));
     await screen.findByText("Identifier must be 50 characters or fewer");
 
@@ -183,7 +196,14 @@ describe("AccountForm after a refused save", () => {
 
     await vi.waitFor(() => expect(updateAccount).toHaveBeenCalledTimes(2));
     const fd = vi.mocked(updateAccount).mock.calls[1][1] as FormData;
-    expect(fd.get("accountName")).toBe("Household");
-    expect(fd.get("accountIdentifier")).toBe("5678");
+    expect(Object.fromEntries(fd.entries())).toEqual({
+      accountId: "7",
+      accountName: "Household",
+      accountTypeId: "2",
+      liquidityClass: "restricted",
+      accountIdentifier: "5678",
+      openedDate: "2026-01-15",
+      closedDate: "2026-03-20",
+    });
   });
 });

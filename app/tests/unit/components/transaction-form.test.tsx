@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TransactionForm } from "@/components/transactions/transaction-form";
@@ -139,7 +139,13 @@ describe("TransactionForm after a save", () => {
     vi.mocked(submitTransaction).mockClear();
   });
 
-  it("keeps the typed description after a refusal, and posts it when saved again", async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("keeps the typed description after a refusal, and posts every field when saved again", async () => {
+    // The form starts on today, so the day to pick has to be a different one.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 3, 19) });
     vi.mocked(submitTransaction).mockResolvedValueOnce({
       success: false,
       errors: { accountId: ["Account is required"] },
@@ -149,6 +155,18 @@ describe("TransactionForm after a save", () => {
     render(<TransactionForm {...props} />);
 
     await user.type(screen.getByLabelText(/Description/), "Groceries");
+    await user.click(screen.getByRole("button", { name: "April 19th, 2026" }));
+    await user.click(await screen.findByRole("button", { name: /April 21st, 2026/ }));
+    await user.type(screen.getByLabelText(/Amount/), "-90.5");
+    for (const [label, option] of [
+      ["Account *", "Savings"],
+      ["Related Account", "Everyday"],
+      ["Transaction Type *", "Expense"],
+      ["Category *", "Food"],
+    ]) {
+      await user.click(screen.getByLabelText(label));
+      await user.click(await screen.findByRole("option", { name: option }));
+    }
     await user.click(screen.getByRole("button", { name: "Submit" }));
     expect(await screen.findByText("Account is required")).toBeInTheDocument();
     expect(screen.getByLabelText(/Description/)).toHaveValue("Groceries");
@@ -156,7 +174,15 @@ describe("TransactionForm after a save", () => {
     await user.click(screen.getByRole("button", { name: "Submit" }));
     await vi.waitFor(() => expect(submitTransaction).toHaveBeenCalledTimes(2));
     const fd = vi.mocked(submitTransaction).mock.calls[1][1] as FormData;
-    expect(fd.get("transactionDescription")).toBe("Groceries");
+    expect(Object.fromEntries(fd.entries())).toEqual({
+      transactionDescription: "Groceries",
+      transactionDate: "2026-04-21",
+      amount: "-90.50",
+      accountId: "2",
+      relatedAccountId: "1",
+      transactionTypeId: "3",
+      transactionCategoryId: "9",
+    });
   });
 
   it("clears the description after a successful save", async () => {

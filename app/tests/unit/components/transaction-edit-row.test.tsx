@@ -35,8 +35,14 @@ const props = {
     { id: 1, name: "Everyday" },
     { id: 2, name: "Savings" },
   ],
-  types: [{ id: 3, name: "Expense" }],
-  categories: [{ id: 9, name: "Food" }],
+  types: [
+    { id: 3, name: "Expense" },
+    { id: 4, name: "Transfer" },
+  ],
+  categories: [
+    { id: 9, name: "Food" },
+    { id: 10, name: "Fuel" },
+  ],
   columnSpan: 6,
 };
 
@@ -67,9 +73,14 @@ const refusal = {
 // finishes, refused or not, so a description kept only in the DOM went back to
 // the row's saved one while the other fields kept the user's edits.
 describe.each([
-  { mode: "edit" as const, action: updateTransaction, save: "Save" },
-  { mode: "duplicate" as const, action: duplicateTransaction, save: "Save copy" },
-])("TransactionEditRow ($mode) after a refused save", ({ mode, action, save }) => {
+  { mode: "edit" as const, action: updateTransaction, save: "Save", idField: "transactionId" },
+  {
+    mode: "duplicate" as const,
+    action: duplicateTransaction,
+    save: "Save copy",
+    idField: "sourceTransactionId",
+  },
+])("TransactionEditRow ($mode) after a refused save", ({ mode, action, save, idField }) => {
   beforeEach(() => {
     vi.mocked(action).mockClear();
   });
@@ -93,16 +104,40 @@ describe.each([
     expect(screen.getByLabelText(/Description/)).toHaveValue("Groceries and fuel");
   });
 
-  it("posts the typed description when saved again", async () => {
+  it("posts every edited field when saved again", async () => {
     vi.mocked(action).mockResolvedValueOnce(refusal);
     const user = userEvent.setup();
     renderRow(mode);
 
+    await user.click(screen.getByRole("button", { name: "April 19th, 2026" }));
+    await user.click(await screen.findByRole("button", { name: /April 21st, 2026/ }));
+    // The row's amount and pickers have no accessible name yet (Issue #449).
+    const amount = document.querySelector('input[inputmode="decimal"]')!;
+    await user.clear(amount);
+    await user.type(amount, "-90.5");
+    for (const [placeholder, option] of [
+      ["Select account...", "Savings"],
+      ["Select related account (optional)...", "Everyday"],
+      ["Select type...", "Transfer"],
+      ["Select category...", "Fuel"],
+    ]) {
+      await user.click(screen.getByPlaceholderText(placeholder));
+      await user.click(await screen.findByRole("option", { name: option }));
+    }
     await editDescriptionAndSave(user);
     await user.click(screen.getByRole("button", { name: save }));
 
     await vi.waitFor(() => expect(action).toHaveBeenCalledTimes(2));
     const fd = vi.mocked(action).mock.calls[1][1] as FormData;
-    expect(fd.get("transactionDescription")).toBe("Groceries and fuel");
+    expect(Object.fromEntries(fd.entries())).toEqual({
+      [idField]: "5",
+      transactionDate: "2026-04-21",
+      transactionDescription: "Groceries and fuel",
+      amount: "-90.50",
+      accountId: "2",
+      relatedAccountId: "1",
+      transactionTypeId: "4",
+      transactionCategoryId: "10",
+    });
   });
 });
