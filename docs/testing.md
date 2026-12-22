@@ -168,6 +168,23 @@ jsdom still has a `window` during `renderToString`, so code that branches on
 `typeof window` takes its client path there. What keeps client state out of
 server HTML in such a test is the server snapshot, not the missing global.
 
+A text field in a form the server renders needs a hydration test too: React
+never hears about text typed before it hydrates
+([Issue #614](https://github.com/aellington89/finance-stack/issues/614)).
+[`hydrateAfterTyping()`](../app/tests/jsdom/hydrate-after-typing.tsx) renders on
+the server, puts the text in, and then hydrates. Change another field before
+asserting: the text stays on screen until the first re-render, so a check made
+straight after hydration passes with the bug in place.
+
+**A toast doesn't mean the form has re-rendered.** A form's effect calls the
+toast and its state setters together, so a test that waits for the toast mock can
+read a field before the re-render that clears it. Wait for the field itself:
+`await vi.waitFor(() => expect(field).toHaveValue(""))`. Checked straight after
+the toast, "clears the description after a successful save"
+([`transaction-form.test.tsx`](../app/tests/unit/components/transaction-form.test.tsx))
+failed 6 of 12 runs under CPU load
+([PR #622](https://github.com/aellington89/finance-stack/pull/622)).
+
 **Accessibility contracts are queried the way assistive tech finds them**
 ([Issue #144](https://github.com/aellington89/finance-stack/issues/144)). An
 expandable row's toggle is `getByRole("button", { name: "Current Asset",

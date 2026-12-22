@@ -27,8 +27,7 @@ with the shared dev process (Dev process, below).
 
 - A shell check that reads an `.env` or `.env.example` value reads it as Compose does, by the
   rules in the comment above `env_file_read` in `deploy/deploy.sh` (checked against Compose by
-  `scripts/test-env-file-get.sh`, Issue #485). Load its functions rather than copy them, as the
-  template check in `release.yml`'s boot step does (Issue #260).
+  `scripts/test-env-file-get.sh`, Issue #485). Load its functions, don't copy them (Issue #260).
 - `deploy.sh` runs on the host's awk, as old as mawk 1.3.3 (Debian 10), which has no
   `[[:space:]]`-style classes: spell the characters out (`env_file_read_line` in `deploy/deploy.sh`). The test's
   gawk and mawk 1.3.4 both accept classes, so only review catches this (PR #507).
@@ -66,6 +65,10 @@ with the shared dev process (Dev process, below).
   UTC (`getBudgetProgress(month)` in `dashboard/accounting/budget/page.tsx`, PR #558).
 - An edit form for a row a background job also writes posts the value it loaded, so a form left
   open isn't read as an edit (`loadedNextRunDate` in `app/lib/actions/recurring-transaction.ts`).
+- Every field in a form with an `action` is state: React resets uncontrolled ones when the action
+  ends, refused or not, and the next save posts the old value. A text field the server renders
+  takes `useTextInput()`, since React never hears of text typed before it hydrates. A native
+  `<select>` or checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
 - Account pickers list open accounts only. An edit form keeps the row's own closed account
   (`accountOptions` in `recurring-transaction-dialog.tsx`, `initialAccountValue` in
   `transaction-edit-row.tsx`); blanking it makes a save silently clear the link.
@@ -94,8 +97,7 @@ with the shared dev process (Dev process, below).
   it `role="button"`, and bare `buttonVariants()` lets `border-transparent` hide the outline in
   the light theme. A link that changes only the search params takes `scroll={false}`, or each
   click scrolls a phone back to the top (`budget-month-nav.tsx`, PR #566).
-- A `<ul>` gets `role="list"`, or VoiceOver in Safari drops the list (`budget-progress-card.tsx`);
-  `balance-transfers-card.tsx` and the vendored sidebar's menus still lack it.
+- A `<ul>` gets `role="list"`, or VoiceOver in Safari drops the list (`budget-progress-card.tsx`).
 - Text newly made `truncate` gets `px-0.5`, or `overflow: hidden` clips an antialiased pixel off
   its first or last letter, which only a pixel comparison shows (`GaugeBadge`'s title, PR #558).
 - An integration test that reads `audit_log` filters on a `maxAuditId()` watermark taken before
@@ -107,9 +109,8 @@ with the shared dev process (Dev process, below).
   empties it in `beforeEach`, ahead of any `maxAuditId()` watermark, rather than assuming it
   empty (`budget_totals` in `actions/budget.test.ts`, PR #571). One that sums the whole database
   (every category's spending) also deletes, by description and date, the rows a killed run left:
-  `afterEach` doesn't run then (`clearLeftovers()` in `queries/budgets.test.ts`, PR #573). A test
-  that compares whole tables fails if a `next dev` server (`npm run dev` or `dev:verify`) on it
-  writes between its reads: stop it or start it with `RECURRING_SCHEDULER=off`.
+  `afterEach` doesn't run then (`clearLeftovers()` in `queries/budgets.test.ts`, PR #573). One that
+  compares whole tables needs any `next dev` on it stopped, or run with `RECURRING_SCHEDULER=off`.
 - Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
   out of 3001 (`finance-app`). Check in a private window or a Playwright context, never the user's
   own signed-in browser (Issue #501), and at `localhost`: at `127.0.0.1` Next dev blocks
@@ -122,9 +123,8 @@ with the shared dev process (Dev process, below).
   entry under docs/testing.md's "The exceptions".
 - Change `app/package-lock.json` with CI's npm, `npx -y npm@11 install` or `uninstall` in `app/`:
   npm 10 strips the `@next/swc-linux-*` `libc` fields and re-adds a nested `typescript` (#128).
-- About 30 tracked files are CRLF (`git ls-files --eol`), `app/app/(app)/layout.tsx` among
-  them, and no `.gitattributes` normalizes them. Edit them with the Edit tool, or a script that
-  keeps `\r\n`: one that writes `\n` turns the whole file into the diff (#118).
+- About 30 tracked files are CRLF (`git ls-files --eol`), such as `app/app/(app)/layout.tsx`: use
+  the Edit tool, or a script that keeps `\r\n`, or the whole file becomes the diff (#118).
 
 ## Dev process
 

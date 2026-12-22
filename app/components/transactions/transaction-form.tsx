@@ -15,6 +15,7 @@ import {
   type LookupOption,
 } from "@/components/transactions/combobox-fields";
 
+import { useTextInput } from "@/hooks/use-text-input";
 import { submitTransaction } from "@/lib/actions/transaction";
 import { getPostSubmitState } from "@/lib/forms/transaction";
 
@@ -51,10 +52,12 @@ export function TransactionForm({
   categories,
 }: TransactionFormProps) {
   const [state, formAction] = useActionState(submitTransaction, initialFormState);
-  const formRef = useRef<HTMLFormElement>(null);
   const handledStateRef = useRef(state);
 
-  // Controlled state for custom components (not native inputs)
+  // Every field is state, the description included: React resets a form's
+  // uncontrolled fields once its action finishes, refused or not, so a typed
+  // description was cleared by a refusal (Issue #614).
+  const { inputProps: descriptionProps, setValue: setDescription } = useTextInput("");
   const [transactionDate, setTransactionDate] = useState(() => {
     const now = new Date();
     const yyyy = now.getFullYear();
@@ -74,7 +77,6 @@ export function TransactionForm({
     if (state.message) {
       if (state.success) {
         toast.success(state.message);
-        formRef.current?.reset();
         const next = getPostSubmitState({
           transactionDate,
           amount,
@@ -85,6 +87,7 @@ export function TransactionForm({
         });
         // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: resets controlled inputs after successful form submission
         setAmount(next.amount);
+        setDescription("");
         setRelatedAccountId(next.relatedAccountId);
         setTransactionCategoryId(next.transactionCategoryId);
         // Date, Account, and Transaction Type intentionally retained.
@@ -92,7 +95,7 @@ export function TransactionForm({
         toast.error(state.message);
       }
     }
-  }, [state, transactionDate, amount, accountId, relatedAccountId, transactionTypeId, transactionCategoryId]);
+  }, [state, transactionDate, amount, accountId, relatedAccountId, transactionTypeId, transactionCategoryId, setDescription]);
 
   // The two-up rows below switch on the form's own width, not the viewport's
   // (Issue #145). From lg the Transactions page docks this form in a 380px
@@ -101,12 +104,13 @@ export function TransactionForm({
   // narrowest form whose halves still fit the longest date DatePicker renders
   // ("September 22nd, 2026" needs a 204px button).
   return (
-    <form ref={formRef} action={formAction} className="@container space-y-4">
+    <form action={formAction} className="@container space-y-4">
       <div className="space-y-2">
         <Label htmlFor="transactionDescription">Description *</Label>
         <Input
           id="transactionDescription"
           name="transactionDescription"
+          {...descriptionProps}
           placeholder="e.g. Grocery Store"
           autoComplete="off"
           required
