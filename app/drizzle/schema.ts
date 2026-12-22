@@ -440,7 +440,9 @@ export const budgetTotals = pgTable("budget_totals", {
 // The terms in force on a date are the account's row with the latest
 // effective_on on or before it; no row means no terms, and a NULL value means
 // that term is not set from that date. Ask that through termsInForceOn() in
-// lib/queries/liability-terms.ts rather than restating it.
+// lib/queries/liability-terms.ts rather than restating it. The one copy is
+// changeInForceOn() in components/accounts/liability-terms-view.ts, only for
+// the change form's prefill.
 //
 // A change may be backdated, from the account's opened_date through its
 // closed_date or CURRENT_DATE, whichever is earlier, but never future-dated.
