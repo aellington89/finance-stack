@@ -17,8 +17,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { changeInForceOn, isCompleteDate } from "@/components/accounts/liability-terms-view";
 import type { ActionState } from "@/lib/actions/utils";
-import type { LiabilityTermsChange } from "@/lib/queries/liability-terms";
+import type { LiabilityTermsChange, TermValues } from "@/lib/queries/liability-terms";
 
 const initialState: ActionState = { success: false, errors: {}, message: "" };
 
@@ -36,6 +37,8 @@ interface RatesAndLimitsDialogProps {
   openedDate: string | null;
   /** The last date a change may take (`lastChangeDate()`), read when the dialog opened. */
   lastDate: string;
+  /** Every change, newest first (`getLiabilityTerms()`), to prefill a new one from. */
+  history: LiabilityTermsChange[];
   /** The change being edited. Absent when adding one. */
   change?: LiabilityTermsChange;
 }
@@ -68,10 +71,20 @@ const describedBy = (id: string, errors?: string[]) => (errors?.length ? id : un
  */
 const postedLimit = (value: string) => (/\d/.test(value) ? value.replace(/[$,\s]/g, "") : value.trim());
 
+/** Values as their fields hold them, the limit as CurrencyInput rewrites it on blur. */
+const asTyped = (values: TermValues | null) => ({
+  apr: values?.apr == null ? "" : String(values.apr),
+  creditLimit: values?.creditLimit == null ? "" : values.creditLimit.toFixed(2),
+});
+
 /**
  * Add or edit one change to a liability account's terms (Issue #608): the date
  * it took effect, and the APR and credit limit from then on. An empty value
  * means not set from that date.
+ *
+ * A new change starts from the values in force on its date, and a new date
+ * refills each value not typed or cleared: a backdated APR shouldn't carry
+ * today's limit back with it. An edit keeps its row's values.
  *
  * Every field is controlled, so a refusal keeps what was typed. The form is
  * `noValidate`: `min` and `max` only bound the picker, and the action decides
@@ -80,7 +93,8 @@ const postedLimit = (value: string) => (/\d/.test(value) ? value.replace(/[$,\s]
  * Mount it once per opening (render it only while open, or key it): the
  * values, the change it saves, and the last refusal are read when it mounts.
  * Reading the change once also keeps a second save on the change it opened
- * on, even when a refusal's refresh removes that row from the page.
+ * on, even when a refusal's refresh removes that row from the page. Only
+ * `history` is read as it changes, by the next refill.
  */
 export function RatesAndLimitsDialog({
   open,
@@ -89,6 +103,7 @@ export function RatesAndLimitsDialog({
   accountId,
   openedDate,
   lastDate: lastDateProp,
+  history,
   change: changeProp,
 }: RatesAndLimitsDialogProps) {
   const [change] = useState(changeProp);
@@ -100,13 +115,26 @@ export function RatesAndLimitsDialog({
   const [state, formAction] = useActionState(action, initialState);
 
   const [effectiveOn, setEffectiveOn] = useState(change?.effectiveOn ?? lastDate);
+  const [initial] = useState(() => asTyped(change ?? changeInForceOn(history, lastDate)));
   // A text input, never type="number": that reads an entry it can't parse as
   // "", which the action takes as not set, so a typo would clear the APR.
-  const [apr, setApr] = useState(change?.apr == null ? "" : String(change.apr));
-  // As CurrencyInput rewrites it on blur.
-  const [creditLimit, setCreditLimit] = useState(
-    change?.creditLimit == null ? "" : change.creditLimit.toFixed(2)
-  );
+  const [apr, setApr] = useState(initial.apr);
+  const [creditLimit, setCreditLimit] = useState(initial.creditLimit);
+
+  // Which values were typed or cleared, even back to what was filled in: a
+  // new date leaves those alone. Set from onInput, not onChange: React fires no
+  // onChange for a paste of the same text, and CurrencyInput's blur calls it
+  // when nothing was typed.
+  const [typed, setTyped] = useState({ apr: false, creditLimit: false });
+  const markTyped = (field: keyof typeof typed) => setTyped((t) => ({ ...t, [field]: true }));
+
+  const changeDate = (date: string) => {
+    setEffectiveOn(date);
+    if (isEdit || !isCompleteDate(date)) return;
+    const next = asTyped(changeInForceOn(history, date));
+    if (!typed.apr) setApr(next.apr);
+    if (!typed.creditLimit) setCreditLimit(next.creditLimit);
+  };
 
   // A refusal no field shows, such as a date that already has a change, stays
   // in the dialog as well as the toast.
@@ -144,7 +172,7 @@ export function RatesAndLimitsDialog({
               name="effectiveOn"
               type="date"
               value={effectiveOn}
-              onChange={(e) => setEffectiveOn(e.target.value)}
+              onChange={(e) => changeDate(e.target.value)}
               min={openedDate ?? undefined}
               max={lastDate}
               aria-invalid={state.errors.effectiveOn ? true : undefined}
@@ -162,6 +190,7 @@ export function RatesAndLimitsDialog({
               inputMode="decimal"
               value={apr}
               onChange={(e) => setApr(e.target.value)}
+              onInput={() => markTyped("apr")}
               autoComplete="off"
               aria-invalid={state.errors.apr ? true : undefined}
               aria-describedby={describedBy(errorId("apr"), state.errors.apr)}
@@ -177,6 +206,7 @@ export function RatesAndLimitsDialog({
               id={ids.creditLimit}
               value={creditLimit}
               onChange={setCreditLimit}
+              onInput={() => markTyped("creditLimit")}
               placeholder=""
               autoComplete="off"
               aria-invalid={state.errors.creditLimit ? true : undefined}

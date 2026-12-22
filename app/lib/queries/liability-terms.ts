@@ -4,9 +4,12 @@ import { db } from "@/lib/db";
 /**
  * The liability terms in force on a date (Issue #597, ADR 0011): for each
  * account with any change on or before it, the latest one. This is the only
- * place that rule is written; read an account's APR and credit limit through
- * it, never from account_terms rows. The one exception lists the changes
- * themselves, not what's in force: `getLiabilityTerms()`'s history (Issue #608).
+ * place that rule is written in SQL; read an account's APR and credit limit
+ * through it, never from account_terms rows. The one exception lists the
+ * changes themselves, not what's in force: `getLiabilityTerms()`'s history
+ * (Issue #608). The change form keeps a copy of the rule over that history,
+ * `changeInForceOn()` in components/accounts/liability-terms-view.ts, only to
+ * prefill a new change.
  *
  * Returns a parenthesized subquery with the columns `account_id`,
  * `effective_on`, `apr` and `credit_limit`, for the caller to alias:
