@@ -200,6 +200,9 @@ describe("TransactionForm after a save", () => {
     await vi.waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith("Transaction created successfully")
     );
-    expect(screen.getByLabelText(/Description/)).toHaveValue("");
+    // The toast fires in the effect that clears it, before the re-render.
+    await vi.waitFor(() =>
+      expect(screen.getByLabelText(/Description/)).toHaveValue("")
+    );
   });
 });
