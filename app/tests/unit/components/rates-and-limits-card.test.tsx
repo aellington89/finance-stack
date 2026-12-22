@@ -31,6 +31,9 @@ describe("RatesAndLimitsCard", () => {
     });
 
     expect(screen.getByText("Rates and limits")).toBeInTheDocument();
+    // getByRole matches a <ul>'s implicit role, so only the attribute shows
+    // the role="list" Safari's VoiceOver needs.
+    expect(screen.getByRole("list", { name: "Rate and limit changes" })).toHaveAttribute("role", "list");
     expect(inForceShown()).toEqual([
       ["APR", "21.99%"],
       ["Credit limit", "$5,000.00"],
