@@ -104,8 +104,8 @@ const APR_UNITS = 1000;
  * What every account's portions, from debtByApr(), cost together.
  *
  * Σ(owed × APR) is summed in whole cents and thousandths of a percent, and
- * divided once for each rate. Summing cents × monthlyRate(apr) instead puts a
- * figure that is exactly half a cent just under it, and it rounds down.
+ * divided once for each rate. Summing cents × monthlyRate(apr) instead can put
+ * a figure that is exactly half a cent just under it, and then it rounds down.
  */
 export function summarizeDebtCost(portions: readonly DebtPortion[]): DebtCostSummary {
   const byBand = new Map<AprBandKey, number>();
