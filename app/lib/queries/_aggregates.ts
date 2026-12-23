@@ -146,7 +146,9 @@ export function balanceRowPerAccount(dateTo?: string): SQL {
  * place that rule is written down in SQL. The tracker card, the debt-mix split
  * and the performance badge all read the one query that composes it
  * (getActiveTransferBalances() in balance-transfers.ts), so the answer cannot
- * drift between them. The edit page's Active/Ended chip composes it too.
+ * drift between them. The edit page's Active/Ended chip composes it too. The
+ * one copy is debtByApr() in debt-metrics.ts, which asks only whether a promo
+ * has ended, on the as-of date or a later one (Issue #598).
  *
  * `p.amount < 0` belongs to the same question. The action only links a
  * posting that added debt, and a posting later edited into a credit drops out

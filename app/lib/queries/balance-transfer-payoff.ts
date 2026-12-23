@@ -377,7 +377,8 @@ export const byPayoffOrder = (
   a.promoEndDate.localeCompare(b.promoEndDate) ||
   a.balanceTransferId - b.balanceTransferId;
 
-const toCents = (dollars: number): number => Math.round(dollars * 100);
+/** Dollars in whole cents. */
+export const toCents = (dollars: number): number => Math.round(dollars * 100);
 
 /** What is owed on a card, in cents: zero when the card is in credit. */
 const debtCents = (balance: number): number => Math.max(0, -toCents(balance));

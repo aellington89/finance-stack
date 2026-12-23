@@ -243,7 +243,8 @@ export const accountBalanceHistory = pgTable("account_balance_history", {
 //
 // A promo is active on the half-open interval [posting date, promo_end_date).
 // Ask that through promoActiveOn() in lib/queries/_aggregates.ts rather than
-// restating it.
+// restating it. The one copy is debtByApr() in lib/queries/debt-metrics.ts, for
+// whether a promo has ended, on the as-of date or a later one.
 //
 // The two foreign keys differ on purpose. The posting is RESTRICT: without it
 // the transfer has no card, amount or start date, and the hand-entered terms

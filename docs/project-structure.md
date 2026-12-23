@@ -232,6 +232,7 @@ finance-stack/
 │   │   ├── queries/liabilities-drilldown.ts # Liabilities drill-down queries (allocation, performance, decomposition, debt service, waterfall)
 │   │   ├── queries/balance-transfers.ts  # Active balance transfers and what's left on each (request-cached); the edit page's list and picker candidates (#417, #427)
 │   │   ├── queries/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status; unit-tested (#417, #427)
+│   │   ├── queries/debt-metrics.ts       # Pure debt cost math: debt by APR under the promo rule, weighted APR, monthly interest, APR bands, effective APR; unit-tested (#598)
 │   │   ├── queries/liability-categories.ts # Pinned transaction_category_ids for debt payments and interest expense
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
 │   │   ├── queries/recurring-transactions.ts # The Recurring tab's template list, and the database's today with when it ends (#135)
@@ -271,7 +272,7 @@ finance-stack/
 │   │   │       ├── recurring/            #     Recurring-date math (anchor clamping, due walks, labels, time-zone independence) and the scheduler's timer (#135)
 │   │   │       ├── log.test.ts           #     Structured logger (single-line output, LOG_LEVEL gate, hostile payloads)
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
-│   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing)
+│   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing, balance transfer payoff, debt cost)
 │   │   ├── jsdom/                        # The jsdom project's setup file, and a helper that types before hydration (#296, #614)
 │   │   ├── support/                      # Shared by both suites and by e2e/
 │   │   │   └── assert-test-database.ts   #   The "never run this against Finances" guard (#141)
