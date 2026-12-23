@@ -24,7 +24,7 @@ const TODAY_ENDS_AT = Date.UTC(2026, 11, 22);
 
 const NO_TERMS: LiabilityTerms = { inForce: null, history: [] };
 
-const PAGE: Omit<CardProps, "saveAction"> = {
+const PAGE: Omit<CardProps, "saveAction" | "deleteAction"> = {
   accountId: 7,
   openedDate: "2019-04-02",
   closedDate: null,
@@ -33,8 +33,8 @@ const PAGE: Omit<CardProps, "saveAction"> = {
   terms: NO_TERMS,
 };
 
-/** The card on its page: a save's result arrives with the props its refresh brings, as Next commits them. */
-function Page({ saveAction, refreshed, ...props }: CardProps & { refreshed: Partial<CardProps> }) {
+/** The card on its page: an action's result arrives with the props its refresh brings, as Next commits them. */
+function Page({ saveAction, deleteAction, refreshed, ...props }: CardProps & { refreshed: Partial<CardProps> }) {
   const [fresh, setFresh] = useState<Partial<CardProps>>({});
   const save = useCallback<CardProps["saveAction"]>(
     (prev, formData) => {
@@ -43,15 +43,25 @@ function Page({ saveAction, refreshed, ...props }: CardProps & { refreshed: Part
     },
     [saveAction, refreshed]
   );
-  return <RatesAndLimitsCard {...props} {...fresh} saveAction={save} />;
+  const remove = useCallback<CardProps["deleteAction"]>(
+    (prev, formData) => {
+      setFresh(refreshed);
+      return deleteAction(prev, formData);
+    },
+    [deleteAction, refreshed]
+  );
+  return <RatesAndLimitsCard {...props} {...fresh} saveAction={save} deleteAction={remove} />;
 }
 
 function renderPage(props: Partial<CardProps> = {}, result = SAVED, refreshed: Partial<CardProps> = {}) {
   // A new object each time, as a server action's reply is: React skips an identical state.
   const saveAction = vi.fn<CardProps["saveAction"]>(async () => ({ ...result }));
-  const page = () => <Page {...PAGE} {...props} saveAction={saveAction} refreshed={refreshed} />;
+  const deleteAction = vi.fn<CardProps["deleteAction"]>(async () => ({ ...result }));
+  const page = () => (
+    <Page {...PAGE} {...props} saveAction={saveAction} deleteAction={deleteAction} refreshed={refreshed} />
+  );
   const { rerender } = render(page());
-  return { saveAction, rerender: () => rerender(page()) };
+  return { saveAction, deleteAction, rerender: () => rerender(page()) };
 }
 
 const renderCard = (terms: LiabilityTerms) => renderPage({ terms });
@@ -139,24 +149,24 @@ describe("RatesAndLimitsCard", () => {
   });
 });
 
-describe("RatesAndLimitsCard's change dialog", () => {
-  const newest: LiabilityTermsChange = { accountTermId: 12, effectiveOn: "2020-08-14", apr: 24.125, creditLimit: 7500.5 };
-  const older: LiabilityTermsChange = { accountTermId: 10, effectiveOn: "2020-05-09", apr: 21.99, creditLimit: 5000 };
-  const termsOf = (...history: LiabilityTermsChange[]): LiabilityTerms => ({ inForce: history[0] ?? null, history });
+const newest: LiabilityTermsChange = { accountTermId: 12, effectiveOn: "2020-08-14", apr: 24.125, creditLimit: 7500.5 };
+const older: LiabilityTermsChange = { accountTermId: 10, effectiveOn: "2020-05-09", apr: 21.99, creditLimit: 5000 };
+const termsOf = (...history: LiabilityTermsChange[]): LiabilityTerms => ({ inForce: history[0] ?? null, history });
 
-  const ADD = "Add a change";
+const ADD = "Add a change";
+const button = (name: string) => screen.getByRole("button", { name });
+const posted = (action: { mock: { calls: Parameters<CardProps["saveAction"]>[] } }, call = 0) =>
+  Object.fromEntries(action.mock.calls[call][1].entries());
+
+describe("RatesAndLimitsCard's change dialog", () => {
   const EDIT_NEWEST = "Edit change from Aug 14, 2020";
   const EDIT_OLDER = "Edit change from May 9, 2020";
-  const button = (name: string) => screen.getByRole("button", { name });
 
   /** Presses a button of the card and returns the dialog it opens. */
   async function open(user: ReturnType<typeof userEvent.setup>, name: string) {
     await user.click(button(name));
     return within(await screen.findByRole("dialog", { name: name === ADD ? "Add a change" : "Edit change" }));
   }
-
-  const posted = (action: ReturnType<typeof renderPage>["saveAction"], call = 0) =>
-    Object.fromEntries(action.mock.calls[call][1].entries());
 
   beforeEach(() => {
     toastError.mockClear();
@@ -313,5 +323,108 @@ describe("RatesAndLimitsCard's change dialog", () => {
     await userEvent.setup().click(dialog.getByRole("button", { name: "Cancel" }));
 
     await waitFor(() => expect(button(EDIT_OLDER)).toHaveFocus());
+  });
+});
+
+describe("RatesAndLimitsCard's Delete (AC7)", () => {
+  const DELETED: ActionState = { success: true, errors: {}, message: "Rate change deleted" };
+  const DELETE_OLDER = "Delete change from May 9, 2020";
+
+  /** Presses the older change's Delete and returns the dialog it opens. */
+  async function open(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(button(DELETE_OLDER));
+    return within(await screen.findByRole("dialog", { name: "Delete rate change" }));
+  }
+
+  beforeEach(() => {
+    toastError.mockClear();
+  });
+
+  it("asks first, naming the change and what applies after it, then deletes only that one", async () => {
+    const user = userEvent.setup();
+    const { saveAction, deleteAction } = renderPage({ terms: termsOf(newest, older) }, DELETED, { terms: termsOf(newest) });
+    const dialog = await open(user);
+
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Are you sure you want to delete the change from May 9, 2020? This action cannot be undone. " +
+        "The change before it, if there is one, then applies from that date."
+    );
+    expect(deleteAction).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(deleteAction).toHaveBeenCalledTimes(1);
+    expect(posted(deleteAction)).toEqual({ accountTermId: "10" });
+    expect(saveAction).not.toHaveBeenCalled();
+    expect(rows()).toEqual(["Aug 14, 2020APR 24.125% · Credit limit $7,500.50"]);
+  });
+
+  it("stays open on a refusal, still on the change it opened on once the refresh drops its row", async () => {
+    const user = userEvent.setup();
+    const { deleteAction, rerender } = renderPage({ terms: termsOf(newest, older) }, REFUSED, { terms: termsOf(newest) });
+    const dialog = await open(user);
+    expect(screen.getByText("May 9, 2020")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(REFUSED.message));
+    expect(screen.queryByText("May 9, 2020")).not.toBeInTheDocument();
+
+    // A later render of the page doesn't toast the refusal again.
+    rerender();
+    expect(toastError).toHaveBeenCalledTimes(1);
+
+    await user.click(dialog.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteAction).toHaveBeenCalledTimes(2));
+    expect(posted(deleteAction, 1)).toEqual({ accountTermId: "10" });
+  });
+
+  // `result` is the delete's, or null to cancel without one. A refused dialog
+  // is then cancelled; a successful one closes itself.
+  it.each([
+    { when: "a change is deleted", from: [newest, older], result: DELETED, to: [newest], focus: ADD },
+    { when: "the only change is deleted", from: [older], result: DELETED, to: [], focus: ADD },
+    {
+      when: "a change is deleted and the dialog closes before its row goes",
+      from: [newest, older],
+      result: DELETED,
+      to: [newest, older],
+      focus: ADD,
+    },
+    { when: "a delete is cancelled", from: [newest, older], result: null, to: [], focus: DELETE_OLDER },
+    {
+      when: "a refused delete is closed with its row still there",
+      from: [newest, older],
+      result: REFUSED,
+      to: [newest, older],
+      focus: DELETE_OLDER,
+    },
+    {
+      when: "a refused delete is closed with its row gone",
+      from: [newest, older],
+      result: REFUSED,
+      to: [newest],
+      focus: ADD,
+    },
+  ])("focuses $focus when $when", async ({ from, result, to, focus }) => {
+    const user = userEvent.setup();
+    renderPage({ terms: termsOf(...from) }, result ?? DELETED, { terms: termsOf(...to) });
+    const dialog = await open(user);
+
+    if (result) await user.click(dialog.getByRole("button", { name: "Delete" }));
+    if (result === REFUSED) await waitFor(() => expect(toastError).toHaveBeenCalled());
+    if (!result?.success) await user.click(dialog.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(button(focus)).toHaveFocus());
+  });
+
+  // As for Edit: Safari's mouse click, like fireEvent's, doesn't focus a button.
+  it("focuses the Delete that opened the dialog, not the button focused before it", async () => {
+    renderPage({ terms: termsOf(newest, older) });
+    button(ADD).focus();
+    fireEvent.click(button(DELETE_OLDER));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.setup().click(dialog.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(button(DELETE_OLDER)).toHaveFocus());
   });
 });

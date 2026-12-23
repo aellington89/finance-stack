@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, type RefObject } from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
 
@@ -33,6 +33,16 @@ interface DeleteEntityDialogProps {
   entityLabel: string;
   /** An extra sentence after the confirmation, e.g. what the delete leaves alone. */
   detail?: string;
+  /**
+   * Where focus goes once the delete succeeds, for a caller whose row, and the
+   * button that opened this, go with it. Without it, to what had it before.
+   */
+  focusAfterDelete?: RefObject<HTMLElement | null>;
+  /**
+   * Where focus goes when the dialog closes other than after a delete (Base
+   * UI's `finalFocus`): to what had it before, unless this says otherwise.
+   */
+  focusOnClose?: () => boolean | HTMLElement | null;
 }
 
 function DeleteButton() {
@@ -53,6 +63,8 @@ export function DeleteEntityDialog({
   itemName,
   entityLabel,
   detail,
+  focusAfterDelete,
+  focusOnClose,
 }: DeleteEntityDialogProps) {
   const [state, formAction] = useActionState(action, initialState);
 
@@ -69,7 +81,7 @@ export function DeleteEntityDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent finalFocus={state.success ? focusAfterDelete : (focusOnClose ?? true)}>
         <DialogHeader>
           <DialogTitle>Delete {entityLabel}</DialogTitle>
           <DialogDescription>
