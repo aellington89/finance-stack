@@ -13,7 +13,7 @@ Closes #<n>
 
 ## Summary
 
-<!-- What changed and why, in one to three sentences, and for a part, which part of the delivery plan it is. Link the issue's decisions rather than repeating the spec. -->
+<!-- What changed and why, in one to three sentences, and for a part, including the last, which one it is, in this form: Part 2 of #12's delivery plan. Link the issue's decisions rather than repeating the spec. -->
 
 ## Acceptance criteria
 

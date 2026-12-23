@@ -1,0 +1,45 @@
+name: Delivery plan
+
+# When an issue's pull request merges, adds its number to the Merged PR column of the issue's
+# delivery plan, in the row of the part its description states, and to the issue's row in its
+# parent's plan, if it has one
+# (https://github.com/aellington89/dev_process/blob/main/standards/pull-requests.md#parts). The
+# logic is in scripts/dev-process/record-merge.mjs. A pull request that merged into another
+# branch, such as an earlier part's, isn't delivered yet, so it isn't recorded.
+#
+# GitHub has no conditional write for an issue's body, so runs take turns: one group for the
+# repository, since a bundle names several issues and two sub-issues can share a parent. Without
+# "queue: max", a newer waiting run would cancel an older one, and its merge would be lost.
+#
+# The script comes from the default branch, and reads the description from the event file, never
+# through a shell. A fork's pull request gets a read-only token, so its run fails and says what
+# to record by hand.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: delivery-plan
+  queue: max
+
+jobs:
+  record:
+    name: Record the merged pull request
+    if: >-
+      github.event.pull_request.merged &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      startsWith(github.event.pull_request.title, 'Issue #')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+      - run: node scripts/dev-process/record-merge.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

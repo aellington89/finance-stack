@@ -5,8 +5,9 @@ name: PR standards
 # edited. Required to merge once the branch ruleset in
 # https://github.com/aellington89/dev_process/blob/main/PROCESS.md#one-time-setup is enabled.
 #
-# It reads each issue a PR closes, and the PRs that mention it, so a "Closes" line waits for the
-# last part of the issue's delivery plan; the read-only permissions below are all it needs.
+# It reads each issue a PR closes or is part of, and the PRs that mention it, so a PR states its
+# part of the issue's delivery plan, and a "Closes" line waits for the last one; the read-only
+# permissions below are all it needs.
 
 on:
   pull_request:

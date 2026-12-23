@@ -215,7 +215,7 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 | Check the tag, publish images and the Release | A `v*` tag                               | `.github/workflows/release.yml`                                            |
 | Dependency update PRs                         | Weekly                                   | `.github/dependabot.yml`                                                   |
 
-The shared workflows (the PR standards check, the Claude review, `@claude`, labels, and triage) are
+The shared workflows (the PR standards check, the Claude review, `@claude`, labels, triage, and the delivery plan's record of merged PRs) are
 in the process's "What's automated".
 
 ## Repository setup

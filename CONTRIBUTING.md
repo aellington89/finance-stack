@@ -26,8 +26,9 @@ Branches and pull requests follow the shared dev process
   changed lines): `issue/<n>-<slug>`, cut from `master`. Most issues take one PR.
   A larger one is delivered in the parts its delivery plan lists, each on its own
   `issue/<n>-<slug>` branch and titled `Issue #<n> - <name>: <part>` with
-  `Part of #<n>` (the last says `Closes #<n>`), and a few small related issues can
-  share one PR, `Issue #<n>, #<m> - <summary>`
+  `Part of #<n>` (the last says `Closes #<n>`) and states its part in the body, as
+  "Part 2 of #12's delivery plan"; a workflow adds the merged PR to the plan. A few
+  small related issues can share one PR, `Issue #<n>, #<m> - <summary>`
   ([how many pull requests](https://github.com/aellington89/dev_process/blob/main/standards/pull-requests.md#how-many-pull-requests)).
   The other kinds are `release/vX.Y.Z`, `upgrade/<package>-<version>`, `docs/<slug>`,
   `chore/<slug>`, and `spike/<n>-<slug>` for a throwaway prototype that is never

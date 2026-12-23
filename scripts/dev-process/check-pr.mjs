@@ -7,20 +7,27 @@
 // applies to a Dependabot PR):
 //   node scripts/dev-process/check-pr.mjs --title "<title>" --body-file <file> [--author <login>]
 //
-// It also reads each issue an Issue PR closes from GitHub, and fails the "Closes" line while a
-// part of its delivery plan before the last hasn't merged. The token is $GITHUB_TOKEN (set in
-// CI), or else gh's github.com login ("gh auth login"). The repository is $GITHUB_REPOSITORY (set
-// in CI), or else the one the `origin` remote names when it's on GitHub; set it when the issues
-// live in another repository, such as a fork's upstream. Without a token or a repository, it
-// skips that step with a warning.
+// It also reads the delivery plan of each issue an Issue PR closes or is part of from GitHub. It
+// fails a PR that doesn't state the part it delivers, or states one the plan doesn't have, one on a
+// parent issue, whose sub-issues have PRs of their own, and a "Closes" line while a part before the
+// last hasn't merged. The token is $GITHUB_TOKEN (set in CI), or else gh's github.com login ("gh
+// auth login"). The repository is $GITHUB_REPOSITORY (set in CI), or else the one the `origin`
+// remote names when it's on GitHub; set it when the issues live in another repository, such as a
+// fork's upstream. Without a token or a repository, it warns, and checks only that a "Part of" PR
+// states one part.
 //
 // Exits 1 and lists the problems when the PR doesn't meet the standard.
 
 import { appendFileSync, readFileSync } from 'node:fs'
 import {
+  closedIssues,
   closingProblems,
-  deliveryPlanRows,
+  isParentPlan,
   mergedParts,
+  partOfIssues,
+  partProblems,
+  planTable,
+  statedParts,
   withoutComments,
 } from './delivery-plan.mjs'
 import { github, localCredentials } from './github.mjs'
@@ -33,6 +40,7 @@ function option(name) {
 let title
 let body
 let author = ''
+let prNumber // known only in CI
 if (option('title') !== undefined) {
   title = option('title')
   const bodyFile = option('body-file')
@@ -50,6 +58,7 @@ if (option('title') !== undefined) {
   title = pr.title
   body = pr.body ?? ''
   author = pr.user?.login ?? ''
+  prNumber = pr.number
 }
 title = title.trim()
 
@@ -87,8 +96,6 @@ function requireSections(...names) {
 // part, `Issue #12 - Tag Filter: add the tags table`), or a bundle (`Issue #14, #15 - …`). The
 // description says, for each one, whether the PR completes it (`Closes #12`) or delivers one
 // part of its delivery plan (`Part of #12`).
-const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi
-const PART_OF = /\bpart of\s+#(\d+)/gi
 
 const kinds = [
   {
@@ -96,8 +103,8 @@ const kinds = [
     pattern: /^Issue #(\d+)((?:, #\d+)*) - \S/,
     check() {
       const named = [...title.match(/^Issue ([#\d, ]+) - /)[1].matchAll(/#(\d+)/g)].map((m) => m[1])
-      const closes = [...visible.matchAll(CLOSES)].map((m) => m[1])
-      const parts = [...visible.matchAll(PART_OF)].map((m) => m[1])
+      const closes = closedIssues(body).map(String)
+      const parts = partOfIssues(body).map(String)
       for (const number of named) {
         if (closes.includes(number) && parts.includes(number)) {
           errors.push(`say "Closes #${number}" or "Part of #${number}", not both`)
@@ -168,38 +175,48 @@ for (const placeholder of new Set(leftovers)) {
 if (/^\s*Closes #\s*$/im.test(visible)) errors.push('"Closes #" is missing its issue number')
 if (/^\s*Part of #\s*$/im.test(visible)) errors.push('"Part of #" is missing its issue number')
 
-// An issue delivered in parts closes with its last part, once every earlier part has merged
-// (standards/pull-requests.md, "Parts"). Only the GitHub API knows what has merged.
-const closing =
-  kind?.name === 'Issue' ? [...new Set([...visible.matchAll(CLOSES)].map((m) => Number(m[1])))] : []
-if (closing.length) {
+// A PR that delivers a part of an issue states which, and an issue delivered in parts closes with
+// its last part, once every earlier part has merged (standards/pull-requests.md, "Parts"). Only the
+// GitHub API knows the plan and what has merged.
+const closing = kind?.name === 'Issue' ? closedIssues(body) : []
+const partOf = kind?.name === 'Issue' ? partOfIssues(body) : []
+if (closing.length || partOf.length) {
   const { token, repo } = localCredentials()
-  if (!token || !repo) {
+  const api = token && repo ? github(token) : null
+  if (!api) {
     warnings.push(
-      'skipped the delivery-plan check, which reads each issue it closes from GitHub: log in ' +
-        'with "gh auth login", or set GITHUB_TOKEN and GITHUB_REPOSITORY',
+      'skipped the delivery-plan check, which reads the plan of each issue it closes or is part ' +
+        'of from GitHub: log in with "gh auth login", or set GITHUB_TOKEN and GITHUB_REPOSITORY',
     )
-  } else {
-    const api = github(token)
-    for (const number of closing) {
+  }
+  const stated = statedParts(body)
+  for (const number of new Set([...closing, ...partOf])) {
+    const closes = closing.includes(number)
+    let table // undefined until the plan is read, and null when there's none
+    if (api) {
       try {
         const issue = await api('GET', `/repos/${repo}/issues/${number}`)
-        const rows = deliveryPlanRows(issue.body ?? '')
-        if (rows.length > 1) {
+        table = planTable(issue.body ?? '')
+        if (closes && table?.rows.length > 1 && !isParentPlan(table, number)) {
           // GitHub redirects a renamed repository's old name, but the merged PRs on the
           // timeline carry its new one, so they're counted under the issue's own repository.
           // An issue transferred to another repository has a new number there, so its parts
           // are counted under the name given, which GitHub redirects to it.
           const own = issue.repository_url?.match(/\/repos\/([^/]+\/[^/]+)$/)?.[1]
           const canonical = own && issue.number === number ? own : repo
-          errors.push(...closingProblems(number, rows, await mergedParts(api, canonical, number)))
+          errors.push(...closingProblems(number, table, await mergedParts(api, canonical, number)))
         }
       } catch (error) {
+        const what = table ? 'merged parts, so its "Closes" line' : 'delivery plan, so it'
         warnings.push(
-          `couldn't read #${number}'s delivery plan, so it wasn't checked (${error.status ?? error.message})`,
+          `couldn't read #${number}'s ${what} wasn't checked (${error.status ?? error.message})`,
         )
       }
     }
+    const facts = { table, closes, stated: stated.get(number), pr: prNumber }
+    const problems = partProblems(number, facts)
+    errors.push(...problems.errors)
+    warnings.push(...problems.warnings)
   }
 }
 
@@ -211,8 +228,10 @@ for (const error of errors) {
   console.log(inActions ? `::error title=PR standards::${error}` : `error: ${error}`)
 }
 if (inActions && process.env.GITHUB_STEP_SUMMARY) {
+  // The summary is Markdown, which drops "<part>" as an HTML tag. Escaped, it reads like the log.
+  const escaped = (text) => text.replace(/[\\`*_~<&[\]]/g, '\\$&')
   const summary = errors.length
-    ? ['### PR standards: changes needed', '', ...errors.map((e) => `- ${e}`)]
+    ? ['### PR standards: changes needed', '', ...errors.map((e) => `- ${escaped(e)}`)]
     : [`### PR standards: ${kind.name} PR, all good`]
   summary.push(
     '',
