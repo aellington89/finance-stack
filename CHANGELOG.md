@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+
+- **The shared dev process moves to 4.0.0.** ([PR #639](https://github.com/aellington89/finance-stack/pull/639)) A pull request that delivers a part of an issue now states which part, as "Part 2 of #12's delivery plan", and the PR standards check fails one that doesn't. A new Delivery plan workflow adds each merged pull request to its part's row in the plan's **Merged PR** column, and to the issue's row in its parent's plan. The two parent issues with delivered rows, [#110](https://github.com/aellington89/finance-stack/issues/110) and [#136](https://github.com/aellington89/finance-stack/issues/136), have the column filled in by hand.
+
 ## [1.9.0] - 2026-12-22
 
 **Migration:** backward-compatible
