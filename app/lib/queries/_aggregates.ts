@@ -96,8 +96,10 @@ export function balanceAtDate(date: string | SQL, alias: string): SQL {
  *   ${balanceRowPerAccount(dateTo)}
  *
  * With `dateTo`, the account's row on that date. An account with no row that
- * day (not yet opened, or already closed) contributes nothing. This is the same
- * rows as the `abh.balance_date = dateTo` filter it replaced.
+ * day contributes nothing. This is the same rows as the
+ * `abh.balance_date = dateTo` filter it replaced. A closed account can still
+ * have one, since closing it doesn't rebuild its balances, so a caller that
+ * wants open accounts filters on `closed_date` itself.
  *
  * Without it, the account's latest row, found with one probe of
  * `idx_abh_account_date (account_id, balance_date DESC)` per account. The form

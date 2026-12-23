@@ -31,12 +31,12 @@ export interface DebtPosition {
 /**
  * Every liability account open on `dateTo` (or today) that has a balance to
  * read, by account id. With `dateTo`, that is a balance row on that very day, so
- * a range that ends in the future lists no accounts, and one that ends after the
- * account's last rebuild can leave out an account that was given a closed date
- * in advance, which isn't carried forward (#641). Without it, the account's
- * latest row counts, whatever its day. An empty list can therefore mean "no
- * balances on that day", not only "no open liabilities". Today's rows come from
- * ensureTodayBalances(), so a page awaits that first.
+ * a range that ends in the future lists no accounts. Nor does it list an account
+ * whose last row is earlier: one given a closed date in advance isn't carried
+ * forward from then on (#641). Without it, the account's latest row counts,
+ * whatever its day. An empty list can therefore mean "no balances on that day",
+ * not only "no open liabilities". Today's rows come from ensureTodayBalances(),
+ * so a page awaits that first.
  *
  * The rows can start after the account's opened date: a new card gets its first
  * with its first transaction, or the first time the dashboard loads. Before that
