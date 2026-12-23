@@ -41,6 +41,11 @@ interface RatesAndLimitsDialogProps {
   history: LiabilityTermsChange[];
   /** The change being edited. Absent when adding one. */
   change?: LiabilityTermsChange;
+  /**
+   * Where focus goes when the dialog closes (Base UI's `finalFocus`): to what
+   * had it before, unless this says otherwise.
+   */
+  focusOnClose?: () => HTMLElement | null;
 }
 
 function SubmitButton({ isEdit }: { isEdit: boolean }) {
@@ -105,6 +110,7 @@ export function RatesAndLimitsDialog({
   lastDate: lastDateProp,
   history,
   change: changeProp,
+  focusOnClose,
 }: RatesAndLimitsDialogProps) {
   const [change] = useState(changeProp);
   const [lastDate] = useState(lastDateProp);
@@ -153,7 +159,7 @@ export function RatesAndLimitsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" finalFocus={focusOnClose ?? true}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
