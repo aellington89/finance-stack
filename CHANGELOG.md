@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Migration:** backward-compatible
 
+### Added
+
+- **Liabilities: record a card's or loan's APR and credit limit, with the dates they changed, on its edit page.** ([Issue #597](https://github.com/aellington89/finance-stack/issues/597), [Issue #607](https://github.com/aellington89/finance-stack/issues/607), [Issue #608](https://github.com/aellington89/finance-stack/issues/608)) A liability account's edit page has a new **Rates and limits** card: the APR and credit limit in force today, and every change behind them, newest first. **Add a change** records an APR, a limit, or both from a date on, and each change can be edited or deleted. A change can be backdated, so you can enter an account's history from old statements, and a new one starts with the values in force on its date. Every change is in the audit log. No dashboard figure uses these terms yet.
+
+  A change has to fall within the account's opened and closed dates, and can't be later than today. While an account has any, the account form won't move it to a type that isn't a liability or set dates that leave a change outside them, and its account type can't move out of the liability categories. Deleting an account deletes its changes, and the confirmation says so. [Using the app](docs/using-the-app.md#record-a-cards-or-loans-rates-and-limits) has the steps, [Database → Liability terms](docs/database.md#liability-terms) the rules, and [ADR 0011](docs/decisions/0011-liability-rates-and-limits-are-dated-changes-and-fixed-loan-terms-are-account-columns.md) the reasons. The new `account_terms` table is readable by Metabase's `finance_bi` role.
+
 ### Security
 
 - **`es-toolkit` moves from 1.50.0 to 1.54.0, clearing [GHSA-mc5p-3gj7-h877](https://github.com/advisories/GHSA-mc5p-3gj7-h877).** ([PR #626](https://github.com/aellington89/finance-stack/pull/626)) The HIGH advisory lets a caller's options to `template` in `es-toolkit/compat` run as code, and covers every version from 1.26.0 before 1.53.1. `es-toolkit` ships in `finance-app` through `recharts`, which draws the charts and never calls `template`, so the app wasn't exposed, but the runtime and build-time audit gates failed on every PR. `npx -y npm@11 update es-toolkit` moves it within `recharts`' range, and the lockfile diff is that one entry. The charts, their tooltips and their resizing are unchanged.
