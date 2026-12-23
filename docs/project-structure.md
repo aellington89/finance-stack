@@ -96,6 +96,10 @@ finance-stack/
 │   ├── scripts/
 │   │   ├── migrate-and-seed.sh           # Entrypoint for the `migrate` Compose service (drizzle-kit migrate + seed)
 │   │   ├── preflight-superuser.sh        # Runs first in that job: names a POSTGRES_PASSWORD/volume mismatch (#189)
+│   │   ├── check-audit.ts                 # CI gate: npm audit at HIGH/CRITICAL with the allowlist in .audit-allowlist; logic in audit-allowlist-core.ts (#352)
+│   │   ├── check-changelog.ts             # CI gate: version, newest section, marker and tag agree; logic in check-changelog-core.ts
+│   │   ├── check-docs.ts                  # CI gate: the two guide indexes (docs-index-check.ts), then the docs lint (docs-lint-run.ts)
+│   │   ├── docs-lint.mjs                  # The lint itself, a verbatim copy of dev_process's lib/docs-lint.mjs (docs/PROCESS.md, "Upgrades")
 │   │   ├── check-seed-references.ts       # CI gate: SEED_REFERENCES (id, name) must match shared-lookups.sql (#155), which must stay additive (#187)
 │   │   ├── create-user.ts                 # First-user CLI / password reset (npm run auth:create-user -- <username>)
 │   │   └── seed-reference-check.ts        # Pure parse + diff helpers backing the gate (unit-tested)
@@ -185,6 +189,7 @@ finance-stack/
 │   ├── lib/                              # Shared libraries
 │   │   ├── constants/reference-ids.ts    # Centralized seed-row references (id + canonical name): SEED_REFERENCES drives the /api/health/seed-data drift check, SHIPPED_ROWS drives row protection (#109)
 │   │   ├── constants/protected-rows.ts   # protectionFor() — which lookup rows /settings/categories refuses to rename or delete, and why (#109)
+│   │   ├── constants/reporting-roles.ts  # What a transaction category means to the debt reports (#111)
 │   │   ├── db/index.ts                   # Drizzle ORM client (PostgreSQL connection)
 │   │   ├── db/audited.ts                 # auditedTransaction() — names the actor for the audit trigger (#180)
 │   │   ├── db/system-transaction.ts      # systemTransaction() — the same for a background job, by label, with bounded lock waits (#135)
@@ -193,10 +198,15 @@ finance-stack/
 │   │   ├── recurring/scheduler.ts        # The in-process hourly timer, started by instrumentation.ts register() (#135)
 │   │   ├── log.ts                        # Structured single-line JSON logger — isomorphic, LOG_LEVEL-gated (#129)
 │   │   ├── report.ts                     # reportError() — the one error choke point; redacts drizzle params + pg detail (#129)
+│   │   ├── error-tracking.ts             # Sends reported errors to GlitchTip when ERROR_DSN is set (#232)
+│   │   ├── version.ts                    # The version and build stamp, baked in at build time
+│   │   ├── changelog.ts                  # Parses CHANGELOG.md for /settings/about
+│   │   ├── auth/roles.ts                 # The user role vocabulary (#87)
 │   │   ├── auth/password.ts              # scrypt hashPassword/verifyPassword (node:crypto, no native deps)
 │   │   ├── auth/verify-credentials.ts    # Username/password check against the users table
 │   │   ├── auth/authorize-credentials.ts # Rate limit + credential check — the authorize() body, kept testable (#182)
 │   │   ├── auth/guard.ts                 # requireActionUser() — session gate + per-user mutation rate limit at the top of every server action
+│   │   ├── security/csp.ts               # Builds the content security policy and its per-request nonce (#237)
 │   │   ├── security/rate-limit.ts        # Zero-dependency in-memory fixed-window counter (#182)
 │   │   ├── security/login-limit.ts       # Sign-in rate-limit policy — key derivation and budget (#182)
 │   │   ├── actions/utils.ts              # Shared ActionState type and buildFieldErrors() helper
@@ -231,6 +241,7 @@ finance-stack/
 │   │   ├── queries/date-range.ts         # Shared dateFrom/dateTo URL-param parsing + 30-day default
 │   │   ├── queries/categories.ts         # Queries for all four reference-data tables
 │   │   ├── format/financial.ts           # Shared signed-currency, change-color, percent helpers (used by asset + liability tables)
+│   │   ├── format/dates.ts               # Reads YYYY-MM-DD values as local dates, and formats them
 │   │   ├── forms/transaction.ts          # Post-submit state helper (persists Date, Account, Type across submits)
 │   │   ├── validations/account.ts        # Zod schema for account form validation
 │   │   ├── validations/transaction.ts    # Zod schema for transaction form validation
@@ -261,6 +272,7 @@ finance-stack/
 │   │   │       ├── log.test.ts           #     Structured logger (single-line output, LOG_LEVEL gate, hostile payloads)
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
 │   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing)
+│   │   ├── jsdom/                        # The jsdom project's setup file, and a helper that types before hydration (#296, #614)
 │   │   ├── support/                      # Shared by both suites and by e2e/
 │   │   │   └── assert-test-database.ts   #   The "never run this against Finances" guard (#141)
 │   │   └── integration/                  # Integration tests (requires Finances_Test DB)
@@ -282,7 +294,7 @@ finance-stack/
 │   │   ├── global-teardown.ts            #   Deletes every row and the user the run created
 │   │   └── fixtures/                     #   Names, amounts and the psql-level helpers the three share
 │   ├── playwright.config.ts              # Playwright configuration (builds the app, serves it on :3100, recurring scheduler off)
-│   └── vitest.config.ts                  # Vitest configuration (unit + integration projects)
+│   └── vitest.config.ts                  # Vitest configuration (unit, jsdom and integration projects)
 ├── importer/                              # File import service
 │   ├── Dockerfile                         # finance-importer image — bakes poll.py, lookups.py, heartbeat.py + pinned deps, non-root (#224)
 │   ├── requirements.txt                   # Pinned Python deps, installed at build time (Dependabot `pip`)
@@ -299,6 +311,8 @@ finance-stack/
 ├── .github/workflows/backup-smoke.yml   # CI: weekly backup + restore round-trip smoke test (#122); also the repo's shellcheck step
 ├── .github/workflows/deploy-smoke.yml   # CI: deploy.sh from a packed bundle — install, refresh, failed upgrade → rollback, refusals (#228, #347)
 ├── .github/workflows/pr-standards.yml   # CI: PR title and description check, synced from the shared dev process with the issue forms and PR template
+├── .github/workflows/secret-scan.yml   # CI: gitleaks over what's pushed, and over the full history weekly (#181)
+├── .github/workflows/                  # Also synced from the shared dev process: claude.yml, claude-review.yml, labels.yml, triage.yml
 ├── .dev-process.json                   # Which shared dev process files are synced here, and their version (docs/PROCESS.md)
 ├── .vscode/extensions.json              # Recommended VS Code extensions for this project
 ├── caddy/

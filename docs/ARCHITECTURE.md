@@ -53,7 +53,7 @@ flowchart LR
 | `postgres`    | always              |                                                        | `Finances`, plus the `metabase` and `glitchtip` databases for their profiles                                                                          |
 | `migrate`     | always, then exits  | `POSTGRES_USER`, the superuser                         | Creates the databases and the service roles, applies the Drizzle migrations and the grants, and seeds the lookups (`app/scripts/migrate-and-seed.sh`) |
 | `finance-app` | always              | `finance_app`                                          | The web app and its server actions: reads and writes the core tables, and only reads `users` and `audit_log`                                          |
-| `importer`    | always              | `finance_importer`                                     | Imports the files dropped in `./imports/`, one parser per subdirectory; append-only on `transactions` ([importer.md](importer.md))                    |
+| `importer`    | always              | `finance_importer`                                     | Imports the files dropped in `./imports/`, one parser per subdirectory; append-only on `transactions`, and rebuilds the balances they change ([importer.md](importer.md)) |
 | `pg-backup`   | always              | `POSTGRES_USER`                                        | Dumps each configured database to `./backups/` on an interval, and restores ([backups.md](backups.md))                                                |
 | `metabase`    | `bi`                | `finance_bi` for the data, `metabase_user` for its own | Dashboards over the core tables and views, never `users` or `audit_log`                                                                               |
 | `glitchtip`   | `errors`            | `glitchtip`                                            | Collects the app's server errors ([observability.md](observability.md#error-tracking))                                                                |
@@ -118,14 +118,18 @@ flowchart TB
     hash --> seen{{"Already imported<br/>in import_log?"}}
     seen -- "yes" --> noop["Skipped: the same bytes,<br/>under any name"]
     seen -- "no" --> run["parser.process(file, conn, lookups)<br/>inserts transactions"]
-    run -- "succeeds" --> ok["import_log: imported,<br/>with the row count"]
+    run -- "succeeds" --> rebuild["rebuild_account_balance()<br/>for each account the rows name"]
+    rebuild -- "succeeds" --> ok["import_log: imported, with the row count,<br/>committed with the rows and balances"]
+    rebuild -- "an account's lock is busy" --> later["Rolled back, nothing recorded:<br/>the next poll retries it"]
     run -- "raises" --> bad["import_log: failed, with the error:<br/>quarantined until the bytes change<br/>or the importer restarts"]
+    rebuild -- "raises" --> bad
     ok --> beat["Touch the heartbeat file,<br/>which the healthcheck reads"]
     bad --> beat
+    later --> beat
 
     classDef stop fill:#fdf0d5,stroke:#b7791f,color:#3d2a00
     classDef done fill:#e2f3e6,stroke:#2f7d43,color:#0f3d1a
-    class skip,noop,bad stop
+    class skip,noop,bad,later stop
     class ok done
 ```
 
