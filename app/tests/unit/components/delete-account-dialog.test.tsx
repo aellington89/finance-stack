@@ -36,6 +36,18 @@ describe("DeleteAccountDialog", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Everyday");
     expect(dialog).toHaveTextContent("cannot be undone");
+    expect(dialog).not.toHaveTextContent("rates and limits");
+  });
+
+  // Issue #608: the account's rate changes are deleted with it.
+  it("says an account's rates and limits are deleted too, when it has any", async () => {
+    const user = userEvent.setup();
+    render(<DeleteAccountDialog accountId={7} accountName="Everyday" hasRatesAndLimits />);
+
+    await user.click(screen.getByRole("button", { name: "Delete Account" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "This action cannot be undone. Its rates and limits are deleted too."
+    );
   });
 
   it("submits the account id the dialog was given", async () => {

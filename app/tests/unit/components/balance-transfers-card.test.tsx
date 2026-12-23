@@ -193,4 +193,15 @@ describe("BalanceTransfersCard", () => {
     await waitFor(() => expect(deleteAction).toHaveBeenCalledTimes(1));
     expect(deleteAction.mock.calls[0][1].get("balanceTransferId")).toBe("1");
   });
+
+  // The card passes DeleteEntityDialog no focus target, so it keeps Base UI's default.
+  it("returns focus to the row's Delete when a delete is cancelled", async () => {
+    const user = userEvent.setup();
+    renderCard([transfer()]);
+    const remove = screen.getByRole("button", { name: "Delete balance transfer of $6,000.00 from Visa" });
+    await user.click(remove);
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(remove).toHaveFocus());
+  });
 });

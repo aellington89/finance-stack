@@ -21,6 +21,8 @@ import { deleteAccount } from "@/lib/actions/account";
 interface DeleteAccountDialogProps {
   accountId: number;
   accountName: string;
+  /** The account has rate changes, which are deleted with it. */
+  hasRatesAndLimits?: boolean;
 }
 
 const initialState = {
@@ -41,6 +43,7 @@ function DeleteButton() {
 export function DeleteAccountDialog({
   accountId,
   accountName,
+  hasRatesAndLimits = false,
 }: DeleteAccountDialogProps) {
   const [state, formAction] = useActionState(deleteAccount, initialState);
 
@@ -63,6 +66,7 @@ export function DeleteAccountDialog({
           <DialogDescription>
             Are you sure you want to delete <strong>{accountName}</strong>? This
             action cannot be undone.
+            {hasRatesAndLimits && <> Its rates and limits are deleted too.</>}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

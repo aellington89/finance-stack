@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { lastChangeDate } from "@/components/accounts/liability-terms-view";
 import { RatesAndLimitsDialog } from "@/components/accounts/rates-and-limits-dialog";
+import { DeleteEntityDialog } from "@/components/settings/delete-entity-dialog";
 import { todayAsOf } from "@/components/transactions/recurring-schedule-view";
 import type { ActionState } from "@/lib/actions/utils";
 import type { LiabilityTerms, LiabilityTermsChange } from "@/lib/queries/liability-terms";
 import { formatApr, formatCurrency } from "@/lib/format/financial";
 import { formatLongDate } from "@/lib/format/dates";
+
+type Action = (prevState: ActionState, formData: FormData) => Promise<ActionState>;
 
 interface RatesAndLimitsCardProps {
   accountId: number;
@@ -24,17 +27,22 @@ interface RatesAndLimitsCardProps {
   /** The terms in force today and every change, newest first (`getLiabilityTerms()`). */
   terms: LiabilityTerms;
   /** `saveLiabilityTerms`. */
-  saveAction: (prevState: ActionState, formData: FormData) => Promise<ActionState>;
+  saveAction: Action;
+  /** `deleteLiabilityTerms`. */
+  deleteAction: Action;
 }
 
 /** A value as its format writes it. Zero is a value: a 0% APR is set. */
 const shown = (value: number | null, format: (n: number) => string): string =>
   value === null ? "Not set" : format(value);
 
+/** A change as its buttons and the delete's question name it. */
+const changeName = (change: LiabilityTermsChange): string => `change from ${formatLongDate(change.effectiveOn)}`;
+
 /**
  * The account edit page's Rates and limits section (Issue #608), for liability
  * accounts only: the APR and credit limit in force today, and the dated
- * changes behind them (ADR 0011), added and edited in a dialog.
+ * changes behind them (ADR 0011), added, edited and deleted in dialogs.
  */
 export function RatesAndLimitsCard({
   accountId,
@@ -44,9 +52,10 @@ export function RatesAndLimitsCard({
   todayEndsAt,
   terms: { inForce, history },
   saveAction,
+  deleteAction,
 }: RatesAndLimitsCardProps) {
   const addButtonRef = useRef<HTMLButtonElement>(null);
-  // The button that opened the dialog. A refusal's refresh can remove its row
+  // The button that opened a dialog. A refusal's refresh can remove its row
   // while the dialog stays open, and focus then goes to Add a change. The
   // button itself, not Base UI's default of what had focus before: Safari's
   // mouse click doesn't focus a button.
@@ -63,9 +72,12 @@ export function RatesAndLimitsCard({
     openerRef.current = opener;
     setTarget({ change, lastDate: lastChangeDate(todayAsOf(today, todayEndsAt), closedDate) });
   };
-  // Stable, because the dialog's toast effect depends on it.
+  const [deleteTarget, setDeleteTarget] = useState<LiabilityTermsChange | null>(null);
+  // Stable, because each dialog's toast effect depends on it.
   const closeDialog = useCallback((open: boolean) => {
-    if (!open) setTarget(null);
+    if (open) return;
+    setTarget(null);
+    setDeleteTarget(null);
   }, []);
 
   return (
@@ -114,14 +126,27 @@ export function RatesAndLimitsCard({
                         Credit limit {shown(change.creditLimit, formatCurrency)}
                       </div>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={`Edit change from ${formatLongDate(change.effectiveOn)}`}
-                      onClick={(e) => openDialog(e.currentTarget, change)}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Edit ${changeName(change)}`}
+                        onClick={(e) => openDialog(e.currentTarget, change)}
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Delete ${changeName(change)}`}
+                        onClick={(e) => {
+                          openerRef.current = e.currentTarget;
+                          setDeleteTarget(change);
+                        }}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -142,6 +167,22 @@ export function RatesAndLimitsCard({
           lastDate={target.lastDate}
           history={history}
           change={target.change}
+          focusOnClose={focusOnClose}
+        />
+      )}
+
+      {deleteTarget && (
+        <DeleteEntityDialog
+          key={`delete-${deleteTarget.accountTermId}`}
+          open
+          onOpenChange={closeDialog}
+          action={deleteAction}
+          itemId={deleteTarget.accountTermId}
+          itemIdFieldName="accountTermId"
+          itemName={`the ${changeName(deleteTarget)}`}
+          entityLabel="rate change"
+          detail="The change before it, if there is one, then applies from that date."
+          focusAfterDelete={addButtonRef}
           focusOnClose={focusOnClose}
         />
       )}

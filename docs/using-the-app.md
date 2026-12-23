@@ -87,6 +87,10 @@ Change an account's details, close one you no longer use, or remove one you adde
   uses. An account opened with a non-zero **Initial Balance** has its opening transaction, so
   close it instead.
 - A deleted account can't be restored.
+- An account with rates and limits can't change to a type outside the liability categories
+  until they're deleted. Its opened date can't be after its first change, and its closed date
+  can't be before its last.
+- Deleting an account deletes its rates and limits.
 - Account pickers list open accounts only. A transaction or recurring transaction on a closed
   account keeps it when you edit it.
 
@@ -390,6 +394,34 @@ Follow a card's promotional balance to see whether it'll be paid off before the 
 - Correcting the posting corrects the transfer, since its amount and dates come from the
   transaction.
 
+## Record a card's or loan's rates and limits
+
+Keep an account's APR and credit limit, with the dates they changed, so its history is there
+alongside today's terms.
+
+1. Select **Accounts** in the sidebar, then the card's or loan's name.
+2. On **Rates and limits**, select **Add a change**.
+3. Set **Effective from** to the date the change took effect.
+4. Fill in **APR (%)**, **Credit limit**, or both, and select **Add**.
+5. To correct a change, select the pencil button beside it, then **Save Changes**.
+6. To remove one, select the trash button beside it, then **Delete** to confirm. The change
+   before it, if there is one, then applies from that date.
+
+**Tips**
+
+- Add older changes from old statements, in any order.
+- A new change starts with the values in force on its date, so change only what's different.
+
+**Good to know**
+
+- Only liability accounts have **Rates and limits**.
+- A change applies from its date until the next one, so enter old rates with the date they
+  started.
+- A change can't be dated before the account's opened date, after its closed date, or after
+  today.
+- Clearing a value means it isn't set from that date.
+- Two changes can't share a date: edit the one that's there.
+
 ## Manage categories and account types
 
 Add your own transaction categories and account types, so your transactions and accounts are
@@ -414,6 +446,8 @@ grouped the way you think about them.
 - Rows with a padlock ship with the app and can't be changed or deleted, because the dashboard
   counts on them.
 - A category, type, or account type that's in use can't be deleted.
+- An account type can't move out of the liability categories while any of its accounts has
+  rates and limits.
 
 ## Check which version you're running
 

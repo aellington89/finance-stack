@@ -293,7 +293,7 @@ No row means no total is in force. For another month, replace each `CURRENT_DATE
 
 Decision record: [0011](decisions/0011-liability-rates-and-limits-are-dated-changes-and-fixed-loan-terms-are-account-columns.md), why a liability's rate and limit are kept as dated changes.
 
-A credit card's APR moves with the prime rate and its limit is raised, so a past date range judged by today's terms would report a cost the debt never had (Issue #597, part of #110). `account_terms` holds **changes** to a liability account's terms, each with the date it took effect, and each row restates the whole set in force from that date. `saveLiabilityTerms()` and `deleteLiabilityTerms()` in [`lib/actions/liability-terms.ts`](../app/lib/actions/liability-terms.ts) write it, and the **Rates and limits** card that users see comes with #608; until then nothing calls the actions.
+A credit card's APR moves with the prime rate and its limit is raised, so a past date range judged by today's terms would report a cost the debt never had (Issue #597, part of #110). `account_terms` holds **changes** to a liability account's terms, each with the date it took effect, and each row restates the whole set in force from that date. `saveLiabilityTerms()` and `deleteLiabilityTerms()` in [`lib/actions/liability-terms.ts`](../app/lib/actions/liability-terms.ts) write it, from the **Rates and limits** card on a liability account's edit page ([`components/accounts/rates-and-limits-card.tsx`](../app/components/accounts/rates-and-limits-card.tsx), Issue #608).
 
 | Column | Holds |
 |---|---|

@@ -43,7 +43,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       test per line of code, and a page with a card and dialogs about one. Estimated that way,
       #543 planned 500 and 400 lines and shipped 497 and 404, #554 planned 500, 900 and 950
       and shipped 615 (besides the generated snapshot), 1,027 and 966, and #555 planned 390 and
-      445 and shipped 387 and 484. A part that adds a new
+      445 and shipped 387 and 484. A card or dialog with a case for each refusal, field, and
+      focus target runs about one and a half: #608 planned 340, 390, 240, 290 and 280 and
+      shipped 289, 543, 300, 426 and 369. A part that adds a new
       keyboard-operable control counts it on its own, with its focus tests, at about 350:
       #544's Part 2 mirrored #558's 404, planned 420, and opened at 590 (the nav and its test
       were 338) before review's focus fix took it to 807. A part whose criteria are lock,
@@ -67,7 +69,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       budget.", PR #574). The same goes for what a test suite needs to run: #394's Part 3 added
       `test_balance_rebuild.py` to docs/testing.md's table, while the prose under it still said
       the admin URL was optional, so following it gave a green run that skipped the new tests
-      (PR #590).
+      (PR #590). A rule stated in code comments is found by searching the repository for the
+      function that holds it, and for the issue's number: #608's list of statements going false
+      missed the comment in `app/drizzle/schema.ts`, three lines of docs/project-structure.md, and
+      the guide's line in both docs indexes.
 
 ## Definition of Done additions
 
@@ -92,6 +97,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 - Migrations come from `npm run db:generate` (docs/schema-changes.md), and the release's
   `**Migration:**` marker tells the truth about rollback.
 - Every mutation writes the audit log (docs/audit-log.md).
+- A delete's confirmation names what goes with it. When users can first enter rows that a parent's
+  delete cascades to, the parent's dialog says so (`hasRatesAndLimits` in
+  `delete-account-dialog.tsx`, PR #634, where the spec had only the guide say it).
 
 ### Security
 
@@ -106,6 +114,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   form. One that checks only the prefill passes with a field unwired (`budget-dialog.test.tsx`,
   PR #547). So does one that changes only the fields a fix touches: #614's first tests passed with
   the amount, opened date, and liquidity wired to post their saved values (PR #622).
+- A form's refusal is tested on every field that can have an error: what was typed is posted, not
+  dropped, with the message under the field, `aria-invalid`, the accessible description, and no
+  alert. A dialog that shows an alert only for a message no field shows hides the refusal when a
+  field is unwired: removing the credit limit's error passed all 15 tests
+  (`rates-and-limits-dialog.test.tsx`, PR #621).
 - A test of a date window has a row that starts inside the window, not on its first day: a
   yearly cap from March, with January spending. While every fixture starts on the window's
   first day, a window that starts at the row's own date passes too (`budgets.test.ts`, PR #557).
@@ -141,6 +154,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   remove the control that opened the dialog, or the row it acts on. PR #547 and PR #566 were
   found dropping focus to `<body>` in review, after specs that named the Tab order but not where
   focus goes after a press, and PR #572 after a refusal, which its spec didn't name.
+- A test of where a canceled dialog returns focus also opens it with `fireEvent.click`, with
+  another control focused first. Like Safari's mouse click, that doesn't focus the button, while
+  `user.click` does, so only it shows a dialog that returns focus to whatever had it before
+  (`rates-and-limits-card.test.tsx`, PR #630; the Budget tab's five dialogs, #631).
 
 ## Testing
 
