@@ -87,8 +87,10 @@ with the shared dev process (Dev process, below).
   acts only when the pressed control is gone, as Safari's mouse click doesn't focus a link
   (`budget-month-nav.tsx`, PR #566). A refused save revalidates the page too (`runChange()`),
   which can remove the opener under its open dialog, so a row dialog's `finalFocus` is a function:
-  the default while the opener `isConnected`, else one that stays (`focusOnClose`, PR #572). A
-  refusal that would turn the page into a 404, message and all, doesn't (`saveLiabilityTerms`).
+  the opener while it `isConnected`, else one that stays (`focusOnClose` in
+  `rates-and-limits-card.tsx`, #608; the Budget tab's returns Base UI's default, what had focus
+  before, which isn't the opener after a Safari mouse click). A refusal that would turn the page
+  into a 404, message and all, doesn't (`saveLiabilityTerms`).
 - A dialog reads what its save depends on (create or update, the month) when it opens, not from
   live props: the revalidation after a refusal can turn the month under it, and a second press
   saves into the next one (`saveTarget` and `stopMonth` in `budget-total-card.tsx`, PR #572).
