@@ -159,11 +159,12 @@ describe("getDebtPositions()", () => {
     expect(await positions("2020-07-01")).toMatchObject([{ accountName: `${PREFIX} Later` }]);
   });
 
-  it("reads today's balance and terms with no end date", CROSSES_MIDNIGHT, async () => {
-    const { rows } = await db.execute<{ today: string; yesterday: string }>(
-      sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday`
+  it("reads the latest balance and today's terms with no end date", CROSSES_MIDNIGHT, async () => {
+    const { rows } = await db.execute<{ today: string; yesterday: string; tomorrow: string }>(
+      sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday,
+                 (CURRENT_DATE + 1)::text AS tomorrow`
     );
-    const [{ today, yesterday }] = rows;
+    const [{ today, yesterday, tomorrow }] = rows;
     const card = await createAccount("Card", {
       ledger: [["2020-01-10", "-500.00"], [today, "-20.00"]],
       terms: [
@@ -204,5 +205,9 @@ describe("getDebtPositions()", () => {
       // As of today, not the day of the balance it was read from.
       expect.objectContaining({ accountId: noRowToday, balance: -75, asOf: today }),
     ]);
+
+    // An end date needs a row on that day, not an earlier one.
+    expect(await positions(today)).toEqual([expect.objectContaining({ accountId: card })]);
+    expect(await positions(tomorrow)).toEqual([]);
   });
 });
