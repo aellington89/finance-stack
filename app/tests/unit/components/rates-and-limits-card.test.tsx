@@ -1,13 +1,60 @@
-import { describe, it, expect } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { useCallback, useState, type ComponentProps } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { RatesAndLimitsCard } from "@/components/accounts/rates-and-limits-card";
-import type { LiabilityTerms } from "@/lib/queries/liability-terms";
+import type { ActionState } from "@/lib/actions/utils";
+import type { LiabilityTerms, LiabilityTermsChange } from "@/lib/queries/liability-terms";
 
 // Issue #608. All figures synthetic.
 
+const toastError = vi.fn();
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: (m: string) => toastError(m) } }));
+
 const EMPTY_TEXT = "No rates or limits yet. Add the APR and, for a card or line of credit, its limit.";
 
-const renderCard = (terms: LiabilityTerms) => render(<RatesAndLimitsCard terms={terms} />);
+type CardProps = ComponentProps<typeof RatesAndLimitsCard>;
+
+const SAVED: ActionState = { success: true, errors: {}, message: "Rate change saved" };
+const REFUSED: ActionState = { success: false, errors: {}, message: "This change was removed." };
+
+// The day the page read, and the instant it ends; the tests run an hour before
+// it unless they move the clock.
+const TODAY_ENDS_AT = Date.UTC(2026, 11, 22);
+
+const NO_TERMS: LiabilityTerms = { inForce: null, history: [] };
+
+const PAGE: Omit<CardProps, "saveAction"> = {
+  accountId: 7,
+  openedDate: "2019-04-02",
+  closedDate: null,
+  today: "2026-12-21",
+  todayEndsAt: TODAY_ENDS_AT,
+  terms: NO_TERMS,
+};
+
+/** The card on its page: a save's result arrives with the props its refresh brings, as Next commits them. */
+function Page({ saveAction, refreshed, ...props }: CardProps & { refreshed: Partial<CardProps> }) {
+  const [fresh, setFresh] = useState<Partial<CardProps>>({});
+  const save = useCallback<CardProps["saveAction"]>(
+    (prev, formData) => {
+      setFresh(refreshed);
+      return saveAction(prev, formData);
+    },
+    [saveAction, refreshed]
+  );
+  return <RatesAndLimitsCard {...props} {...fresh} saveAction={save} />;
+}
+
+function renderPage(props: Partial<CardProps> = {}, result = SAVED, refreshed: Partial<CardProps> = {}) {
+  // A new object each time, as a server action's reply is: React skips an identical state.
+  const saveAction = vi.fn<CardProps["saveAction"]>(async () => ({ ...result }));
+  const page = () => <Page {...PAGE} {...props} saveAction={saveAction} refreshed={refreshed} />;
+  const { rerender } = render(page());
+  return { saveAction, rerender: () => rerender(page()) };
+}
+
+const renderCard = (terms: LiabilityTerms) => renderPage({ terms });
 
 /** Each term in force, by its label, as the card writes it. */
 const inForceShown = () =>
@@ -85,8 +132,186 @@ describe("RatesAndLimitsCard", () => {
     renderCard({ inForce: null, history: [] });
 
     expect(screen.getByText(EMPTY_TEXT)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a change" })).toBeInTheDocument();
     expect(screen.queryByText("In force today")).not.toBeInTheDocument();
     expect(screen.queryByRole("term")).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+});
+
+describe("RatesAndLimitsCard's change dialog", () => {
+  const newest: LiabilityTermsChange = { accountTermId: 12, effectiveOn: "2020-08-14", apr: 24.125, creditLimit: 7500.5 };
+  const older: LiabilityTermsChange = { accountTermId: 10, effectiveOn: "2020-05-09", apr: 21.99, creditLimit: 5000 };
+  const termsOf = (...history: LiabilityTermsChange[]): LiabilityTerms => ({ inForce: history[0] ?? null, history });
+
+  const ADD = "Add a change";
+  const EDIT_NEWEST = "Edit change from Aug 14, 2020";
+  const EDIT_OLDER = "Edit change from May 9, 2020";
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  /** Presses a button of the card and returns the dialog it opens. */
+  async function open(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(button(name));
+    return within(await screen.findByRole("dialog", { name: name === ADD ? "Add a change" : "Edit change" }));
+  }
+
+  const posted = (action: ReturnType<typeof renderPage>["saveAction"], call = 0) =>
+    Object.fromEntries(action.mock.calls[call][1].entries());
+
+  beforeEach(() => {
+    toastError.mockClear();
+    const realNow = Date.now.bind(Date);
+    const shift = realNow() - (TODAY_ENDS_AT - 3_600_000);
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() - shift);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("adds a change to the account from today, prefilled from the history (AC3)", async () => {
+    const user = userEvent.setup();
+    const { saveAction } = renderPage({ terms: termsOf(newest, older) });
+    const dialog = await open(user, ADD);
+
+    const date = dialog.getByLabelText("Effective from *");
+    expect(date).toHaveAttribute("min", "2019-04-02");
+    expect(date).toHaveAttribute("max", "2026-12-21");
+    await user.click(dialog.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(saveAction).toHaveBeenCalledTimes(1));
+    expect(posted(saveAction)).toEqual({
+      accountId: "7",
+      effectiveOn: "2026-12-21",
+      apr: "24.125",
+      creditLimit: "7500.50",
+    });
+  });
+
+  it.each([
+    ["the closed date, on an account closed before today", { closedDate: "2025-08-31" }, -1, "2025-08-31"],
+    ["the next day, once the day the page read has ended", {}, 60_000, "2026-12-22"],
+  ])("starts a new change on %s (AC3)", async (_, props, sinceMidnight, date) => {
+    vi.spyOn(Date, "now").mockReturnValue(TODAY_ENDS_AT + sinceMidnight);
+    renderPage(props);
+    const dialog = await open(userEvent.setup(), ADD);
+
+    expect(dialog.getByLabelText("Effective from *")).toHaveValue(date);
+    expect(dialog.getByLabelText("Effective from *")).toHaveAttribute("max", date);
+  });
+
+  it("edits the row whose button was pressed, posting every field (AC5)", async () => {
+    const user = userEvent.setup();
+    const { saveAction } = renderPage({ terms: termsOf(newest, older) });
+    const dialog = await open(user, EDIT_OLDER);
+
+    const fields = [
+      ["Effective from *", "2020-05-09", "2020-06-01"],
+      ["APR (%)", "21.99", "22.74"],
+      ["Credit limit", "5000.00", "6200.50"],
+    ];
+    for (const [label, value, text] of fields) {
+      const field = dialog.getByLabelText(label);
+      expect(field).toHaveValue(value);
+      await user.clear(field);
+      await user.type(field, text);
+    }
+    await user.click(dialog.getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(saveAction).toHaveBeenCalledTimes(1));
+    expect(posted(saveAction)).toEqual({
+      accountId: "7",
+      loadedTermId: "10",
+      effectiveOn: "2020-06-01",
+      apr: "22.74",
+      creditLimit: "6200.50",
+    });
+  });
+
+  it("saves again to the change it opened on, once a refusal's refresh drops the row and brings a new day (AC6)", async () => {
+    const user = userEvent.setup();
+    const { saveAction, rerender } = renderPage({ terms: termsOf(newest, older) }, REFUSED, {
+      terms: termsOf(newest),
+      today: "2026-12-22",
+      todayEndsAt: TODAY_ENDS_AT + 86_400_000,
+    });
+    const dialog = await open(user, EDIT_OLDER);
+    await user.click(dialog.getByRole("button", { name: "Save Changes" }));
+    expect(await dialog.findByRole("alert")).toHaveTextContent(REFUSED.message);
+    expect(screen.queryByText("May 9, 2020")).not.toBeInTheDocument();
+
+    // A later render of the page doesn't toast the refusal again.
+    rerender();
+    expect(toastError).toHaveBeenCalledTimes(1);
+
+    expect(dialog.getByLabelText("Effective from *")).toHaveAttribute("max", "2026-12-21");
+    await user.click(dialog.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(saveAction).toHaveBeenCalledTimes(2));
+    expect(posted(saveAction, 1)).toEqual(posted(saveAction, 0));
+    expect(posted(saveAction, 1).loadedTermId).toBe("10");
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
+  });
+
+  // `result` is the save's, or null to cancel without one. A refused dialog is
+  // then cancelled; a saved one closes itself.
+  it.each([
+    { when: "an add is cancelled", from: [newest], press: ADD, result: null, to: [newest], focus: ADD },
+    { when: "the first change is added", from: [], press: ADD, result: SAVED, to: [older], focus: ADD },
+    { when: "an edit is cancelled", from: [newest, older], press: EDIT_OLDER, result: null, to: [], focus: EDIT_OLDER },
+    {
+      when: "an edit's new date moves its row",
+      from: [newest, older],
+      press: EDIT_NEWEST,
+      result: SAVED,
+      to: [older, { ...newest, effectiveOn: "2020-03-17" }],
+      focus: "Edit change from Mar 17, 2020",
+    },
+    {
+      when: "a refused edit is closed with its row still there",
+      from: [newest, older],
+      press: EDIT_OLDER,
+      result: REFUSED,
+      to: [newest, older],
+      focus: EDIT_OLDER,
+    },
+    {
+      when: "a refused edit is closed with its row gone",
+      from: [newest, older],
+      press: EDIT_OLDER,
+      result: REFUSED,
+      to: [newest],
+      focus: ADD,
+    },
+    {
+      when: "a refused edit is closed with every row gone",
+      from: [older],
+      press: EDIT_OLDER,
+      result: REFUSED,
+      to: [],
+      focus: ADD,
+    },
+  ])("focuses $focus when $when (AC6)", async ({ from, press, result, to, focus }) => {
+    const user = userEvent.setup();
+    renderPage({ terms: termsOf(...from) }, result ?? SAVED, { terms: termsOf(...to) });
+    const dialog = await open(user, press);
+
+    if (result) await user.click(dialog.getByRole("button", { name: /^(Add|Save Changes)$/ }));
+    if (result === REFUSED) await dialog.findByRole("alert");
+    if (!result?.success) await user.click(dialog.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(button(focus)).toHaveFocus());
+  });
+
+  // Safari's mouse click doesn't focus a button, so what had focus before the
+  // dialog isn't always what opened it. fireEvent's click doesn't focus either.
+  it("focuses the button that opened the dialog, not the one focused before it (AC6)", async () => {
+    renderPage({ terms: termsOf(newest, older) });
+    button(ADD).focus();
+    fireEvent.click(button(EDIT_OLDER));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.setup().click(dialog.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(button(EDIT_OLDER)).toHaveFocus());
   });
 });
