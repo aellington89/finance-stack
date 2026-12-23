@@ -153,6 +153,15 @@ with `toHaveClass`, which matches whole class names. A substring check such as
 `className.toContain("grid-cols-2")` also matches `@md:grid-cols-2`, so it
 cannot assert that a class is absent.
 
+**A component that no page renders yet is checked in a temporary mount.** When an
+issue's parts build a component before the part that puts it on a page, mount it
+on that page, uncommitted, with its real action, and drive it in a browser.
+[Issue #608](https://github.com/aellington89/finance-stack/issues/608)'s parts did
+this, and it showed what jsdom can't: a 13-digit limit cut off inside its input
+when two fields sat side by side
+([PR #621](https://github.com/aellington89/finance-stack/pull/621)). Remove the
+mount and the rows it wrote before committing.
+
 **Server rendering and hydration are in reach, and a `useSyncExternalStore`
 hook needs both** ([Issue #193](https://github.com/aellington89/finance-stack/issues/193)).
 `renderToString` from `react-dom/server` produces the HTML a server would send,
