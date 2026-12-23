@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { inArray, like, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accountBalanceHistory, accounts, accountTerms, transactions } from "@/drizzle/schema";
 import { EXPENSE_TYPE } from "@/lib/constants/reference-ids";
@@ -180,6 +180,18 @@ describe("getDebtPositions()", () => {
       SELECT MAX(balance_date)::text AS day FROM account_balance_history WHERE account_id = ${closed}
     `);
     expect(lastBalance.rows).toEqual([{ day: yesterday }]);
+    // Open, but not carried forward yet: its latest row is yesterday's too.
+    const noRowToday = await createAccount("No row today", { ledger: [["2020-01-10", "-75.00"]] });
+    const removed = await db
+      .delete(accountBalanceHistory)
+      .where(
+        and(
+          eq(accountBalanceHistory.accountId, noRowToday),
+          eq(accountBalanceHistory.balanceDate, today)
+        )
+      )
+      .returning({ day: accountBalanceHistory.balanceDate });
+    expect(removed).toEqual([{ day: today }]);
 
     expect(await positions()).toEqual([
       expect.objectContaining({
@@ -189,6 +201,8 @@ describe("getDebtPositions()", () => {
         creditLimit: 4500,
         asOf: today,
       }),
+      // As of today, not the day of the balance it was read from.
+      expect.objectContaining({ accountId: noRowToday, balance: -75, asOf: today }),
     ]);
   });
 });
