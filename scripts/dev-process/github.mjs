@@ -1,5 +1,6 @@
-// Calls GitHub's REST API for the scripts that run in a repository's workflows (triage.mjs and
-// check-pr.mjs). $GITHUB_API_URL, which GitHub Actions sets, points it at another host.
+// Calls GitHub's REST API for the scripts that run in a repository's workflows (triage.mjs,
+// check-pr.mjs, and record-merge.mjs). $GITHUB_API_URL, which GitHub Actions sets, points it at
+// another host.
 
 import { execFileSync } from 'node:child_process'
 

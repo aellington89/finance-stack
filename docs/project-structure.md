@@ -312,7 +312,7 @@ finance-stack/
 ├── .github/workflows/deploy-smoke.yml   # CI: deploy.sh from a packed bundle — install, refresh, failed upgrade → rollback, refusals (#228, #347)
 ├── .github/workflows/pr-standards.yml   # CI: PR title and description check, synced from the shared dev process with the issue forms and PR template
 ├── .github/workflows/secret-scan.yml   # CI: gitleaks over what's pushed, and over the full history weekly (#181)
-├── .github/workflows/                  # Also synced from the shared dev process: claude.yml, claude-review.yml, labels.yml, triage.yml
+├── .github/workflows/                  # Also synced from the shared dev process: claude.yml, claude-review.yml, delivery-plan.yml, labels.yml, triage.yml
 ├── .dev-process.json                   # Which shared dev process files are synced here, and their version (docs/PROCESS.md)
 ├── .vscode/extensions.json              # Recommended VS Code extensions for this project
 ├── caddy/
@@ -340,5 +340,5 @@ finance-stack/
     ├── test-env-file-get.sh                 # deploy-smoke.yml: deploy.sh reads .env values the way Compose does (#485)
     ├── check-trivy-suppressions.sh          # CI report: .trivyignore entries that no longer match a finding (#291) — never fails the build
     ├── verify-db-roles.sh                   # Grant matrix + behavioral privilege check per role (#130) — baked into finance-migrate
-    └── dev-process/                         # Synced from the shared dev process: check-pr.mjs, check-process.mjs, and release.mjs, the version calculator
+    └── dev-process/                         # Synced from the shared dev process: check-pr.mjs, check-process.mjs, record-merge.mjs, and release.mjs, the version calculator
 ```
