@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-22
+
 **Migration:** backward-compatible
+
+This release adds a record of each card's and loan's APR and credit limit, and imported transactions now update balances by themselves. Upgrading adds the `account_terms` table and the balance rebuild's database functions, and your data is upgraded automatically: `./deploy.sh 1.9.0` takes a fresh backup into `backups/` before it migrates, and prints its path ([Upgrading](docs/deployment.md#upgrading)). On a stack run from source, take one first with `docker compose exec pg-backup /scripts/backup.sh`. Upgrading doesn't rebuild balances for files imported before it, so if you've imported any since you last ran `init-script`, run `docker compose --profile init run --rm init-script` once afterwards. Rolling back is re-pinning 1.8.0: it runs on the new schema and doesn't read the new table. On 1.8.0, an import needs `init-script` again before balances show it, and deleting an account removes its rates and limits without saying so.
 
 ### Added
 
@@ -983,7 +987,8 @@ This release adds budgets to Personal Accounting → Budget. Upgrading adds two 
 
 - Unified, persistent sidebar navigation (shadcn Sidebar) connecting all application sections, with a Next.js route-group split for the landing page vs. the app shell ([Issue #77](https://github.com/aellington89/finance-stack/issues/77)).
 
-[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/aellington89/finance-stack/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/aellington89/finance-stack/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/aellington89/finance-stack/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/aellington89/finance-stack/compare/v1.6.0...v1.7.0
