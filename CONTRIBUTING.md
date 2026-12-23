@@ -68,10 +68,25 @@ what lands on `master`.
 
 ## CI gates
 
-CI runs on every push to `master` and on all PRs. There are five gates
-that can fail a build before lint and tests even run, plus an image-scan gate
-and an end-to-end gate that each run in a parallel job; all are fast to satisfy
+CI runs on every push to `master` and on all PRs. Most of the gates below run in
+the `ci` job, and can fail a build before lint and tests even run. Deploy-bundle
+parity and the image scan run in the parallel `image` job, the end-to-end suite
+in `e2e`, and the deploy smoke in a workflow of its own. All are fast to satisfy
 locally:
+
+### Dev process check
+
+The first step in `ci`. Fails if a file synced from the shared dev process (the
+ones `.dev-process.json` lists) was edited here, or if `CLAUDE.md`,
+`docs/PROCESS.md` or `CHANGELOG.md` lacks a part the process reads.
+
+**Fix:** undo the edit to a synced file and make it in `dev_process` instead
+([docs/PROCESS.md](docs/PROCESS.md)), or add the part it names. From the
+repository root:
+
+```sh
+node scripts/dev-process/check-process.mjs
+```
 
 ### Schema-drift gate
 
@@ -597,9 +612,10 @@ since [Issue #296](https://github.com/aellington89/finance-stack/issues/296) the
 41 files under `components/` are covered by the jsdom one.
 
 `test:e2e` is the money-path gate added by
-[Issue #141](https://github.com/aellington89/finance-stack/issues/141): one
-Playwright spec that signs in, creates an account, posts a transaction and
-asserts the dashboard Net Worth KPI moved by exactly that amount. It is a
+[Issue #141](https://github.com/aellington89/finance-stack/issues/141): its main
+Playwright spec signs in, creates an account, posts a transaction and asserts
+the dashboard Net Worth KPI moved by exactly that amount, and a few more check
+[what only a browser can show](docs/testing.md#the-exceptions). It is a
 separate job because it needs a Next build and a browser the database gates have
 no use for. It reports **no coverage** and is not meant to — `app/(app)/**` is
 out of the vitest denominator precisely because this suite is what covers it.
@@ -660,7 +676,7 @@ weekly:
 | `npm` | `app/package.json` |
 | `pip` | `importer/requirements.txt`, `importer/requirements-dev.txt` |
 | `docker` | base images in `app/Dockerfile`, `importer/Dockerfile`, `scripts/Dockerfile` (one entry per directory) |
-| `docker-compose` | service images in `docker-compose.yml` (`postgres`, `metabase`) |
+| `docker-compose` | service images in `docker-compose.yml`; make the same bump in `deploy/compose.yml` by hand |
 | `github-actions` | workflow actions (SHA pins) |
 
 Two things to know when reviewing these:
