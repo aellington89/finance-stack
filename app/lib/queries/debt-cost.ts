@@ -1,0 +1,83 @@
+import { cache } from "react";
+import { sql } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { balanceRowPerAccount, valueList } from "@/lib/queries/_aggregates";
+import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
+import { termsInForceOn } from "@/lib/queries/liability-terms";
+
+// What the debt costs and how much credit is in use (Issue #598): the reads
+// behind the Liabilities drilldown's figures. The math is in debt-metrics.ts.
+
+const LIABILITY_IDS = valueList(LIABILITY_CATEGORY_IDS);
+
+const num = (v: string | null): number | null => (v === null ? null : parseFloat(v));
+
+/** An open liability account on the as-of date: its balance and its terms in force. */
+export interface DebtPosition {
+  accountId: number;
+  accountName: string;
+  /** Current or non-current liability: an account_type_category_id. */
+  categoryId: number;
+  /** Ledger sign: negative is owed, positive is a card in credit. */
+  balance: number;
+  /** A percentage; `null` is not set. */
+  statedApr: number | null;
+  /** In dollars; `null` is not set. */
+  creditLimit: number | null;
+  /** `YYYY-MM-DD`, the same on every row. From Postgres, so "today" is its own. */
+  asOf: string;
+}
+
+/**
+ * Every liability account open on `dateTo` (or today), by account id. One that
+ * has no balance on `dateTo`, because it opened later, isn't listed.
+ *
+ * One statement reads the balances and the terms, so the two are always as of
+ * the same day. React's `cache` shares one run between the figures that need
+ * it within a request. As with getActiveTransferBalances(), callers pass
+ * `dateTo` even when it is undefined, since `f()` and `f(undefined)` would be
+ * two entries.
+ */
+export const getDebtPositions = cache(
+  async (dateTo: string | undefined): Promise<DebtPosition[]> => {
+    const asOfExpr = dateTo ? sql`${dateTo}::date` : sql`CURRENT_DATE`;
+
+    // The closed-account filter matters without a `dateTo`: a closed account's
+    // latest balance is from the day before it closed.
+    const result = await db.execute<{
+      account_id: number;
+      account_name: string;
+      category_id: number;
+      balance: string;
+      apr: string | null;
+      credit_limit: string | null;
+      as_of: string;
+    }>(sql`
+      SELECT
+        a.account_id,
+        a.account_name,
+        at.account_type_category_id AS category_id,
+        abh.cumulative_balance AS balance,
+        t.apr,
+        t.credit_limit,
+        (${asOfExpr})::text AS as_of
+      FROM accounts a
+      JOIN account_types at ON at.account_type_id = a.account_type_id
+      ${balanceRowPerAccount(dateTo)}
+      LEFT JOIN ${termsInForceOn(asOfExpr)} t ON t.account_id = a.account_id
+      WHERE at.account_type_category_id IN (${LIABILITY_IDS})
+        AND (a.closed_date IS NULL OR a.closed_date > ${asOfExpr})
+      ORDER BY a.account_id
+    `);
+
+    return result.rows.map((r) => ({
+      accountId: r.account_id,
+      accountName: r.account_name,
+      categoryId: r.category_id,
+      balance: parseFloat(r.balance),
+      statedApr: num(r.apr),
+      creditLimit: num(r.credit_limit),
+      asOf: r.as_of,
+    }));
+  }
+);

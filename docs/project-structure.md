@@ -232,6 +232,7 @@ finance-stack/
 │   │   ├── queries/liabilities-drilldown.ts # Liabilities drill-down queries (allocation, performance, decomposition, debt service, waterfall)
 │   │   ├── queries/balance-transfers.ts  # Active balance transfers and what's left on each (request-cached); the edit page's list and picker candidates (#417, #427)
 │   │   ├── queries/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status; unit-tested (#417, #427)
+│   │   ├── queries/debt-cost.ts          # getDebtPositions(): each open liability's balance, APR and credit limit on the as-of date (request-cached) (#598)
 │   │   ├── queries/debt-metrics.ts       # Pure debt cost math: debt by APR under the promo rule, weighted APR, monthly interest, APR bands, effective APR; unit-tested (#598)
 │   │   ├── queries/liability-categories.ts # Pinned transaction_category_ids for debt payments and interest expense
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
