@@ -159,6 +159,16 @@ describe("getDebtPositions()", () => {
     expect(await positions("2020-07-01")).toMatchObject([{ accountName: `${PREFIX} Later` }]);
   });
 
+  it("leaves out an account from its closed date, even with balances after it", async () => {
+    const card = await createAccount("Closed later", { ledger: [["2020-01-10", "-60.00"]] });
+    expect(await positions(AS_OF)).toMatchObject([{ accountId: card }]);
+
+    // As the account form saves it: the balances aren't rebuilt.
+    await db.update(accounts).set({ closedDate: AS_OF }).where(eq(accounts.accountId, card));
+    expect(await positions("2020-06-29")).toMatchObject([{ accountId: card }]);
+    expect(await positions(AS_OF)).toEqual([]);
+  });
+
   it("reads the latest balance and today's terms with no end date", CROSSES_MIDNIGHT, async () => {
     const { rows } = await db.execute<{ today: string; yesterday: string; tomorrow: string }>(
       sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday,

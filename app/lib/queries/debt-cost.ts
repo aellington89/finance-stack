@@ -31,11 +31,11 @@ export interface DebtPosition {
 /**
  * Every liability account open on `dateTo` (or today) that has a balance to
  * read, by account id. With `dateTo`, that is a balance row on that very day, so
- * a range that ends in the future lists no accounts, and one that ends today or
- * a few days ago can leave out an account whose closed date is still ahead,
- * which isn't carried forward (#641). Without it, the account's latest row
- * counts, whatever its day. An empty list can therefore mean "no balances on
- * that day", not only "no open liabilities". Today's rows come from
+ * a range that ends in the future lists no accounts, and one that ends after the
+ * account's last rebuild can leave out an account that was given a closed date
+ * in advance, which isn't carried forward (#641). Without it, the account's
+ * latest row counts, whatever its day. An empty list can therefore mean "no
+ * balances on that day", not only "no open liabilities". Today's rows come from
  * ensureTodayBalances(), so a page awaits that first.
  *
  * The rows can start after the account's opened date: a new card gets its first
@@ -52,8 +52,9 @@ export const getDebtPositions = cache(
   async (dateTo: string | undefined): Promise<DebtPosition[]> => {
     const asOfExpr = dateTo ? sql`${dateTo}::date` : sql`CURRENT_DATE`;
 
-    // The closed-account filter matters without a `dateTo`: a closed account's
-    // latest balance is from the day before it closed.
+    // The closed-account filter matters with and without a `dateTo`. Closing an
+    // account doesn't rebuild its balances, so its rows can run past its closed
+    // date, and without a `dateTo` its latest row counts, however old.
     const result = await db.execute<{
       account_id: number;
       account_name: string;
