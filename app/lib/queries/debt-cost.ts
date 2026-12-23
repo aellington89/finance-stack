@@ -29,8 +29,10 @@ export interface DebtPosition {
 }
 
 /**
- * Every liability account open on `dateTo` (or today), by account id. One that
- * has no balance on `dateTo`, because it opened later, isn't listed.
+ * Every liability account open on `dateTo` (or today) that has a balance row by
+ * then, by account id. Those rows can start after the account's opened date: a
+ * new card gets its first with its first transaction, or the first time the
+ * dashboard loads. Before that it isn't listed, and nor is its limit.
  *
  * One statement reads the balances and the terms, so the two are always as of
  * the same day. React's `cache` shares one run between the figures that need

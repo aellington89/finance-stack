@@ -23,6 +23,9 @@ const CATEGORY = 1; // transaction_categories row guaranteed by vitest-setup.ts
 const PREFIX = "Debt Cost Test";
 const AS_OF = "2020-06-30";
 
+/** For a test that reads today: a run that crosses midnight UTC can see two days. */
+const CROSSES_MIDNIGHT = { retry: 1 };
+
 /** This suite's rows, a killed run's included, and every account's terms. */
 async function clear() {
   // Nothing seeds account_terms, so a row here is a killed run's or a dev server's.
@@ -156,7 +159,7 @@ describe("getDebtPositions()", () => {
     expect(await positions("2020-07-01")).toMatchObject([{ accountName: `${PREFIX} Later` }]);
   });
 
-  it("reads today's balance and terms with no end date", async () => {
+  it("reads today's balance and terms with no end date", CROSSES_MIDNIGHT, async () => {
     const { rows } = await db.execute<{ today: string; yesterday: string }>(
       sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday`
     );
