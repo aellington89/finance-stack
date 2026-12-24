@@ -38,7 +38,7 @@ export function CreditLinesCard({ lines }: CreditLinesCardProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Cards and lines</CardTitle>
+        <CardTitle className="text-sm font-medium">Cards and lines</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
         {current.length > 0 && <GaugeList lines={current} />}
