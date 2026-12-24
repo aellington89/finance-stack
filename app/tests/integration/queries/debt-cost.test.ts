@@ -72,6 +72,7 @@ async function createAccount(
   name: string,
   fields: {
     typeId?: number;
+    openedDate?: string;
     closedDate?: string;
     ledger: [date: string, amount: string, categoryId?: number][];
     terms?: [effectiveOn: string, apr: string | null, creditLimit: string | null][];
@@ -82,6 +83,7 @@ async function createAccount(
     .values({
       accountName: `${PREFIX} ${name}`,
       accountTypeId: fields.typeId ?? TYPE_CREDIT_CARD,
+      openedDate: fields.openedDate,
       closedDate: fields.closedDate,
     })
     .returning({ accountId: accounts.accountId });
@@ -526,6 +528,22 @@ describe("getDebtCost()'s effective APR", () => {
       // 2.8% in 28 days, so 0.1% a day.
       { accountId: days28, statedApr: 21.99, effectiveApr: expect.closeTo(36.5, 8) },
       { accountId: days27, statedApr: 21.99, effectiveApr: null },
+    ]);
+  });
+
+  it("leaves out interest from before the account's opened date, which has no balances", async () => {
+    // $973 from June 3rd, its opened date, then $1,001 from the 17th: $987 on average over 28 days.
+    const card = await createAccount("Card", {
+      openedDate: "2015-06-03",
+      ledger: [
+        ["2015-05-17", "-28.00", INTEREST_ACCRUED],
+        ["2015-06-03", "-973.00"],
+        ["2015-06-17", "-28.00", INTEREST_ACCRUED],
+      ],
+      terms: [["2015-06-03", "21.990", null]],
+    });
+    expect(await aprs()).toEqual([
+      { accountId: card, statedApr: 21.99, effectiveApr: expect.closeTo((36.5 * 1000) / 987, 8) },
     ]);
   });
 

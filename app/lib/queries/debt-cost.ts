@@ -113,11 +113,12 @@ export const getDebtPositions = cache(
  * account id: a percent, unrounded. An account that has none, by
  * effectiveApr(), has no entry.
  *
- * Interest is what Debt Service counts for the same range: the rows whose
- * category has an accrual role. The average and the days come from the balance
- * rows in the range, one per day, so an account opened partway through is
- * judged on its own days. A day in credit counts as nothing owed, in the
- * average and in the days owed.
+ * Interest is what Debt Service counts for the same range, the rows whose
+ * category has an accrual role, less any on a day with no balance row. An
+ * account has none before its opened date, though it can have transactions
+ * then. The average and the days come from the balance rows in the range, one
+ * per day, so an account opened partway through is judged on its own days. A
+ * day in credit counts as nothing owed, in the average and in the days owed.
  */
 async function getEffectiveAprs(
   accountIds: number[],
@@ -142,6 +143,8 @@ async function getEffectiveAprs(
     JOIN (
       SELECT t.account_id, SUM(-t.amount) AS interest
       FROM transactions t
+      JOIN account_balance_history b
+        ON b.account_id = t.account_id AND b.balance_date = t.transaction_date
       WHERE t.account_id IN (${valueList(accountIds)})
         AND t.transaction_date BETWEEN ${dateFrom}::date AND ${asOf}::date
         AND t.transaction_category_id IN (${categoryIdsWithRoles(DEBT_ACCRUAL_ROLES)})
