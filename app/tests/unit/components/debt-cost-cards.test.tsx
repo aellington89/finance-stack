@@ -66,6 +66,6 @@ describe("DebtCostCards", () => {
   it("stacks the cards below the xl breakpoint", () => {
     const { container } = render(<DebtCostCards cost={cost()} />);
     expect(container.firstElementChild).toHaveClass("grid-cols-1", "xl:grid-cols-3");
-    expect(container.firstElementChild).not.toHaveClass("md:grid-cols-2");
+    expect(container.firstElementChild?.className).not.toMatch(/\b(sm|md|lg):grid-cols-/);
   });
 });
