@@ -162,6 +162,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   that changes today, an account closed today, and one with no balance row for today. Fixtures dated
   in the past never reach that branch, and without the last, a read that took its as-of date from
   the balance row passed all five tests (`debt-cost.test.ts`, PR #642).
+- A test cleanup that switches from a fixed name or id to a new one for each run still removes what
+  a killed run left, audit rows included. The fixed one did that unasked: #656's first version
+  removed a killed run's account but left its audit rows (`deleteTestAccountAuditRows()`).
 - Text that points to another part of the page names it by its title, and is tested when that part
   isn't shown. "Long-term, not in the overall figure" matched no title on the tab, and still showed
   when only long-term accounts had a limit, so there was no overall figure
