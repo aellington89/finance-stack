@@ -476,7 +476,7 @@ describe("getDebtCost()", () => {
   });
 });
 
-/** Each account's two APRs over COST_FROM to COST_AS_OF, by account id. */
+/** Each account's two APRs over COST_FROM to COST_AS_OF, in account id order. */
 const aprs = async () => (await getDebtCost(COST_FROM, COST_AS_OF))?.accounts;
 
 describe("getDebtCost()'s effective APR", () => {
