@@ -7,6 +7,7 @@ import {
   formatCurrency,
   formatCurrencyCompact,
   formatApr,
+  formatAprRate,
 } from "@/lib/format/financial";
 
 describe("signedCurrency", () => {
@@ -111,5 +112,15 @@ describe("formatApr", () => {
     [100, "100%"],
   ])("formats %s as %s", (apr, expected) => {
     expect(formatApr(apr)).toBe(expected);
+  });
+});
+
+describe("formatAprRate", () => {
+  it.each([
+    [0, "0.00%"],
+    [5, "5.00%"],
+    [17.2296, "17.23%"],
+  ])("formats %s as %s", (apr, expected) => {
+    expect(formatAprRate(apr)).toBe(expected);
   });
 });

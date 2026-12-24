@@ -70,3 +70,9 @@ export const formatPercentChange = (n: number | null): string =>
  */
 export const formatApr = (apr: number): string =>
   `${Number(apr.toFixed(3))}%`;
+
+/**
+ * An APR the app works out, such as a weighted average: always two decimals,
+ * so "5.00%" and "17.23%". `formatApr` is for a rate someone entered.
+ */
+export const formatAprRate = (apr: number): string => `${apr.toFixed(2)}%`;
