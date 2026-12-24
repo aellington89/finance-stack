@@ -245,8 +245,9 @@ balances and terms as of one date it's given:
   (`summarizeDebtCost()`, `app/lib/queries/debt-metrics.ts`). It doesn't go through
   `monthlyRate`, whose float can put an exact half cent just under it, a cent too low once rounded.
 - **Effective APR:** the interest accrued over the range (the `debt_interest_accrued` role) ÷ the
-  average daily amount owed, annualized by 365 ÷ the range's days. Shown per account beside its
-  stated APR; blank where the range accrued nothing.
+  average daily amount owed, annualized by 365 ÷ the days the account's balances cover in the
+  range, first and last included. Shown per account beside its stated APR; blank where those days
+  are fewer than 28 or the range accrued nothing.
 - **APR bands:** `0%`, under 5%, 5–10%, 10–20%, 20% and over, and Not set, on the range's end. By
   the promo rule, a card can fall in two bands.
 - **Credit utilization:** Σ owed ÷ Σ credit limit over open accounts in the current-liability

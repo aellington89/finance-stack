@@ -1,11 +1,13 @@
 import { cache } from "react";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { balanceRowPerAccount, valueList } from "@/lib/queries/_aggregates";
+import { DEBT_ACCRUAL_ROLES } from "@/lib/constants/reporting-roles";
+import { balanceRowPerAccount, categoryIdsWithRoles, valueList } from "@/lib/queries/_aggregates";
 import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
 import { debtCents } from "@/lib/queries/balance-transfer-payoff";
 import {
   debtByApr,
+  effectiveApr,
   summarizeDebtCost,
   summarizeUtilization,
   type CreditUtilization,
@@ -106,16 +108,73 @@ export const getDebtPositions = cache(
   }
 );
 
+/**
+ * The rate the interest charged from `dateFrom` through `asOf` implies, by
+ * account id: a percent, unrounded. An account that has none, by
+ * effectiveApr(), has no entry.
+ *
+ * Interest is what Debt Service counts for the same range: the rows whose
+ * category has an accrual role. The average and the days come from the balance
+ * rows in the range, one per day, so an account opened partway through is
+ * judged on its own days. A day in credit counts as nothing owed.
+ */
+async function getEffectiveAprs(
+  accountIds: number[],
+  dateFrom: string,
+  asOf: string
+): Promise<Map<number, number>> {
+  // The join leaves out an account with no interest, which has no rate.
+  const result = await db.execute<{
+    account_id: number;
+    interest: string;
+    average_owed: string;
+    days: number;
+  }>(sql`
+    SELECT
+      abh.account_id,
+      i.interest,
+      AVG(GREATEST(0, -abh.cumulative_balance)) AS average_owed,
+      MAX(abh.balance_date) - MIN(abh.balance_date) + 1 AS days
+    FROM account_balance_history abh
+    JOIN (
+      SELECT t.account_id, SUM(-t.amount) AS interest
+      FROM transactions t
+      WHERE t.account_id IN (${valueList(accountIds)})
+        AND t.transaction_date BETWEEN ${dateFrom}::date AND ${asOf}::date
+        AND t.transaction_category_id IN (${categoryIdsWithRoles(DEBT_ACCRUAL_ROLES)})
+      GROUP BY t.account_id
+    ) i ON i.account_id = abh.account_id
+    WHERE abh.balance_date BETWEEN ${dateFrom}::date AND ${asOf}::date
+    GROUP BY abh.account_id, i.interest
+  `);
+
+  const aprs = new Map<number, number>();
+  for (const row of result.rows) {
+    const apr = effectiveApr({
+      interest: parseFloat(row.interest),
+      averageOwed: parseFloat(row.average_owed),
+      days: row.days,
+    });
+    if (apr !== null) aprs.set(row.account_id, apr);
+  }
+  return aprs;
+}
+
 export interface DebtCost extends DebtCostSummary {
-  /** Every account getDebtPositions() lists, in its order. A `null` APR is not set. */
-  accounts: { accountId: number; statedApr: number | null }[];
+  /**
+   * Every account getDebtPositions() lists, in its order. A `null` stated APR
+   * is not set. The effective one is unrounded, and `null` when the range holds
+   * too few days of balances, no debt, or no interest. Either can be there alone.
+   */
+  accounts: { accountId: number; statedApr: number | null; effectiveApr: number | null }[];
 }
 
 /**
  * What the debt costs on `dateTo` (or today): the weighted APR, the monthly
  * interest, and the debt by APR band, over the accounts getDebtPositions()
  * lists. What is left on a balance transfer counts at its promo APR, by
- * debtByApr().
+ * debtByApr(). Only the accounts' effective APRs look at the whole range, from
+ * `dateFrom`.
  *
  * `null` when no account listed by getDebtPositions() has a stated APR, so also
  * when none has a balance on `dateTo`. An active promo has an APR, but without
@@ -125,12 +184,24 @@ export interface DebtCost extends DebtCostSummary {
  * a load across midnight UTC can mix two days, as the tab's other queries can.
  * Issue #598 accepts that.
  */
-export async function getDebtCost(dateTo: string | undefined): Promise<DebtCost | null> {
+export async function getDebtCost(
+  dateFrom: string,
+  dateTo: string | undefined
+): Promise<DebtCost | null> {
   const positions = await getDebtPositions(dateTo);
   if (positions.every((p) => p.statedApr === null)) return null;
 
+  const [{ transfers }, effectiveAprs] = await Promise.all([
+    getActiveTransferBalances(dateTo),
+    // The as-of date the positions were read on, so both end on the same day.
+    getEffectiveAprs(
+      positions.map((p) => p.accountId),
+      dateFrom,
+      positions[0].asOf
+    ),
+  ]);
+
   // Each card's transfers come in payoff order, which debtByApr() needs.
-  const { transfers } = await getActiveTransferBalances(dateTo);
   const promosByAccount = new Map<number, PromoBalance[]>();
   for (const { accountId, owed, promoApr, promoEndDate } of transfers) {
     const promos = promosByAccount.get(accountId) ?? [];
@@ -150,7 +221,11 @@ export async function getDebtCost(dateTo: string | undefined): Promise<DebtCost 
   );
   return {
     ...summarizeDebtCost(portions),
-    accounts: positions.map(({ accountId, statedApr }) => ({ accountId, statedApr })),
+    accounts: positions.map(({ accountId, statedApr }) => ({
+      accountId,
+      statedApr,
+      effectiveApr: effectiveAprs.get(accountId) ?? null,
+    })),
   };
 }
 

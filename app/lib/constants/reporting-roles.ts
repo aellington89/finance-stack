@@ -112,7 +112,9 @@ export function isReportingRoleKey(value: unknown): value is ReportingRoleKey {
 
 // ── Query-side groups ─────────────────────────────────────────────────────
 //
-// The two buckets getDebtServiceSummary and getDebtWaterfall aggregate on.
+// The two buckets getDebtServiceSummary and getDebtWaterfall aggregate on. The
+// effective APR (getDebtCost) reads the accrual one too.
+//
 // Four roles rather than two so the split survives in the data, but the
 // arithmetic is unchanged from the pinned-id era on purpose: `payments` sums
 // all three paid legs and `principalPaid` stays `payments + interestAccrued`,
