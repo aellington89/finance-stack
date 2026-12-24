@@ -17,9 +17,9 @@ import {
 } from "@/lib/queries/liability-categories";
 import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
 
-// Issue #598: what the debt cost and utilization figures read. Dated in 2020,
-// before the mock data's liabilities have balances, except the cases with no
-// end date. Balances come from real transactions through
+// Issue #598: what the debt cost and utilization figures read, and the debt
+// cost. Dated in 2020 or 2015, before the mock data's liabilities have balances,
+// except the cases with no end date. Balances come from real transactions through
 // rebuildAccountBalance(). The figures are made up.
 
 const TYPE_CHECKING = 2; // Current Asset
@@ -29,6 +29,11 @@ const CATEGORY = 1; // transaction_categories row guaranteed by vitest-setup.ts
 
 const PREFIX = "Debt Cost Test";
 const AS_OF = "2020-06-30";
+/**
+ * getDebtCost() adds up every liability in the database, so its cases are dated
+ * before any other suite's rows: what a killed run left has no balance then.
+ */
+const COST_AS_OF = "2015-06-30";
 
 /** For a test that reads today: a run that crosses midnight UTC can see two days. */
 const CROSSES_MIDNIGHT = { retry: 1 };
@@ -266,18 +271,18 @@ describe("getDebtPositions()", () => {
 describe("getDebtCost()", () => {
   it("weights each APR by what is owed at it, and says how much debt that covers", async () => {
     const card = await createAccount("Card", {
-      ledger: [["2020-02-10", "-1000.00"]],
-      terms: [["2020-02-10", "20", null]],
+      ledger: [["2015-02-10", "-1000.00"]],
+      terms: [["2015-02-10", "20", null]],
     });
     const mortgage = await createAccount("Mortgage", {
       typeId: TYPE_MORTGAGE,
-      ledger: [["2020-01-15", "-3000.00"]],
-      terms: [["2020-01-15", "8", null]],
+      ledger: [["2015-01-15", "-3000.00"]],
+      terms: [["2015-01-15", "8", null]],
     });
-    const noTerms = await createAccount("No terms", { ledger: [["2020-03-05", "-500.00"]] });
+    const noTerms = await createAccount("No terms", { ledger: [["2015-03-05", "-500.00"]] });
 
     // (1,000 x 20% + 3,000 x 8%) / 4,000. The plain average is 14%.
-    expect(await getDebtCost(AS_OF)).toEqual({
+    expect(await getDebtCost(COST_AS_OF)).toEqual({
       weightedApr: 11,
       coveredDebt: 4000,
       totalDebt: 4500,
@@ -297,12 +302,12 @@ describe("getDebtCost()", () => {
 
   it("counts no debt or weight for a card in credit", async () => {
     await createAccount("In credit", {
-      ledger: [["2020-02-10", "200.00"]],
-      terms: [["2020-02-10", "24.990", null]],
+      ledger: [["2015-02-10", "200.00"]],
+      terms: [["2015-02-10", "24.990", null]],
     });
     // The only account with an APR owes nothing: no rate, but not `null` either.
-    await createAccount("No terms", { ledger: [["2020-02-10", "-300.00"]] });
-    expect(await getDebtCost(AS_OF)).toMatchObject({
+    await createAccount("No terms", { ledger: [["2015-02-10", "-300.00"]] });
+    expect(await getDebtCost(COST_AS_OF)).toMatchObject({
       weightedApr: null,
       monthlyInterest: null,
       coveredDebt: 0,
@@ -311,10 +316,10 @@ describe("getDebtCost()", () => {
     });
 
     await createAccount("Card", {
-      ledger: [["2020-02-10", "-1000.00"]],
-      terms: [["2020-02-10", "12", null]],
+      ledger: [["2015-02-10", "-1000.00"]],
+      terms: [["2015-02-10", "12", null]],
     });
-    expect(await getDebtCost(AS_OF)).toMatchObject({
+    expect(await getDebtCost(COST_AS_OF)).toMatchObject({
       weightedApr: 12,
       monthlyInterest: 10,
       coveredDebt: 1000,
@@ -324,15 +329,15 @@ describe("getDebtCost()", () => {
 
   it("counts a transfer at its promo APR until the promo ends", async () => {
     const card = await createAccount("Card", {
-      ledger: [["2020-02-10", "-400.00"]],
-      terms: [["2020-02-10", "21.990", null]],
+      ledger: [["2015-02-10", "-400.00"]],
+      terms: [["2015-02-10", "21.990", null]],
     });
-    await addTransfer(card, ["2020-03-01", "-1000.00"], { ends: "2020-07-01", apr: "3.99" });
-    const noApr = await createAccount("No APR", { ledger: [["2020-02-10", "-250.00"]] });
-    await addTransfer(noApr, ["2020-03-01", "-600.00"], { ends: "2020-07-01", apr: "6.5" });
+    await addTransfer(card, ["2015-03-01", "-1000.00"], { ends: "2015-07-01", apr: "3.99" });
+    const noApr = await createAccount("No APR", { ledger: [["2015-02-10", "-250.00"]] });
+    await addTransfer(noApr, ["2015-03-01", "-600.00"], { ends: "2015-07-01", apr: "6.5" });
 
     // The day before the promos end, then the day they do.
-    expect(await getDebtCost(AS_OF)).toMatchObject({
+    expect(await getDebtCost(COST_AS_OF)).toMatchObject({
       coveredDebt: 2000,
       totalDebt: 2250,
       bands: [
@@ -342,7 +347,7 @@ describe("getDebtCost()", () => {
         { key: "not_set", owed: 250 },
       ],
     });
-    expect(await getDebtCost("2020-07-01")).toMatchObject({
+    expect(await getDebtCost("2015-07-01")).toMatchObject({
       weightedApr: 21.99,
       coveredDebt: 1400,
       totalDebt: 2250,
@@ -356,20 +361,20 @@ describe("getDebtCost()", () => {
   it("counts what is left on each of a card's transfers at its own APR", async () => {
     // The $300 payment clears the $100 purchase, then $200 of the first transfer.
     const card = await createAccount("Card", {
-      ledger: [["2020-01-10", "-100.00"], ["2020-05-01", "300.00"]],
-      terms: [["2020-01-10", "20", null]],
+      ledger: [["2015-01-10", "-100.00"], ["2015-05-01", "300.00"]],
+      terms: [["2015-01-10", "20", null]],
     });
-    await addTransfer(card, ["2020-02-01", "-800.00"], { ends: "2020-12-01", apr: "2.99" });
-    await addTransfer(card, ["2020-03-01", "-500.00"], { ends: "2021-06-01", apr: "7.99" });
+    await addTransfer(card, ["2015-02-01", "-800.00"], { ends: "2015-12-01", apr: "2.99" });
+    await addTransfer(card, ["2015-03-01", "-500.00"], { ends: "2016-06-01", apr: "7.99" });
 
-    expect(await getDebtCost(AS_OF)).toMatchObject({
+    expect(await getDebtCost(COST_AS_OF)).toMatchObject({
       totalDebt: 1100,
       bands: [
         { key: "under_5", owed: 600 },
         { key: "5_to_10", owed: 500 },
       ],
     });
-    expect(await getDebtCost("2020-12-01")).toMatchObject({
+    expect(await getDebtCost("2015-12-01")).toMatchObject({
       totalDebt: 1100,
       bands: [
         { key: "5_to_10", owed: 500 },
@@ -379,33 +384,33 @@ describe("getDebtCost()", () => {
   });
 
   it("gives nothing without a stated APR in force, even with an active transfer", async () => {
-    const card = await createAccount("Card", { ledger: [["2020-02-10", "-400.00"]] });
-    await addTransfer(card, ["2020-03-01", "-1000.00"], { ends: "2020-12-01", apr: "0" });
-    const { transfers } = await getActiveTransferBalances(AS_OF);
+    const card = await createAccount("Card", { ledger: [["2015-02-10", "-400.00"]] });
+    await addTransfer(card, ["2015-03-01", "-1000.00"], { ends: "2015-12-01", apr: "0" });
+    const { transfers } = await getActiveTransferBalances(COST_AS_OF);
     expect(transfers).toMatchObject([{ accountId: card, owed: 1000 }]);
-    expect(await getDebtCost(AS_OF)).toBeNull();
+    expect(await getDebtCost(COST_AS_OF)).toBeNull();
 
     await db.insert(accountTerms).values([
-      { accountId: card, effectiveOn: "2020-04-01", creditLimit: "5000.00" },
-      { accountId: card, effectiveOn: "2020-05-01", apr: "19.990", creditLimit: "5000.00" },
-      { accountId: card, effectiveOn: "2020-06-01", creditLimit: "5000.00" },
+      { accountId: card, effectiveOn: "2015-04-01", creditLimit: "5000.00" },
+      { accountId: card, effectiveOn: "2015-05-01", apr: "19.990", creditLimit: "5000.00" },
+      { accountId: card, effectiveOn: "2015-06-01", creditLimit: "5000.00" },
     ]);
     // A limit alone, then an APR, then the APR cleared.
-    expect(await getDebtCost("2020-04-30")).toBeNull();
-    expect(await getDebtCost("2020-05-31")).not.toBeNull();
-    expect(await getDebtCost(AS_OF)).toBeNull();
+    expect(await getDebtCost("2015-04-30")).toBeNull();
+    expect(await getDebtCost("2015-05-31")).not.toBeNull();
+    expect(await getDebtCost(COST_AS_OF)).toBeNull();
   });
 
   it("uses the APR and balance of the end date, not later ones", async () => {
     await createAccount("Card", {
-      ledger: [["2020-01-10", "-500.00"], ["2020-07-01", "-9000.00"]],
+      ledger: [["2015-01-10", "-500.00"], ["2015-07-01", "-9000.00"]],
       terms: [
-        ["2020-01-10", "19.990", null],
-        ["2020-07-01", "24.990", null],
+        ["2015-01-10", "19.990", null],
+        ["2015-07-01", "24.990", null],
       ],
     });
-    expect(await getDebtCost(AS_OF)).toMatchObject({ weightedApr: 19.99, totalDebt: 500 });
-    expect(await getDebtCost("2020-07-01")).toMatchObject({ weightedApr: 24.99, totalDebt: 9500 });
+    expect(await getDebtCost(COST_AS_OF)).toMatchObject({ weightedApr: 19.99, totalDebt: 500 });
+    expect(await getDebtCost("2015-07-01")).toMatchObject({ weightedApr: 24.99, totalDebt: 9500 });
   });
 
   it("uses today's APRs and promos with no end date", CROSSES_MIDNIGHT, async () => {
@@ -413,24 +418,24 @@ describe("getDebtCost()", () => {
     // An APR on no debt, so there is a result to compare with: the test data's
     // own debts and its active transfer are in both.
     await createAccount("In credit", {
-      ledger: [["2020-01-10", "10.00"]],
+      ledger: [["2015-01-10", "10.00"]],
       terms: [[yesterday, "15", null]],
     });
     const before = await getDebtCost(undefined);
 
     const card = await createAccount("Card", {
-      ledger: [["2020-01-10", "-600.00"]],
+      ledger: [["2015-01-10", "-600.00"]],
       terms: [
         [yesterday, "19.990", null],
         [today, "22.490", null],
       ],
     });
-    await addTransfer(card, ["2020-03-01", "-1000.00"], { ends: tomorrow, apr: "3.99" });
-    await addTransfer(card, ["2020-03-01", "-300.00"], { ends: today, apr: "7.99" });
+    await addTransfer(card, ["2015-03-01", "-1000.00"], { ends: tomorrow, apr: "3.99" });
+    await addTransfer(card, ["2015-03-01", "-300.00"], { ends: today, apr: "7.99" });
     const closed = await createAccount("Closed today", {
       closedDate: today,
-      ledger: [["2020-01-10", "-60.00"]],
-      terms: [["2020-01-10", "12", null]],
+      ledger: [["2015-01-10", "-60.00"]],
+      terms: [["2015-01-10", "12", null]],
     });
     const after = await getDebtCost(undefined);
     if (!before || !after) throw new Error("expected a result with an APR in force");

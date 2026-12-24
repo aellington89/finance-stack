@@ -102,18 +102,23 @@ export const getDebtPositions = cache(
 );
 
 export interface DebtCost extends DebtCostSummary {
-  /** Every open liability, by account id. A `null` APR is not set. */
+  /** Every account getDebtPositions() lists, in its order. A `null` APR is not set. */
   accounts: { accountId: number; statedApr: number | null }[];
 }
 
 /**
  * What the debt costs on `dateTo` (or today): the weighted APR, the monthly
- * interest, and the debt by APR band, over every open liability. What is left
- * on a balance transfer counts at its promo APR, by debtByApr().
+ * interest, and the debt by APR band, over the accounts getDebtPositions()
+ * lists. What is left on a balance transfer counts at its promo APR, by
+ * debtByApr().
  *
  * `null` when no account listed by getDebtPositions() has a stated APR, so also
  * when none has a balance on `dateTo`. An active promo has an APR, but without
  * a stated one it isn't enough: a tab with no terms recorded stays as it was.
+ *
+ * With no `dateTo`, the positions and the transfers each read CURRENT_DATE, so
+ * a load across midnight UTC can mix two days, as the tab's other queries can.
+ * Issue #598 accepts that.
  */
 export async function getDebtCost(dateTo: string | undefined): Promise<DebtCost | null> {
   const positions = await getDebtPositions(dateTo);
