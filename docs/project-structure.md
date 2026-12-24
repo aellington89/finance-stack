@@ -169,7 +169,9 @@ finance-stack/
 │   │   │   ├── asset-performance-table.tsx # Expandable assets performance table (category → account type → account)
 │   │   │   ├── liquidity-breakdown.tsx   # Liquidity classification tiles + stacked bar
 │   │   │   ├── liability-performance-table.tsx # Expandable liability performance table (category → account type → account)
-│   │   │   ├── debt-cost-cards.tsx       # Second Liabilities KPI row: weighted APR with the debt it covers, and estimated monthly interest; on no page until #598's last part
+│   │   │   ├── debt-cost-cards.tsx       # Second Liabilities KPI row: weighted APR with the debt it covers, estimated monthly interest, and credit utilization; on no page until #598's last part
+│   │   │   ├── credit-lines-card.tsx     # "Cards and lines": a credit utilization gauge per account with a limit, long-term ones in their own list; on no page until #598's last part
+│   │   │   ├── credit-left.tsx           # The credit still available, or how far over the limit; under each gauge and the utilization figure (#598)
 │   │   │   ├── debt-mix-breakdown.tsx    # Debt mix tiles per account type; a type with balance left on an active transfer splits into balance transfer / revolving (#417, #427). Also draws the debt by APR band, which no page passes until #598's last part
 │   │   │   ├── apr-bands.ts              # Each APR band's label and color (#598)
 │   │   │   ├── balance-transfer-tracker.tsx # Liabilities "Balance Transfers" card: payoff tracker, one row per active transfer (#417, #427)
