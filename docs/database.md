@@ -69,7 +69,7 @@ A card carrying a promotional balance (0%, or a reduced rate such as 3.99%) is a
 
 The card, the amount, the source and the start date are **read from the posting at query time**. Correct the posting and the transfer follows. Each read also re-checks the posting: one moved to an asset account, or edited into a credit, drops out rather than being misreported. A fee counts only while it sits on the same card as its posting.
 
-**Active on `[posting date, promo_end_date)`.** The posting's own day counts and the end day doesn't. A card is promotional while one of its transfers is active, and it reverts to revolving the day the promo ends, worked out from dates rather than stored. The rule is written once in SQL, as `promoActiveOn()` in [`_aggregates.ts`](../app/lib/queries/_aggregates.ts). Its one copy, `debtByApr()` in [`debt-metrics.ts`](../app/lib/queries/debt-metrics.ts), asks only whether a promo has ended, on the as-of date or a later one (Issue #598). The Liabilities drilldown's Balance Transfers card, its debt-mix split and its performance-table badge all read the one query that composes it, `getActiveTransferBalances()` in [`balance-transfers.ts`](../app/lib/queries/balance-transfers.ts). It is cached per request, so the three can't disagree.
+**Active on `[posting date, promo_end_date)`.** The posting's own day counts and the end day doesn't. A card is promotional while one of its transfers is active, and it reverts to revolving the day the promo ends, worked out from dates rather than stored. The rule is written once in SQL, as `promoActiveOn()` in [`_aggregates.ts`](../app/lib/queries/_aggregates.ts). Its one copy, `debtByApr()` in [`debt-metrics.ts`](../app/lib/queries/debt-metrics.ts), asks only whether a promo has ended, on the as-of date or a later one (Issue #598). The Liabilities drilldown's Balance Transfers card, its debt-mix split, its performance-table badge and the debt cost (`getDebtCost()`, below) all read the one query that composes it, `getActiveTransferBalances()` in [`balance-transfers.ts`](../app/lib/queries/balance-transfers.ts). It is cached per request, so the four can't disagree.
 
 **Deleting.** A linked posting can't be deleted. `deleteTransaction()` refuses with "Remove the transfer first", and the `RESTRICT` key backs that up for any other writer (SQLSTATE 23001). Deleting a linked fee unlinks it. The transfer survives with no fee, and the `SET NULL` update is audited like any other change. Deleting the transfer itself, from the account's edit page, removes only the terms.
 
@@ -84,11 +84,12 @@ It has to be a replay. Suppose a card carries an older, longer promo that has be
 
 A promo that ended before the as-of date needs no tracking. It ends before every active one, so its leftover is paid ahead of all of them either way, exactly like non-promo debt. That is why the replay can start at the earliest *active* posting. The arithmetic is in whole cents, so float noise can't leave a cent on a paid-off transfer.
 
-The drilldown reads the split in three places:
+The split has four readers, the first three on the drilldown:
 
 - **The Balance Transfers card** has one row per active transfer. A card's rows sit together, soonest-ending first.
 - **The debt-mix split's "balance transfer" half** is what's left on active transfers. Purchases and other non-promo debt on the card count as "revolving". A type whose active transfers are all paid off doesn't split.
 - **The performance-table badge** names the earliest-ending active transfer that still has a balance. A card whose active transfers are all paid off gets none.
+- **The debt cost** counts what's left on each active transfer at its promo APR ([Liability terms](#liability-terms)). No page shows it yet.
 
 The account edit page shows what's left on each active transfer, or "Paid off".
 
@@ -305,6 +306,14 @@ A credit card's APR moves with the prime rate and its limit is raised, so a past
 **The terms in force** on a date are the account's row with the latest `effective_on` on or before it. No row means no terms. A `NULL` value means that term is not set from the row's date, so clearing a value is a change too, and an earlier value doesn't show through it. In SQL the rule is written once, as `termsInForceOn()` in [`lib/queries/liability-terms.ts`](../app/lib/queries/liability-terms.ts), and every read of an account's APR or limit goes through it. The one exception lists the changes themselves: the history that `getLiabilityTerms()`, in the same file, returns with the terms in force (Issue #608). The change form keeps a copy of the rule over that history, `changeInForceOn()` in [`components/accounts/liability-terms-view.ts`](../app/components/accounts/liability-terms-view.ts), only to prefill a new change.
 
 **What the debt figures read.** `getDebtPositions()` in [`lib/queries/debt-cost.ts`](../app/lib/queries/debt-cost.ts) lists every liability account open on a date range's last day (today with none), with its balance and its terms in force that day, in one statement, so a past range is judged by the APR and limit it had (Issue #598). With an end date, an account needs a row in `account_balance_history` on that day, so a range that ends in the future lists no accounts. Nor does it list an account whose last row is earlier: `ensureTodayBalances()` stops carrying an account forward once it's given a `closed_date`, even one in advance (Issue #641). With none, its latest row counts. Either way, an account isn't listed before its first row, which can be later than its `opened_date`. No page shows a figure from it yet.
+
+**What the debt costs.** `getDebtCost()`, in the same file, works these out from that list, with the math in [`lib/queries/debt-metrics.ts`](../app/lib/queries/debt-metrics.ts). An account **owes** the negative of its balance, and a card in credit owes nothing. What's left on a balance transfer counts at its promo APR until the promo ends, and the rest of the account's debt counts at its stated APR, or as not set without one.
+
+- **Weighted APR** is Σ(owed × APR) ÷ Σ owed, over the debt that has an APR.
+- **Monthly interest** is Σ(owed × APR ÷ 12) over the same debt, rounded once to the cent. It's an estimate: a statement compounds daily.
+- **Debt by APR band** covers all debt owed, with a band for debt whose APR isn't set.
+
+With no stated APR in force there's no debt cost, even while a promo is active. No page shows it yet.
 
 **Backdated, never future-dated.** Unlike a budget's changes, which always start this month, a change may take effect on any date from the account's `opened_date` (when set) through its `closed_date` or `CURRENT_DATE`, whichever is earlier, since a rate's history is entered from old statements. A change dated between two others governs only until the next one. The table doesn't check the date, or that the account is a liability. The save action checks the account: it locks the account `FOR NO KEY UPDATE` and then its type `FOR SHARE`, and refuses an account deleted meanwhile and one whose type isn't a liability. Under those locks it refuses a date outside the window, every date when the window is empty (the account form allows an opened date after the closed date or today), and a date that already has another change, even with equal values.
 
