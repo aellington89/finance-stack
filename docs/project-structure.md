@@ -51,7 +51,7 @@ finance-stack/
 │   │       │   ├── page.tsx              #     Summary overview (/) — page-level date filter, date-aware KPI snapshot + trends
 │   │       │   ├── net-worth/            #     Summary › Net Worth drill-down (allocation, drivers, decomposition, waterfall)
 │   │       │   ├── assets/               #     Summary › Assets drill-down (allocation, performance, liquidity, trend)
-│   │       │   ├── liabilities/          #     Summary › Liabilities drill-down (allocation, debt-mix, waterfall, debt service, performance)
+│   │       │   ├── liabilities/          #     Summary › Liabilities drill-down (debt cost, credit utilization, allocation, debt-mix, waterfall, debt service, performance)
 │   │       │   ├── accounting/           #     Personal Accounting:
 │   │       │   │   ├── page.tsx              #       Overview — charts + Income/Expenses/Investments KPI columns
 │   │       │   │   ├── income/page.tsx       #       Income drill-down (stub)
@@ -168,11 +168,11 @@ finance-stack/
 │   │   │   ├── net-worth-drivers-table.tsx # Expandable net worth drivers table (category → account type → account)
 │   │   │   ├── asset-performance-table.tsx # Expandable assets performance table (category → account type → account)
 │   │   │   ├── liquidity-breakdown.tsx   # Liquidity classification tiles + stacked bar
-│   │   │   ├── liability-performance-table.tsx # Expandable liability performance table (category → account type → account)
-│   │   │   ├── debt-cost-cards.tsx       # Second Liabilities KPI row: weighted APR with the debt it covers, estimated monthly interest, and credit utilization; on no page until #598's last part
-│   │   │   ├── credit-lines-card.tsx     # "Cards and lines": a credit utilization gauge per account with a limit, long-term ones in their own list; on no page until #598's last part
+│   │   │   ├── liability-performance-table.tsx # Expandable liability performance table (category → account type → account), with each account's stated and effective APR (#598)
+│   │   │   ├── debt-cost-cards.tsx       # Second Liabilities KPI row: weighted APR with the debt it covers, estimated monthly interest, and credit utilization (#598)
+│   │   │   ├── credit-lines-card.tsx     # "Cards and lines": a credit utilization gauge per account with a limit, long-term ones in their own list (#598)
 │   │   │   ├── credit-left.tsx           # The credit still available, or how far over the limit; under each gauge and the utilization figure (#598)
-│   │   │   ├── debt-mix-breakdown.tsx    # Debt mix tiles per account type; a type with balance left on an active transfer splits into balance transfer / revolving (#417, #427). Also draws the debt by APR band, which no page passes until #598's last part
+│   │   │   ├── debt-mix-breakdown.tsx    # Debt mix tiles per account type; a type with balance left on an active transfer splits into balance transfer / revolving (#417, #427). Also draws the debt by APR band (#598)
 │   │   │   ├── apr-bands.ts              # Each APR band's label and color (#598)
 │   │   │   ├── balance-transfer-tracker.tsx # Liabilities "Balance Transfers" card: payoff tracker, one row per active transfer (#417, #427)
 │   │   │   ├── debt-service-summary.tsx  # Period payments, interest accrued, estimated principal paid + per-account sub-table
@@ -265,7 +265,7 @@ finance-stack/
 │   │   ├── unit/                         # Unit tests (no DB required)
 │   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction)
 │   │   │   ├── actions/                  #   Action utility tests (buildFieldErrors)
-│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt-waterfall, liability perf, date-range macros, recurring schedule view)
+│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view)
 │   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff)
 │   │   │   ├── next-config-headers.test.ts  #   Security-header + CSP contract — the CI gate for #182
 │   │   │   └── lib/                      #   Library utility tests

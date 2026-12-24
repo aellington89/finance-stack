@@ -38,9 +38,13 @@ with the shared dev process (Dev process, below).
   `koalaman/shellcheck:stable` image works). CI runs it only over `backup-smoke.yml`'s list.
 - Every balance rebuild runs the definer function `rebuild_account_balance()` (ADR 0010: a
   change to it changes the importer's privileges). Several accounts go through
-  `rebuildAccountBalances`, in ascending id order, or a hand-rolled loop can deadlock (Issue
-  #463). The function's `SET lock_timeout` beats a caller's, so a test shortens it with `ALTER
-  FUNCTION` in a transaction it rolls back (Issue #394).
+  `rebuildAccountBalances`, in ascending id order, or a hand-rolled loop can deadlock (#463).
+- A read of `account_balance_history` that wants open accounts filters on `closed_date` itself, with
+  or without an end date: saving a closed date doesn't rebuild the balances, so rows can run past it
+  (`getDebtPositions()`, PR #642; the reads that don't yet, #643).
+- Interest and weighted rates are summed in whole cents and thousandths of a percent, then rounded
+  once, and a worked-out rate is shown through `Intl.NumberFormat`: a float product or `toFixed(2)`
+  can round an exact half down (`summarizeDebtCost()` and `formatAprRate()`, PR #640, PR #647).
 - A guard against deleting a parent with `ON DELETE CASCADE` children runs inside the delete's
   transaction, after `FOR UPDATE` on the parent; a save of a child locks the parent `FOR NO KEY
   UPDATE`, since `FOR UPDATE` blocks the `FOR KEY SHARE` every other child's FK write takes
@@ -48,8 +52,7 @@ with the shared dev process (Dev process, below).
   lock too, or an edit that waits on it updates nothing and reports success.
 - A guard reads what its lock protects from the locked row, and other rows in a statement after the
   lock, or it misses what committed during the wait; an account is locked before its type
-  (`checkRatesAndLimits()`, Issue #607). A race test runs both orders (`whileHeld()`), committing
-  only after `waitForBlockedSessions()` sees the other side waiting (docs/testing.md).
+  (`checkRatesAndLimits()`, #607). A race test runs both orders (`whileHeld()`, docs/testing.md).
 - The audit trigger logs an `UPDATE` that changes nothing: a save that may be a no-op compares in
   SQL (`IS NOT DISTINCT FROM`, cast to `numeric`, so `600` equals `600.00`) and returns before
   writing (`runChange()` in `lib/actions/budget.ts`).
@@ -77,10 +80,9 @@ with the shared dev process (Dev process, below).
   a save silently clears the link (`accountOptions` in `recurring-transaction-dialog.tsx`).
 - ESLint's `react-hooks/purity` (React Compiler) rejects `Date.now()` in a function defined
   during render, even one only a click handler calls: read the clock in a helper it calls.
-- A UI preference that changes the first paint's layout is a cookie the server component reads
-  and parses defensively (`sidebar_state` through `components/ui/sidebar-state.ts`,
-  `txn-visible-columns`); one that shows only after an interaction is localStorage
-  (`date-range-macros.ts`). Read on the client, a cookie paints wrong and then shifts (#106, #118).
+- A UI preference that changes the first paint's layout is a cookie the server component parses
+  defensively (`components/ui/sidebar-state.ts`), since one read on the client paints wrong and then
+  shifts; one that shows only after an interaction is localStorage (`date-range-macros.ts`, #118).
 - Content moved off-screen, not unmounted, is `inert`, or Tab reaches it (`ui/sidebar.tsx`, #118).
 - A control whose success removes or replaces it sends focus to one that stays, or it falls to
   `<body>`: a row's delete through `focusAfterDelete` (`delete-entity-dialog.tsx`; its other
@@ -92,9 +94,8 @@ with the shared dev process (Dev process, below).
   that stays (`focusOnClose` in `rates-and-limits-card.tsx`, PR #572). Base UI's default, what had
   focus before, isn't the opener after a Safari mouse click (the Budget tab's, #631). A refusal
   that would turn the page into a 404, message and all, doesn't revalidate (`saveLiabilityTerms`).
-- A dialog reads what its save depends on (create or update, the month) when it opens, not from
-  live props: the revalidation after a refusal can turn the month under it, and a second press
-  saves into the next one (`saveTarget` and `stopMonth` in `budget-total-card.tsx`, PR #572).
+- A dialog reads what its save depends on (create or update, the month) when it opens: a refusal's
+  revalidation can turn the month in its live props (`saveTarget` in `budget-total-card.tsx`, #572).
 - A `next/link` styled as a button is a client component calling `cn(buttonVariants(…))`: a server
   component can't call `button.tsx`, `<Button render={<Link/>}>` makes it `role="button"`, and bare
   `buttonVariants()` loses the outline in the light theme. One that changes only the search params
@@ -116,11 +117,10 @@ with the shared dev process (Dev process, below).
   out of 3001 (`finance-app`). Check in a private window or a Playwright context, never the user's
   own signed-in browser (Issue #501), and at `localhost`: at `127.0.0.1` the page never hydrates.
   A full-page screenshot makes Recharts log `width(0)` warnings: compare logs without one (#128).
-- An E2E check of the first paint reads the server HTML (`page.request.get`, which sends the
-  context's cookies): `toHaveAttribute` retries for 10s, and `next start` reports no hydration
-  mismatch. A click or key before hydration does nothing, so retry it in `toPass()`, acting only
-  while the state isn't yet the target (`app/e2e/sidebar-state.spec.ts`). List a new spec in
-  docs/testing.md, "The exceptions".
+- An E2E check of the first paint reads the server HTML (`page.request.get`): `toHaveAttribute`
+  retries for 10s, and `next start` reports no hydration mismatch. A click or key before hydration
+  does nothing, so retry it in `toPass()`, acting only while the state isn't yet the target
+  (`app/e2e/sidebar-state.spec.ts`). List a new spec in docs/testing.md, "The exceptions".
 - Change `app/package-lock.json` with CI's npm, `npx -y npm@11 install` or `uninstall` in `app/`:
   npm 10 strips the `@next/swc-linux-*` `libc` fields and re-adds a nested `typescript` (#128).
 - About 30 tracked files are CRLF (`git ls-files --eol`), such as `app/app/(app)/layout.tsx`: use

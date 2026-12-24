@@ -177,9 +177,9 @@ async function loadActiveTransfers(
 }
 
 /**
- * loadActiveTransfers() for every card, once per request. Four things read it:
- * the drilldown's tracker, debt-mix split and badge, and the debt cost
- * (getDebtCost() in debt-cost.ts, Issue #598), which no page shows yet. React's
+ * loadActiveTransfers() for every card, once per request. Four of the
+ * drilldown's figures read it: the tracker, the debt-mix split, the badge, and
+ * the debt cost (getDebtCost() in debt-cost.ts, Issue #598). React's
  * `cache` makes them share one execution, as ensureTodayBalances() does for
  * the layout and the page. So the four can't disagree within a page. Outside a
  * React server render (the integration tests) `cache` is a pass-through, and

@@ -84,12 +84,12 @@ It has to be a replay. Suppose a card carries an older, longer promo that has be
 
 A promo that ended before the as-of date needs no tracking. It ends before every active one, so its leftover is paid ahead of all of them either way, exactly like non-promo debt. That is why the replay can start at the earliest *active* posting. The arithmetic is in whole cents, so float noise can't leave a cent on a paid-off transfer.
 
-Five places read the split, the first three on the drilldown:
+Five places read the split, the first four on the drilldown:
 
 - **The Balance Transfers card** has one row per active transfer. A card's rows sit together, soonest-ending first.
 - **The debt-mix split's "balance transfer" half** is what's left on active transfers. Purchases and other non-promo debt on the card count as "revolving". A type whose active transfers are all paid off doesn't split.
 - **The performance-table badge** names the earliest-ending active transfer that still has a balance. A card whose active transfers are all paid off gets none.
-- **The debt cost** counts what's left on each active transfer at its promo APR ([Liability terms](#liability-terms)). No page shows it yet.
+- **The debt cost** counts what's left on each active transfer at its promo APR ([Liability terms](#liability-terms)).
 - **The account edit page** shows what's left on each active transfer, or "Paid off".
 
 **The payoff math** lives in [`balance-transfer-payoff.ts`](../app/lib/queries/balance-transfer-payoff.ts), with every boundary unit-tested:
@@ -304,7 +304,7 @@ A credit card's APR moves with the prime rate and its limit is raised, so a past
 
 **The terms in force** on a date are the account's row with the latest `effective_on` on or before it. No row means no terms. A `NULL` value means that term is not set from the row's date, so clearing a value is a change too, and an earlier value doesn't show through it. In SQL the rule is written once, as `termsInForceOn()` in [`lib/queries/liability-terms.ts`](../app/lib/queries/liability-terms.ts), and every read of an account's APR or limit goes through it. The one exception lists the changes themselves: the history that `getLiabilityTerms()`, in the same file, returns with the terms in force (Issue #608). The change form keeps a copy of the rule over that history, `changeInForceOn()` in [`components/accounts/liability-terms-view.ts`](../app/components/accounts/liability-terms-view.ts), only to prefill a new change.
 
-**What the debt figures read.** `getDebtPositions()` in [`lib/queries/debt-cost.ts`](../app/lib/queries/debt-cost.ts) lists every liability account open on a date range's last day (today with none), with its balance and its terms in force that day, in one statement, so a past range is judged by the APR and limit it had (Issue #598). With an end date, an account needs a row in `account_balance_history` on that day, so a range that ends in the future lists no accounts. Nor does it list an account whose last row is earlier: `ensureTodayBalances()` stops carrying an account forward once it's given a `closed_date`, even one in advance (Issue #641). With none, its latest row counts. Either way, an account isn't listed before its first row, which can be later than its `opened_date`. No page shows a figure from it yet.
+**What the debt figures read.** `getDebtPositions()` in [`lib/queries/debt-cost.ts`](../app/lib/queries/debt-cost.ts) lists every liability account open on a date range's last day (today with none), with its balance and its terms in force that day, in one statement, so a past range is judged by the APR and limit it had (Issue #598). With an end date, an account needs a row in `account_balance_history` on that day, so a range that ends in the future lists no accounts. Nor does it list an account whose last row is earlier: `ensureTodayBalances()` stops carrying an account forward once it's given a `closed_date`, even one in advance (Issue #641). With none, its latest row counts. Either way, an account isn't listed before its first row, which can be later than its `opened_date`. The figures are on the Liabilities drilldown.
 
 **What the debt costs.** `getDebtCost()`, in the same file, works these out from that list and, for the effective APR, the range's interest and daily balances, with the math in [`lib/queries/debt-metrics.ts`](../app/lib/queries/debt-metrics.ts). An account **owes** the negative of its balance, and a card in credit owes nothing. What's left on a balance transfer counts at its promo APR until the promo ends, and the rest of the account's debt counts at its stated APR, or as not set without one.
 
@@ -313,7 +313,7 @@ A credit card's APR moves with the prime rate and its limit is raised, so a past
 - **Debt by APR band** covers all debt owed, with a band for debt whose APR isn't set.
 - **Effective APR**, for each account, is the interest charged in the date range ÷ the average daily amount owed × 365 ÷ the days the account's balances cover in the range, first and last included. Interest is the rows in a category with the `debt_interest_accrued` role, as in Debt Service, but only on days the account has a balance: interest dated before its opened date is left out. There's none when the account owed something on fewer than 28 of those days, so interest left over after a payoff and cleared within days doesn't read as a huge rate, or when the interest nets to zero or less. An account can have one without a stated APR.
 
-With no stated APR in force on any account there's no debt cost, even while a promo is active or interest was charged. No page shows it yet.
+With no stated APR in force on any account there's no debt cost, even while a promo is active or interest was charged. The drilldown shows the first two in its second KPI row, the bands in Debt Mix, and each account's stated and effective APR in the performance table.
 
 **How much credit is in use.** `getCreditUtilization()`, in the same file, works these out from that list too, over the accounts with a credit limit in force:
 
@@ -321,7 +321,7 @@ With no stated APR in force on any account there's no debt cost, even while a pr
 - **Available credit** is the limit less what's owed, and never below zero. A card in credit has its limit available, not more. The overall figure adds up each account's, so what one card is over its limit by doesn't come off another's credit.
 - **The overall figures** count current liabilities only. A long-term account with a limit, such as a HELOC, is listed on its own, so its large limit doesn't hide how much of the cards' is used. When only long-term accounts have a limit, there are no overall figures.
 
-With no limit in force there's no utilization. No page shows it yet.
+With no limit in force there's no utilization. The drilldown shows the overall figures in the second KPI row, and each account's in Cards and lines.
 
 **Backdated, never future-dated.** Unlike a budget's changes, which always start this month, a change may take effect on any date from the account's `opened_date` (when set) through its `closed_date` or `CURRENT_DATE`, whichever is earlier, since a rate's history is entered from old statements. A change dated between two others governs only until the next one. The table doesn't check the date, or that the account is a liability. The save action checks the account: it locks the account `FOR NO KEY UPDATE` and then its type `FOR SHARE`, and refuses an account deleted meanwhile and one whose type isn't a liability. Under those locks it refuses a date outside the window, every date when the window is empty (the account form allows an opened date after the closed date or today), and a date that already has another change, even with equal values.
 

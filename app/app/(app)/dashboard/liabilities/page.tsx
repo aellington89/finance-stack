@@ -6,10 +6,13 @@ import {
   getLiabilityTrendDecomposition,
 } from "@/lib/queries/liabilities-drilldown";
 import { getActiveBalanceTransfers } from "@/lib/queries/balance-transfers";
+import { getCreditUtilization, getDebtCost } from "@/lib/queries/debt-cost";
 import { LiabilityAllocationChart } from "@/components/charts/liability-allocation-chart";
 import { LiabilitiesTimeSeriesChart } from "@/components/charts/liabilities-timeseries-chart";
 import { DebtWaterfallChart } from "@/components/charts/debt-waterfall-chart";
+import { DebtCostCards } from "@/components/dashboard/debt-cost-cards";
 import { DebtMixBreakdown } from "@/components/dashboard/debt-mix-breakdown";
+import { CreditLinesCard } from "@/components/dashboard/credit-lines-card";
 import { BalanceTransferTracker } from "@/components/dashboard/balance-transfer-tracker";
 import { DebtServiceSummary } from "@/components/dashboard/debt-service-summary";
 import { TrendIcon } from "@/components/dashboard/signed-change";
@@ -72,6 +75,8 @@ export default async function LiabilitiesDrilldownPage({
     debtService,
     waterfall,
     balanceTransfers,
+    debtCost,
+    utilization,
   ] = await Promise.all([
     getLiabilityAllocation(dateTo),
     getLiabilityPerformance(dateFrom, dateTo),
@@ -79,6 +84,8 @@ export default async function LiabilitiesDrilldownPage({
     getDebtServiceSummary(dateFrom, dateTo),
     getDebtWaterfall(dateFrom, dateTo),
     getActiveBalanceTransfers(dateFrom, dateTo),
+    getDebtCost(dateFrom, dateTo),
+    getCreditUtilization(dateTo),
   ]);
 
   return (
@@ -140,6 +147,11 @@ export default async function LiabilitiesDrilldownPage({
         </Card>
       </div>
 
+      {/* This row, By APR in Debt Mix, Cards and lines, and the APRs in the
+          performance table show only what recorded rates and limits give them
+          (Issue #598), so the page is unchanged for anyone without any. */}
+      <DebtCostCards cost={debtCost} utilization={utilization} />
+
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="h-[500px]">
           <LiabilityAllocationChart data={allocation} />
@@ -149,7 +161,9 @@ export default async function LiabilitiesDrilldownPage({
         </div>
       </div>
 
-      <DebtMixBreakdown data={allocation} />
+      <DebtMixBreakdown data={allocation} bands={debtCost?.bands} />
+
+      <CreditLinesCard lines={utilization?.lines ?? []} />
 
       {/* Only when a promo is active on the range's end date (Issue #417), so
           the page is unchanged for anyone without a balance transfer. */}
@@ -163,7 +177,7 @@ export default async function LiabilitiesDrilldownPage({
 
       <DebtServiceSummary data={debtService} />
 
-      <LiabilityPerformanceTable data={performance} />
+      <LiabilityPerformanceTable data={performance} aprs={debtCost?.accounts} />
     </div>
   );
 }

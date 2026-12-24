@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Liabilities: see what your debt costs and how much of your credit is in use.** ([Issue #598](https://github.com/aellington89/finance-stack/issues/598)) The rates and limits you record on an account's edit page now feed the **Liabilities** tab. A second row of cards shows the **Weighted APR** and how much debt it covers, an estimate of the **Monthly interest**, and **Credit utilization** for current liabilities, with the credit still available. **Debt Mix** also splits the debt **By APR**, and a new **Cards and lines** card has a gauge for each account with a limit, marked when it's over. In **Liability Performance**, each account shows its stated APR and its effective one, the interest charged in the date range as a yearly rate on the average balance.
+
+  What's left on a balance transfer counts at its promo APR until the promo ends, and a past date range uses the rates and limits of its last day. The cost figures appear once an account has an APR, and the credit figures once one has a limit, so without any the tab is unchanged. [Using the app](docs/using-the-app.md#see-what-your-debt-costs-and-how-much-credit-you-use) explains the figures, and [Database → Liability terms](docs/database.md#liability-terms) defines them.
+
 ### Internal
 
 - **The shared dev process moves to 4.0.0.** ([PR #639](https://github.com/aellington89/finance-stack/pull/639)) A pull request that delivers a part of an issue now states which part, as "Part 2 of #12's delivery plan", and the PR standards check fails one that doesn't. A new Delivery plan workflow adds each merged pull request to its part's row in the plan's **Merged PR** column, and to the issue's row in its parent's plan. The two parent issues with delivered rows, [#110](https://github.com/aellington89/finance-stack/issues/110) and [#136](https://github.com/aellington89/finance-stack/issues/136), have the column filled in by hand.
