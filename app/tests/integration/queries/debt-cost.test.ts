@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accountBalanceHistory, accounts, accountTerms, transactions } from "@/drizzle/schema";
+import {
+  accountBalanceHistory,
+  accounts,
+  accountTerms,
+  balanceTransfers,
+  transactions,
+} from "@/drizzle/schema";
 import { EXPENSE_TYPE } from "@/lib/constants/reference-ids";
-import { getDebtPositions } from "@/lib/queries/debt-cost";
+import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
+import { getDebtCost, getDebtPositions } from "@/lib/queries/debt-cost";
 import {
   LIABILITY_CURRENT_CATEGORY_ID,
   LIABILITY_NON_CURRENT_CATEGORY_ID,
@@ -34,6 +41,13 @@ async function clear() {
     .select({ id: accounts.accountId })
     .from(accounts)
     .where(like(accounts.accountName, `${PREFIX}%`));
+  const ownPostings = db
+    .select({ id: transactions.transactionId })
+    .from(transactions)
+    .where(inArray(transactions.accountId, own));
+  await db
+    .delete(balanceTransfers)
+    .where(inArray(balanceTransfers.transferTransactionId, ownPostings));
   await db.delete(transactions).where(inArray(transactions.accountId, own));
   await db.delete(accountBalanceHistory).where(inArray(accountBalanceHistory.accountId, own));
   await db.delete(accounts).where(like(accounts.accountName, `${PREFIX}%`));
@@ -75,6 +89,37 @@ async function createAccount(
   }
   await rebuildAccountBalance(db, accountId);
   return accountId;
+}
+
+/** A balance transfer onto the account: its posting, and its promo's end date and APR. */
+async function addTransfer(
+  accountId: number,
+  [transactionDate, amount]: [date: string, amount: string],
+  promo: { ends: string; apr: string }
+): Promise<void> {
+  const [{ id }] = await db
+    .insert(transactions)
+    .values({
+      transactionDescription: "debt cost test transfer",
+      transactionDate,
+      accountId,
+      amount,
+      transactionTypeId: EXPENSE_TYPE.id,
+      transactionCategoryId: CATEGORY,
+    })
+    .returning({ id: transactions.transactionId });
+  await db
+    .insert(balanceTransfers)
+    .values({ transferTransactionId: id, promoEndDate: promo.ends, promoApr: promo.apr });
+  await rebuildAccountBalance(db, accountId);
+}
+
+async function databaseDays() {
+  const { rows } = await db.execute<{ today: string; yesterday: string; tomorrow: string }>(
+    sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday,
+               (CURRENT_DATE + 1)::text AS tomorrow`
+  );
+  return rows[0];
 }
 
 /** The positions of this suite's accounts, in the order they came. */
@@ -170,11 +215,7 @@ describe("getDebtPositions()", () => {
   });
 
   it("reads the latest balance and today's terms with no end date", CROSSES_MIDNIGHT, async () => {
-    const { rows } = await db.execute<{ today: string; yesterday: string; tomorrow: string }>(
-      sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday,
-                 (CURRENT_DATE + 1)::text AS tomorrow`
-    );
-    const [{ today, yesterday, tomorrow }] = rows;
+    const { today, yesterday, tomorrow } = await databaseDays();
     const card = await createAccount("Card", {
       ledger: [["2020-01-10", "-500.00"], [today, "-20.00"]],
       terms: [
@@ -219,5 +260,191 @@ describe("getDebtPositions()", () => {
     // An end date needs a row on that day, not an earlier one.
     expect(await positions(today)).toEqual([expect.objectContaining({ accountId: card })]);
     expect(await positions(tomorrow)).toEqual([]);
+  });
+});
+
+describe("getDebtCost()", () => {
+  it("weights each APR by what is owed at it, and says how much debt that covers", async () => {
+    const card = await createAccount("Card", {
+      ledger: [["2020-02-10", "-1000.00"]],
+      terms: [["2020-02-10", "20", null]],
+    });
+    const mortgage = await createAccount("Mortgage", {
+      typeId: TYPE_MORTGAGE,
+      ledger: [["2020-01-15", "-3000.00"]],
+      terms: [["2020-01-15", "8", null]],
+    });
+    const noTerms = await createAccount("No terms", { ledger: [["2020-03-05", "-500.00"]] });
+
+    // (1,000 x 20% + 3,000 x 8%) / 4,000. The plain average is 14%.
+    expect(await getDebtCost(AS_OF)).toEqual({
+      weightedApr: 11,
+      coveredDebt: 4000,
+      totalDebt: 4500,
+      monthlyInterest: 36.67,
+      bands: [
+        { key: "5_to_10", owed: 3000, percent: 66.67 },
+        { key: "20_and_over", owed: 1000, percent: 22.22 },
+        { key: "not_set", owed: 500, percent: 11.11 },
+      ],
+      accounts: [
+        { accountId: card, statedApr: 20 },
+        { accountId: mortgage, statedApr: 8 },
+        { accountId: noTerms, statedApr: null },
+      ],
+    });
+  });
+
+  it("counts no debt or weight for a card in credit", async () => {
+    await createAccount("In credit", {
+      ledger: [["2020-02-10", "200.00"]],
+      terms: [["2020-02-10", "24.990", null]],
+    });
+    // The only account with an APR owes nothing: no rate, but not `null` either.
+    await createAccount("No terms", { ledger: [["2020-02-10", "-300.00"]] });
+    expect(await getDebtCost(AS_OF)).toMatchObject({
+      weightedApr: null,
+      monthlyInterest: null,
+      coveredDebt: 0,
+      totalDebt: 300,
+      bands: [{ key: "not_set", owed: 300, percent: 100 }],
+    });
+
+    await createAccount("Card", {
+      ledger: [["2020-02-10", "-1000.00"]],
+      terms: [["2020-02-10", "12", null]],
+    });
+    expect(await getDebtCost(AS_OF)).toMatchObject({
+      weightedApr: 12,
+      monthlyInterest: 10,
+      coveredDebt: 1000,
+      totalDebt: 1300,
+    });
+  });
+
+  it("counts a transfer at its promo APR until the promo ends", async () => {
+    const card = await createAccount("Card", {
+      ledger: [["2020-02-10", "-400.00"]],
+      terms: [["2020-02-10", "21.990", null]],
+    });
+    await addTransfer(card, ["2020-03-01", "-1000.00"], { ends: "2020-07-01", apr: "3.99" });
+    const noApr = await createAccount("No APR", { ledger: [["2020-02-10", "-250.00"]] });
+    await addTransfer(noApr, ["2020-03-01", "-600.00"], { ends: "2020-07-01", apr: "6.5" });
+
+    // The day before the promos end, then the day they do.
+    expect(await getDebtCost(AS_OF)).toMatchObject({
+      coveredDebt: 2000,
+      totalDebt: 2250,
+      bands: [
+        { key: "under_5", owed: 1000 },
+        { key: "5_to_10", owed: 600 },
+        { key: "20_and_over", owed: 400 },
+        { key: "not_set", owed: 250 },
+      ],
+    });
+    expect(await getDebtCost("2020-07-01")).toMatchObject({
+      weightedApr: 21.99,
+      coveredDebt: 1400,
+      totalDebt: 2250,
+      bands: [
+        { key: "20_and_over", owed: 1400 },
+        { key: "not_set", owed: 850 },
+      ],
+    });
+  });
+
+  it("counts what is left on each of a card's transfers at its own APR", async () => {
+    // The $300 payment clears the $100 purchase, then $200 of the first transfer.
+    const card = await createAccount("Card", {
+      ledger: [["2020-01-10", "-100.00"], ["2020-05-01", "300.00"]],
+      terms: [["2020-01-10", "20", null]],
+    });
+    await addTransfer(card, ["2020-02-01", "-800.00"], { ends: "2020-12-01", apr: "2.99" });
+    await addTransfer(card, ["2020-03-01", "-500.00"], { ends: "2021-06-01", apr: "7.99" });
+
+    expect(await getDebtCost(AS_OF)).toMatchObject({
+      totalDebt: 1100,
+      bands: [
+        { key: "under_5", owed: 600 },
+        { key: "5_to_10", owed: 500 },
+      ],
+    });
+    expect(await getDebtCost("2020-12-01")).toMatchObject({
+      totalDebt: 1100,
+      bands: [
+        { key: "5_to_10", owed: 500 },
+        { key: "20_and_over", owed: 600 },
+      ],
+    });
+  });
+
+  it("gives nothing without a stated APR in force, even with an active transfer", async () => {
+    const card = await createAccount("Card", { ledger: [["2020-02-10", "-400.00"]] });
+    await addTransfer(card, ["2020-03-01", "-1000.00"], { ends: "2020-12-01", apr: "0" });
+    const { transfers } = await getActiveTransferBalances(AS_OF);
+    expect(transfers).toMatchObject([{ accountId: card, owed: 1000 }]);
+    expect(await getDebtCost(AS_OF)).toBeNull();
+
+    await db.insert(accountTerms).values([
+      { accountId: card, effectiveOn: "2020-04-01", creditLimit: "5000.00" },
+      { accountId: card, effectiveOn: "2020-05-01", apr: "19.990", creditLimit: "5000.00" },
+      { accountId: card, effectiveOn: "2020-06-01", creditLimit: "5000.00" },
+    ]);
+    // A limit alone, then an APR, then the APR cleared.
+    expect(await getDebtCost("2020-04-30")).toBeNull();
+    expect(await getDebtCost("2020-05-31")).not.toBeNull();
+    expect(await getDebtCost(AS_OF)).toBeNull();
+  });
+
+  it("uses the APR and balance of the end date, not later ones", async () => {
+    await createAccount("Card", {
+      ledger: [["2020-01-10", "-500.00"], ["2020-07-01", "-9000.00"]],
+      terms: [
+        ["2020-01-10", "19.990", null],
+        ["2020-07-01", "24.990", null],
+      ],
+    });
+    expect(await getDebtCost(AS_OF)).toMatchObject({ weightedApr: 19.99, totalDebt: 500 });
+    expect(await getDebtCost("2020-07-01")).toMatchObject({ weightedApr: 24.99, totalDebt: 9500 });
+  });
+
+  it("uses today's APRs and promos with no end date", CROSSES_MIDNIGHT, async () => {
+    const { today, yesterday, tomorrow } = await databaseDays();
+    // An APR on no debt, so there is a result to compare with: the test data's
+    // own debts and its active transfer are in both.
+    await createAccount("In credit", {
+      ledger: [["2020-01-10", "10.00"]],
+      terms: [[yesterday, "15", null]],
+    });
+    const before = await getDebtCost(undefined);
+
+    const card = await createAccount("Card", {
+      ledger: [["2020-01-10", "-600.00"]],
+      terms: [
+        [yesterday, "19.990", null],
+        [today, "22.490", null],
+      ],
+    });
+    await addTransfer(card, ["2020-03-01", "-1000.00"], { ends: tomorrow, apr: "3.99" });
+    await addTransfer(card, ["2020-03-01", "-300.00"], { ends: today, apr: "7.99" });
+    const closed = await createAccount("Closed today", {
+      closedDate: today,
+      ledger: [["2020-01-10", "-60.00"]],
+      terms: [["2020-01-10", "12", null]],
+    });
+    const after = await getDebtCost(undefined);
+    if (!before || !after) throw new Error("expected a result with an APR in force");
+
+    const owedIn = (cost: typeof after, key: string) =>
+      cost.bands.find((b) => b.key === key)?.owed ?? 0;
+    const added = (key: string) => owedIn(after, key) - owedIn(before, key);
+    expect(after.totalDebt - before.totalDebt).toBeCloseTo(1900, 2);
+    expect(added("under_5")).toBeCloseTo(1000, 2);
+    expect(added("5_to_10")).toBeCloseTo(0, 2);
+    expect(added("10_to_20")).toBeCloseTo(0, 2);
+    // The $600, and the $300 whose promo ended today.
+    expect(added("20_and_over")).toBeCloseTo(900, 2);
+    expect(after.accounts).toContainEqual({ accountId: card, statedApr: 22.49 });
+    expect(after.accounts.map((a) => a.accountId)).not.toContain(closed);
   });
 });
