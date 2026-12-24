@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-24
+
+**Migration:** none
+
 ### Added
 
 - **Liabilities: see what your debt costs and how much of your credit is in use.** ([Issue #598](https://github.com/aellington89/finance-stack/issues/598)) The rates and limits you record on an account's edit page now feed the **Liabilities** tab. A second row of cards shows the **Weighted APR** and how much debt it covers, an estimate of the **Monthly interest**, and **Credit utilization** for current liabilities, with the credit still available. **Debt Mix** also splits the debt **By APR**, and a new **Cards and lines** card has a gauge for each account with a limit, marked when it's over. In **Liability Performance**, each account shows its stated APR and its effective one, the interest charged in the date range as a yearly rate on the average balance.
@@ -997,7 +1001,8 @@ This release adds budgets to Personal Accounting → Budget. Upgrading adds two 
 
 - Unified, persistent sidebar navigation (shadcn Sidebar) connecting all application sections, with a Next.js route-group split for the landing page vs. the app shell ([Issue #77](https://github.com/aellington89/finance-stack/issues/77)).
 
-[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/aellington89/finance-stack/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/aellington89/finance-stack/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/aellington89/finance-stack/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/aellington89/finance-stack/compare/v1.7.0...v1.7.1
