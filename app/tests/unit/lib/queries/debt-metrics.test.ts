@@ -255,6 +255,17 @@ describe("summarizeUtilization", () => {
     expect(order).toEqual(["Over", "Ash", "Birch", "Cedar", "Most owed", "Paid off"]);
     expect(lines[0].accountName).toBe("Paid off");
   });
+
+  it("ties equal utilizations exactly, and keeps the order of equal names", () => {
+    // In dollars, 0.1 / 0.3 is a hair above 1 / 3 in floats, which would put B first.
+    const lines = [
+      line("B", 0.1, 0.3),
+      line("A", 1, 3, { accountId: 7 }),
+      line("A", 2, 6, { accountId: 4 }),
+    ];
+    const order = summarizeUtilization(lines).lines.map((l) => [l.accountName, l.accountId]);
+    expect(order).toEqual([["A", 7], ["A", 4], ["B", 1]]);
+  });
 });
 
 describe("effectiveApr", () => {

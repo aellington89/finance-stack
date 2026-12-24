@@ -318,7 +318,7 @@ With no stated APR in force there's no debt cost, even while a promo is active. 
 
 - **Utilization** is owed ÷ limit, for each account and overall.
 - **Available credit** is the limit less what's owed, and never below zero. A card in credit has its limit available, not more. The overall figure adds up each account's, so what one card is over its limit by doesn't come off another's credit.
-- **The overall figures** count current liabilities only. A long-term account with a limit, such as a HELOC, is listed on its own, so its large limit doesn't hide how much of the cards' is used.
+- **The overall figures** count current liabilities only. A long-term account with a limit, such as a HELOC, is listed on its own, so its large limit doesn't hide how much of the cards' is used. When only long-term accounts have a limit, there are no overall figures.
 
 With no limit in force there's no utilization. No page shows it yet.
 
