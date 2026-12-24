@@ -1,10 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { buttonVariants } from "@/components/ui/button";
 import { badgeVariants } from "@/components/ui/badge";
+import {
+  contrast,
+  oklchToRgb,
+  themeBlock,
+  token,
+  type Oklch,
+  type Rgb,
+} from "../../support/color-contrast";
 
 /**
  * Encodes the acceptance criteria of Issue #362 — destructive buttons pass WCAG
@@ -23,7 +28,7 @@ import { badgeVariants } from "@/components/ui/badge";
  * composites in 8-bit sRGB the way the browser paints, then takes the WCAG 2.x
  * ratio. The calibration case below pins it to axe's live readings from #148,
  * so the gate cannot drift into measuring something the browser does not
- * show. When a value changes, re-measure live (docs/testing.md, "Colour
+ * show. When a value changes, re-measure live (docs/testing.md, "Color
  * contrast is a model, calibrated against axe") and, if the model and axe ever
  * disagree by more than the tolerance, the model is the one that is wrong.
  * After #362 the live readings were 5.59 / 4.65 (footer, at rest / hover) and
@@ -37,50 +42,12 @@ import { badgeVariants } from "@/components/ui/badge";
 
 const AA_TEXT = 4.5;
 
-type Rgb = readonly [number, number, number];
-type Oklch = readonly [l: number, c: number, h: number];
-
-// --- colour math -----------------------------------------------------------
-
-/** OKLCH → 8-bit sRGB, via OKLab (Björn Ottosson's matrices), clipped to gamut. */
-function oklchToRgb([l, c, h]: Oklch): Rgb {
-  const a = c * Math.cos((h * Math.PI) / 180);
-  const b = c * Math.sin((h * Math.PI) / 180);
-  const lms = [
-    l + 0.3963377774 * a + 0.2158037573 * b,
-    l - 0.1055613458 * a - 0.0638541728 * b,
-    l - 0.0894841775 * a - 1.291485548 * b,
-  ].map((v) => v ** 3);
-  const linear = [
-    4.0767416621 * lms[0] - 3.3077115913 * lms[1] + 0.2309699292 * lms[2],
-    -1.2684380046 * lms[0] + 2.6097574011 * lms[1] - 0.3413193965 * lms[2],
-    -0.0041960863 * lms[0] - 0.7034186147 * lms[1] + 1.707614701 * lms[2],
-  ];
-  const [r, g, bl] = linear.map((v) => {
-    const x = Math.min(1, Math.max(0, v));
-    const encoded = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
-    return Math.round(255 * encoded);
-  });
-  return [r, g, bl];
-}
+// --- the tint --------------------------------------------------------------
 
 /** `fg` at `alpha` painted over an opaque `bg`, rounded to 8 bits like a paint. */
 function over(fg: Rgb, alpha: number, bg: Rgb): Rgb {
   const [r, g, b] = fg.map((v, i) => Math.round(alpha * v + (1 - alpha) * bg[i]));
   return [r, g, b];
-}
-
-function luminance(rgb: Rgb): number {
-  const [r, g, b] = rgb.map((v) => {
-    const s = v / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
 }
 
 // --- the surfaces ----------------------------------------------------------
@@ -114,30 +81,6 @@ function tintRatio(theme: Theme, alpha: number, backdrop: Rgb): number {
 }
 
 // --- reading the real sources ----------------------------------------------
-
-const globalsCss = readFileSync(
-  resolve(dirname(fileURLToPath(import.meta.url)), "../../../app/globals.css"),
-  "utf8",
-);
-
-function themeBlock(selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(`^${escaped}\\s*\\{([^}]*)\\}`, "m").exec(globalsCss);
-  if (!match) throw new Error(`globals.css has no top-level \`${selector} { … }\` block`);
-  return match[1];
-}
-
-function token(block: string, name: string): Oklch {
-  const match = new RegExp(`--${name}:\\s*([^;]+);`).exec(block);
-  if (!match) throw new Error(`--${name} is not declared in this theme block`);
-  const value = match[1].trim();
-  // Plain oklch(L C H) only: an alpha, or a switch to hex or hsl, changes what
-  // the tint composites over, and the model should be revisited rather than
-  // guessed at.
-  const parts = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(value);
-  if (!parts) throw new Error(`--${name} is \`${value}\`, not a plain oklch(L C H)`);
-  return [Number(parts[1]), Number(parts[2]), Number(parts[3])];
-}
 
 function readTheme(selector: string): Theme {
   const block = themeBlock(selector);

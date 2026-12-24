@@ -294,8 +294,9 @@ finance-stack/
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
 │   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing, balance transfer payoff, debt cost)
 │   │   ├── jsdom/                        # The jsdom project's setup file, and a helper that types before hydration (#296, #614)
-│   │   ├── support/                      # Shared by both suites and by e2e/
-│   │   │   └── assert-test-database.ts   #   The "never run this against Finances" guard (#141)
+│   │   ├── support/                      # Helpers shared across test files
+│   │   │   ├── assert-test-database.ts   #   The "never run this against Finances" guard, for the integration suite and e2e/ (#141)
+│   │   │   └── color-contrast.ts         #   Theme tokens read from globals.css and their WCAG contrast ratio, for the unit tests (#362, #657)
 │   │   └── integration/                  # Integration tests (requires Finances_Test DB)
 │   │       ├── setup.ts                  #   Global setup — asserts test DB URL
 │   │       ├── vitest-setup.ts           #   Per-test setup/teardown (mocks @/auth with a signed-in session, resets rate-limit counters)
