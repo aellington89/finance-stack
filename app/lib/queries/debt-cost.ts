@@ -7,10 +7,15 @@ import { debtCents } from "@/lib/queries/balance-transfer-payoff";
 import {
   debtByApr,
   summarizeDebtCost,
+  summarizeUtilization,
+  type CreditUtilization,
   type DebtCostSummary,
   type PromoBalance,
 } from "@/lib/queries/debt-metrics";
-import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
+import {
+  LIABILITY_CATEGORY_IDS,
+  LIABILITY_NON_CURRENT_CATEGORY_ID,
+} from "@/lib/queries/liability-categories";
 import { termsInForceOn } from "@/lib/queries/liability-terms";
 
 // What the debt costs and how much credit is in use (Issue #598): the reads
@@ -147,4 +152,33 @@ export async function getDebtCost(dateTo: string | undefined): Promise<DebtCost 
     ...summarizeDebtCost(portions),
     accounts: positions.map(({ accountId, statedApr }) => ({ accountId, statedApr })),
   };
+}
+
+/**
+ * How much credit is in use on `dateTo` (or today): each account's debt against
+ * its limit, over the accounts getDebtPositions() lists that have one, and the
+ * overall figures, which leave long-term accounts out.
+ *
+ * `null` when none of those accounts has a limit, so also when none has a
+ * balance on `dateTo`. It runs no query beyond getDebtPositions(), which it
+ * shares with getDebtCost().
+ */
+export async function getCreditUtilization(
+  dateTo: string | undefined
+): Promise<CreditUtilization | null> {
+  const lines = (await getDebtPositions(dateTo)).flatMap(
+    ({ accountId, accountName, categoryId, balance, creditLimit }) =>
+      creditLimit === null
+        ? []
+        : [
+            {
+              accountId,
+              accountName,
+              longTerm: categoryId === LIABILITY_NON_CURRENT_CATEGORY_ID,
+              owed: debtCents(balance) / 100,
+              limit: creditLimit,
+            },
+          ]
+  );
+  return lines.length > 0 ? summarizeUtilization(lines) : null;
 }
