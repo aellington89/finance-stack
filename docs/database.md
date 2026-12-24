@@ -306,13 +306,14 @@ A credit card's APR moves with the prime rate and its limit is raised, so a past
 
 **What the debt figures read.** `getDebtPositions()` in [`lib/queries/debt-cost.ts`](../app/lib/queries/debt-cost.ts) lists every liability account open on a date range's last day (today with none), with its balance and its terms in force that day, in one statement, so a past range is judged by the APR and limit it had (Issue #598). With an end date, an account needs a row in `account_balance_history` on that day, so a range that ends in the future lists no accounts. Nor does it list an account whose last row is earlier: `ensureTodayBalances()` stops carrying an account forward once it's given a `closed_date`, even one in advance (Issue #641). With none, its latest row counts. Either way, an account isn't listed before its first row, which can be later than its `opened_date`. No page shows a figure from it yet.
 
-**What the debt costs.** `getDebtCost()`, in the same file, works these out from that list, with the math in [`lib/queries/debt-metrics.ts`](../app/lib/queries/debt-metrics.ts). An account **owes** the negative of its balance, and a card in credit owes nothing. What's left on a balance transfer counts at its promo APR until the promo ends, and the rest of the account's debt counts at its stated APR, or as not set without one.
+**What the debt costs.** `getDebtCost()`, in the same file, works these out from that list and, for the effective APR, the range's interest and daily balances, with the math in [`lib/queries/debt-metrics.ts`](../app/lib/queries/debt-metrics.ts). An account **owes** the negative of its balance, and a card in credit owes nothing. What's left on a balance transfer counts at its promo APR until the promo ends, and the rest of the account's debt counts at its stated APR, or as not set without one.
 
 - **Weighted APR** is Σ(owed × APR) ÷ Σ owed, over the debt that has an APR.
 - **Monthly interest** is Σ(owed × APR ÷ 12) over the same debt, rounded once to the cent. It's an estimate: a statement compounds daily.
 - **Debt by APR band** covers all debt owed, with a band for debt whose APR isn't set.
+- **Effective APR**, for each account, is the interest charged in the date range ÷ the average daily amount owed × 365 ÷ the days the account's balances cover in the range, first and last included. Interest is the rows in a category with the `debt_interest_accrued` role, as in Debt Service, but only on days the account has a balance: interest dated before its opened date is left out. There's none when the account owed something on fewer than 28 of those days, so interest left over after a payoff and cleared within days doesn't read as a huge rate, or when the interest nets to zero or less. An account can have one without a stated APR.
 
-With no stated APR in force there's no debt cost, even while a promo is active. No page shows it yet.
+With no stated APR in force on any account there's no debt cost, even while a promo is active or interest was charged. No page shows it yet.
 
 **How much credit is in use.** `getCreditUtilization()`, in the same file, works these out from that list too, over the accounts with a credit limit in force:
 

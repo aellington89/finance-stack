@@ -232,9 +232,9 @@ finance-stack/
 │   │   ├── queries/liabilities-drilldown.ts # Liabilities drill-down queries (allocation, performance, decomposition, debt service, waterfall)
 │   │   ├── queries/balance-transfers.ts  # Active balance transfers and what's left on each (request-cached); the edit page's list and picker candidates (#417, #427)
 │   │   ├── queries/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status; unit-tested (#417, #427)
-│   │   ├── queries/debt-cost.ts          # getDebtPositions(): each open liability's balance, APR and credit limit on the as-of date (request-cached); getDebtCost(): what the debt costs; getCreditUtilization(): how much credit is in use (#598)
+│   │   ├── queries/debt-cost.ts          # getDebtPositions(): each open liability's balance, APR and credit limit on the as-of date (request-cached); getDebtCost(): what the debt costs, with each account's stated and effective APR; getCreditUtilization(): how much credit is in use (#598)
 │   │   ├── queries/debt-metrics.ts       # Pure debt cost and utilization math: debt by APR under the promo rule, weighted APR, monthly interest, APR bands, effective APR, credit in use and available; unit-tested (#598)
-│   │   ├── queries/liability-categories.ts # Pinned transaction_category_ids for debt payments and interest expense
+│   │   ├── queries/liability-categories.ts # The two liability account_type_category ids, current and long-term, and isLiabilityCategory()
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
 │   │   ├── queries/recurring-transactions.ts # The Recurring tab's template list, and the database's today with when it ends (#135)
 │   │   ├── queries/budgets.ts            # capsInForceOn(), the one in-force rule; the Budget tab's list, spending for the current or an earlier month, against each cap and the monthly total, the earliest changes, and the database's month with when it ends (#542, #543, #544, #555)

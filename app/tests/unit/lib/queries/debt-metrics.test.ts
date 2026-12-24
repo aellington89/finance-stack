@@ -271,19 +271,23 @@ describe("summarizeUtilization", () => {
 describe("effectiveApr", () => {
   it("is the interest as a yearly percent of the average owed", () => {
     // 1% of the average in 73 days, a fifth of a year.
-    expect(effectiveApr({ interest: 25, averageOwed: 2500, days: 73 })).toBeCloseTo(5, 10);
+    const range = { interest: 25, averageOwed: 2500, days: 73 };
+    expect(effectiveApr({ ...range, daysOwed: 73 })).toBeCloseTo(5, 10);
+    // Days with nothing owed are already in the average: the yearly rate still goes by all 73.
+    expect(effectiveApr({ ...range, daysOwed: 40 })).toBeCloseTo(5, 10);
   });
 
-  it("needs 28 days, the shortest month", () => {
+  it("needs 28 days with something owed, the shortest month", () => {
     expect(MIN_EFFECTIVE_APR_DAYS).toBe(28);
-    const month = { interest: 28, averageOwed: 3650 };
-    expect(effectiveApr({ ...month, days: 27 })).toBeNull();
-    expect(effectiveApr({ ...month, days: 28 })).toBeCloseTo(10, 10);
+    const range = { interest: 25, averageOwed: 2500, days: 73 };
+    expect(effectiveApr({ ...range, daysOwed: 27 })).toBeNull();
+    expect(effectiveApr({ ...range, daysOwed: 28 })).toBeCloseTo(5, 10);
   });
 
   it("is absent when no interest was charged, or nothing was owed", () => {
-    expect(effectiveApr({ interest: 0, averageOwed: 2500, days: 31 })).toBeNull();
-    expect(effectiveApr({ interest: -4.5, averageOwed: 2500, days: 31 })).toBeNull();
-    expect(effectiveApr({ interest: 25, averageOwed: 0, days: 31 })).toBeNull();
+    const month = { averageOwed: 2500, days: 31, daysOwed: 31 };
+    expect(effectiveApr({ ...month, interest: 0 })).toBeNull();
+    expect(effectiveApr({ ...month, interest: -4.5 })).toBeNull();
+    expect(effectiveApr({ interest: 25, averageOwed: 0, days: 31, daysOwed: 0 })).toBeNull();
   });
 });

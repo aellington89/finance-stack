@@ -194,24 +194,27 @@ export function summarizeUtilization(lines: readonly CreditLine[]): CreditUtiliz
 // ── The effective APR ──────────────────────────────────────────────────
 
 /**
- * The fewest days an effective APR is worked out over: the shortest month.
- * Interest posts about once a month, so a week that held the posting would
- * read about four times too high.
+ * The fewest days with something owed that an effective APR is worked out over:
+ * the shortest month. Interest posts about once a month, so a week that held
+ * the posting would read about four times too high. Leftover interest charged
+ * after a card is paid off, and paid within days, would read in the thousands.
  */
 export const MIN_EFFECTIVE_APR_DAYS = 28;
 
 /**
  * The interest charged over `days`, as a yearly percent of the average daily
  * amount owed. `interest` is a positive magnitude: the ledger's interest rows,
- * negated. `days` counts the first and the last. `null` for too few days, when
- * nothing was owed, or when the interest nets to zero or less.
+ * negated. `days` counts the first and the last, and `daysOwed` is how many of
+ * them ended with something owed. `null` for too few days owed, so also when
+ * nothing was, or when the interest nets to zero or less.
  */
 export function effectiveApr(input: {
   interest: number;
   averageOwed: number;
   days: number;
+  daysOwed: number;
 }): number | null {
-  const { interest, averageOwed, days } = input;
-  if (days < MIN_EFFECTIVE_APR_DAYS || averageOwed <= 0 || interest <= 0) return null;
+  const { interest, averageOwed, days, daysOwed } = input;
+  if (daysOwed < MIN_EFFECTIVE_APR_DAYS || interest <= 0) return null;
   return (interest / averageOwed) * (365 / days) * 100;
 }

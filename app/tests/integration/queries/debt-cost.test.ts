@@ -11,6 +11,7 @@ import {
 import { EXPENSE_TYPE } from "@/lib/constants/reference-ids";
 import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
 import { getCreditUtilization, getDebtCost, getDebtPositions } from "@/lib/queries/debt-cost";
+import { getDebtServiceSummary } from "@/lib/queries/liabilities-drilldown";
 import {
   LIABILITY_CURRENT_CATEGORY_ID,
   LIABILITY_NON_CURRENT_CATEGORY_ID,
@@ -25,7 +26,10 @@ import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
 const TYPE_CHECKING = 2; // Current Asset
 const TYPE_CREDIT_CARD = 15; // Current Liability
 const TYPE_MORTGAGE = 17; // Non-current Liability
-const CATEGORY = 1; // transaction_categories row guaranteed by vitest-setup.ts
+// transaction_categories rows guaranteed by vitest-setup.ts, the last two with their roles.
+const CATEGORY = 1;
+const INTEREST_PAID = 13;
+const INTEREST_ACCRUED = 14;
 
 const PREFIX = "Debt Cost Test";
 const AS_OF = "2020-06-30";
@@ -34,6 +38,8 @@ const AS_OF = "2020-06-30";
  * before any other suite's rows: what a killed run left has no balance then.
  */
 const COST_AS_OF = "2015-06-30";
+/** 73 days with both ends: a fifth of a year, so an effective APR is 5 × interest ÷ average. */
+const COST_FROM = "2015-04-19";
 
 /** For a test that reads today: a run that crosses midnight UTC can see two days. */
 const CROSSES_MIDNIGHT = { retry: 1 };
@@ -61,13 +67,14 @@ async function clear() {
 beforeEach(clear);
 afterEach(clear);
 
-/** An account with its ledger, `[date, amount]`, and its terms, `[from, APR, limit]`. */
+/** An account with its ledger, `[date, amount, category]`, and its terms, `[from, APR, limit]`. */
 async function createAccount(
   name: string,
   fields: {
     typeId?: number;
+    openedDate?: string;
     closedDate?: string;
-    ledger: [date: string, amount: string][];
+    ledger: [date: string, amount: string, categoryId?: number][];
     terms?: [effectiveOn: string, apr: string | null, creditLimit: string | null][];
   }
 ): Promise<number> {
@@ -76,17 +83,18 @@ async function createAccount(
     .values({
       accountName: `${PREFIX} ${name}`,
       accountTypeId: fields.typeId ?? TYPE_CREDIT_CARD,
+      openedDate: fields.openedDate,
       closedDate: fields.closedDate,
     })
     .returning({ accountId: accounts.accountId });
   await db.insert(transactions).values(
-    fields.ledger.map(([transactionDate, amount]) => ({
+    fields.ledger.map(([transactionDate, amount, categoryId]) => ({
       transactionDescription: "debt cost test",
       transactionDate,
       accountId,
       amount,
       transactionTypeId: EXPENSE_TYPE.id,
-      transactionCategoryId: CATEGORY,
+      transactionCategoryId: categoryId ?? CATEGORY,
     }))
   );
   for (const [effectiveOn, apr, creditLimit] of fields.terms ?? []) {
@@ -120,9 +128,15 @@ async function addTransfer(
 }
 
 async function databaseDays() {
-  const { rows } = await db.execute<{ today: string; yesterday: string; tomorrow: string }>(
+  const { rows } = await db.execute<{
+    today: string;
+    yesterday: string;
+    tomorrow: string;
+    start: string;
+  }>(
+    // `start` makes a range of 73 days, as COST_FROM does.
     sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday,
-               (CURRENT_DATE + 1)::text AS tomorrow`
+               (CURRENT_DATE + 1)::text AS tomorrow, (CURRENT_DATE - 72)::text AS start`
   );
   return rows[0];
 }
@@ -282,7 +296,7 @@ describe("getDebtCost()", () => {
     const noTerms = await createAccount("No terms", { ledger: [["2015-03-05", "-500.00"]] });
 
     // (1,000 x 20% + 3,000 x 8%) / 4,000. The plain average is 14%.
-    expect(await getDebtCost(COST_AS_OF)).toEqual({
+    expect(await getDebtCost(COST_FROM, COST_AS_OF)).toEqual({
       weightedApr: 11,
       coveredDebt: 4000,
       totalDebt: 4500,
@@ -293,9 +307,9 @@ describe("getDebtCost()", () => {
         { key: "not_set", owed: 500, percent: 11.11 },
       ],
       accounts: [
-        { accountId: card, statedApr: 20 },
-        { accountId: mortgage, statedApr: 8 },
-        { accountId: noTerms, statedApr: null },
+        { accountId: card, statedApr: 20, effectiveApr: null },
+        { accountId: mortgage, statedApr: 8, effectiveApr: null },
+        { accountId: noTerms, statedApr: null, effectiveApr: null },
       ],
     });
   });
@@ -307,7 +321,7 @@ describe("getDebtCost()", () => {
     });
     // The only account with an APR owes nothing: no rate, but not `null` either.
     await createAccount("No terms", { ledger: [["2015-02-10", "-300.00"]] });
-    expect(await getDebtCost(COST_AS_OF)).toMatchObject({
+    expect(await getDebtCost(COST_FROM, COST_AS_OF)).toMatchObject({
       weightedApr: null,
       monthlyInterest: null,
       coveredDebt: 0,
@@ -319,7 +333,7 @@ describe("getDebtCost()", () => {
       ledger: [["2015-02-10", "-1000.00"]],
       terms: [["2015-02-10", "12", null]],
     });
-    expect(await getDebtCost(COST_AS_OF)).toMatchObject({
+    expect(await getDebtCost(COST_FROM, COST_AS_OF)).toMatchObject({
       weightedApr: 12,
       monthlyInterest: 10,
       coveredDebt: 1000,
@@ -337,7 +351,7 @@ describe("getDebtCost()", () => {
     await addTransfer(noApr, ["2015-03-01", "-600.00"], { ends: "2015-07-01", apr: "6.5" });
 
     // The day before the promos end, then the day they do.
-    expect(await getDebtCost(COST_AS_OF)).toMatchObject({
+    expect(await getDebtCost(COST_FROM, COST_AS_OF)).toMatchObject({
       coveredDebt: 2000,
       totalDebt: 2250,
       bands: [
@@ -347,7 +361,7 @@ describe("getDebtCost()", () => {
         { key: "not_set", owed: 250 },
       ],
     });
-    expect(await getDebtCost("2015-07-01")).toMatchObject({
+    expect(await getDebtCost(COST_FROM, "2015-07-01")).toMatchObject({
       weightedApr: 21.99,
       coveredDebt: 1400,
       totalDebt: 2250,
@@ -367,14 +381,14 @@ describe("getDebtCost()", () => {
     await addTransfer(card, ["2015-02-01", "-800.00"], { ends: "2015-12-01", apr: "2.99" });
     await addTransfer(card, ["2015-03-01", "-500.00"], { ends: "2016-06-01", apr: "7.99" });
 
-    expect(await getDebtCost(COST_AS_OF)).toMatchObject({
+    expect(await getDebtCost(COST_FROM, COST_AS_OF)).toMatchObject({
       totalDebt: 1100,
       bands: [
         { key: "under_5", owed: 600 },
         { key: "5_to_10", owed: 500 },
       ],
     });
-    expect(await getDebtCost("2015-12-01")).toMatchObject({
+    expect(await getDebtCost(COST_FROM, "2015-12-01")).toMatchObject({
       totalDebt: 1100,
       bands: [
         { key: "5_to_10", owed: 500 },
@@ -388,7 +402,7 @@ describe("getDebtCost()", () => {
     await addTransfer(card, ["2015-03-01", "-1000.00"], { ends: "2015-12-01", apr: "0" });
     const { transfers } = await getActiveTransferBalances(COST_AS_OF);
     expect(transfers).toMatchObject([{ accountId: card, owed: 1000 }]);
-    expect(await getDebtCost(COST_AS_OF)).toBeNull();
+    expect(await getDebtCost(COST_FROM, COST_AS_OF)).toBeNull();
 
     await db.insert(accountTerms).values([
       { accountId: card, effectiveOn: "2015-04-01", creditLimit: "5000.00" },
@@ -396,9 +410,9 @@ describe("getDebtCost()", () => {
       { accountId: card, effectiveOn: "2015-06-01", creditLimit: "5000.00" },
     ]);
     // A limit alone, then an APR, then the APR cleared.
-    expect(await getDebtCost("2015-04-30")).toBeNull();
-    expect(await getDebtCost("2015-05-31")).not.toBeNull();
-    expect(await getDebtCost(COST_AS_OF)).toBeNull();
+    expect(await getDebtCost(COST_FROM, "2015-04-30")).toBeNull();
+    expect(await getDebtCost(COST_FROM, "2015-05-31")).not.toBeNull();
+    expect(await getDebtCost(COST_FROM, COST_AS_OF)).toBeNull();
   });
 
   it("uses the APR and balance of the end date, not later ones", async () => {
@@ -409,19 +423,25 @@ describe("getDebtCost()", () => {
         ["2015-07-01", "24.990", null],
       ],
     });
-    expect(await getDebtCost(COST_AS_OF)).toMatchObject({ weightedApr: 19.99, totalDebt: 500 });
-    expect(await getDebtCost("2015-07-01")).toMatchObject({ weightedApr: 24.99, totalDebt: 9500 });
+    expect(await getDebtCost(COST_FROM, COST_AS_OF)).toMatchObject({
+      weightedApr: 19.99,
+      totalDebt: 500,
+    });
+    expect(await getDebtCost(COST_FROM, "2015-07-01")).toMatchObject({
+      weightedApr: 24.99,
+      totalDebt: 9500,
+    });
   });
 
   it("uses today's APRs and promos with no end date", CROSSES_MIDNIGHT, async () => {
-    const { today, yesterday, tomorrow } = await databaseDays();
+    const { today, yesterday, tomorrow, start } = await databaseDays();
     // An APR on no debt, so there is a result to compare with: the test data's
     // own debts and its active transfer are in both.
     await createAccount("In credit", {
       ledger: [["2015-01-10", "10.00"]],
       terms: [[yesterday, "15", null]],
     });
-    const before = await getDebtCost(undefined);
+    const before = await getDebtCost(start, undefined);
 
     const card = await createAccount("Card", {
       ledger: [["2015-01-10", "-600.00"]],
@@ -437,7 +457,7 @@ describe("getDebtCost()", () => {
       ledger: [["2015-01-10", "-60.00"]],
       terms: [["2015-01-10", "12", null]],
     });
-    const after = await getDebtCost(undefined);
+    const after = await getDebtCost(start, undefined);
     if (!before || !after) throw new Error("expected a result with an APR in force");
 
     const owedIn = (cost: typeof after, key: string) =>
@@ -449,8 +469,165 @@ describe("getDebtCost()", () => {
     expect(added("10_to_20")).toBeCloseTo(0, 2);
     // The $600, and the $300 whose promo ended today.
     expect(added("20_and_over")).toBeCloseTo(900, 2);
-    expect(after.accounts).toContainEqual({ accountId: card, statedApr: 22.49 });
+    expect(after.accounts).toContainEqual({
+      accountId: card,
+      statedApr: 22.49,
+      effectiveApr: null,
+    });
     expect(after.accounts.map((a) => a.accountId)).not.toContain(closed);
+  });
+});
+
+/** Each account's two APRs over COST_FROM to COST_AS_OF, in account id order. */
+const aprs = async () => (await getDebtCost(COST_FROM, COST_AS_OF))?.accounts;
+
+describe("getDebtCost()'s effective APR", () => {
+  it("is the interest charged, as a yearly rate on the average owed", async () => {
+    // $1,000 for 33 days, then $635 for 40: $800 on average.
+    const card = await createAccount("Card", {
+      ledger: [
+        ["2015-01-10", "-960.00"],
+        [COST_FROM, "-40.00", INTEREST_ACCRUED],
+        ["2015-05-22", "365.00", INTEREST_PAID],
+      ],
+      terms: [["2015-01-10", "21.990", null]],
+    });
+    expect(await aprs()).toEqual([
+      { accountId: card, statedApr: 21.99, effectiveApr: expect.closeTo(25, 8) },
+    ]);
+
+    // Debt Service, on the same tab, counts the same interest.
+    const debtService = await getDebtServiceSummary(COST_FROM, COST_AS_OF);
+    expect(debtService.interestAccrued).toBe(-40);
+  });
+
+  it("counts days in credit as nothing owed, not as negative debt", async () => {
+    // $365 for 40 days, then $270 in credit for 33: $200 on average.
+    const card = await createAccount("Card", {
+      ledger: [
+        ["2015-01-10", "-355.00"],
+        [COST_FROM, "-10.00", INTEREST_ACCRUED],
+        ["2015-05-29", "635.00"],
+      ],
+      terms: [["2015-01-10", "21.990", null]],
+    });
+    expect(await aprs()).toEqual([
+      { accountId: card, statedApr: 21.99, effectiveApr: expect.closeTo(25, 8) },
+    ]);
+  });
+
+  it("judges an account opened partway through on its own days, 28 at least", async () => {
+    const open = (name: string, day: string) =>
+      createAccount(name, {
+        ledger: [[day, "-972.00"], [day, "-28.00", INTEREST_ACCRUED]],
+        terms: [[day, "21.990", null]],
+      });
+    const days28 = await open("28 days", "2015-06-03");
+    const days27 = await open("27 days", "2015-06-04");
+    expect(await aprs()).toEqual([
+      // 2.8% in 28 days, so 0.1% a day.
+      { accountId: days28, statedApr: 21.99, effectiveApr: expect.closeTo(36.5, 8) },
+      { accountId: days27, statedApr: 21.99, effectiveApr: null },
+    ]);
+  });
+
+  it("leaves out interest from before the account's opened date, which has no balances", async () => {
+    // $973 from June 3rd, its opened date, then $1,001 from the 17th: $987 on average over 28 days.
+    const card = await createAccount("Card", {
+      openedDate: "2015-06-03",
+      ledger: [
+        ["2015-05-17", "-28.00", INTEREST_ACCRUED],
+        ["2015-06-03", "-973.00"],
+        ["2015-06-17", "-28.00", INTEREST_ACCRUED],
+      ],
+      terms: [["2015-06-03", "21.990", null]],
+    });
+    expect(await aprs()).toEqual([
+      { accountId: card, statedApr: 21.99, effectiveApr: expect.closeTo((36.5 * 1000) / 987, 8) },
+    ]);
+  });
+
+  it("needs 28 days with something owed, together or apart", async () => {
+    // $1,000 for 20 days, $200 in credit for 11, then $1,000 again until it's paid off.
+    const paidOffOn = (name: string, day: string) =>
+      createAccount(name, {
+        ledger: [
+          ["2015-01-10", "-972.00"],
+          [COST_FROM, "-28.00", INTEREST_ACCRUED],
+          ["2015-05-09", "1200.00"],
+          ["2015-05-20", "-1200.00"],
+          [day, "1000.00"],
+        ],
+        terms: [["2015-01-10", "21.990", null]],
+      });
+    const owed28 = await paidOffOn("Owed 28 days", "2015-05-28");
+    const owed27 = await paidOffOn("Owed 27 days", "2015-05-27");
+    // Leftover interest after a payoff, paid the next day: 36,500% by the formula alone.
+    const leftover = await createAccount("Leftover interest", {
+      ledger: [
+        ["2015-01-10", "-1000.00"],
+        [COST_FROM, "1000.00"],
+        ["2015-05-10", "-15.00", INTEREST_ACCRUED],
+        ["2015-05-11", "15.00"],
+      ],
+      terms: [["2015-01-10", "21.990", null]],
+    });
+    expect(await aprs()).toEqual([
+      // $28 on $1,000 for 28 of the 73 days.
+      { accountId: owed28, statedApr: 21.99, effectiveApr: expect.closeTo(36.5, 8) },
+      { accountId: owed27, statedApr: 21.99, effectiveApr: null },
+      { accountId: leftover, statedApr: 21.99, effectiveApr: null },
+    ]);
+  });
+
+  it("counts interest on the range's first and last days, not just outside it", async () => {
+    // $999 for 72 days, then $1,072: $1,000 on average, for $27 + $73.
+    const card = await createAccount("Card", {
+      ledger: [
+        ["2015-01-10", "-922.00"],
+        ["2015-04-18", "-50.00", INTEREST_ACCRUED],
+        [COST_FROM, "-27.00", INTEREST_ACCRUED],
+        [COST_AS_OF, "-73.00", INTEREST_ACCRUED],
+        ["2015-07-01", "-60.00", INTEREST_ACCRUED],
+      ],
+      terms: [["2015-01-10", "21.990", null]],
+    });
+    expect(await aprs()).toEqual([
+      { accountId: card, statedApr: 21.99, effectiveApr: expect.closeTo(50, 8) },
+    ]);
+  });
+
+  it("gives each account its own, with or without a stated APR", async () => {
+    const statedOnly = await createAccount("Stated only", {
+      ledger: [["2015-01-10", "-500.00"]],
+      terms: [["2015-01-10", "21.990", null]],
+    });
+    const effectiveOnly = await createAccount("Effective only", {
+      ledger: [["2015-01-10", "-980.00"], [COST_FROM, "-20.00", INTEREST_ACCRUED]],
+    });
+    expect(await aprs()).toEqual([
+      { accountId: statedOnly, statedApr: 21.99, effectiveApr: null },
+      { accountId: effectiveOnly, statedApr: null, effectiveApr: expect.closeTo(10, 8) },
+    ]);
+  });
+
+  it("counts through today with no end date", CROSSES_MIDNIGHT, async () => {
+    const { today, tomorrow, start } = await databaseDays();
+    // $999 for 72 days, then $1,072 today: $1,000 on average.
+    const card = await createAccount("Card", {
+      ledger: [
+        ["2015-01-10", "-999.00"],
+        [today, "-73.00", INTEREST_ACCRUED],
+        [tomorrow, "-50.00", INTEREST_ACCRUED],
+      ],
+      terms: [["2015-01-10", "21.990", null]],
+    });
+    const cost = await getDebtCost(start, undefined);
+    expect(cost?.accounts).toContainEqual({
+      accountId: card,
+      statedApr: 21.99,
+      effectiveApr: expect.closeTo(36.5, 8),
+    });
   });
 });
 
