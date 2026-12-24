@@ -316,7 +316,7 @@ With no stated APR in force there's no debt cost, even while a promo is active. 
 
 **How much credit is in use.** `getCreditUtilization()`, in the same file, works these out from that list too, over the accounts with a credit limit in force:
 
-- **Utilization** is owed ÷ limit, for each account and overall.
+- **Utilization** is owed ÷ limit, for each account and overall. The read returns the two amounts, and the caller divides them.
 - **Available credit** is the limit less what's owed, and never below zero. A card in credit has its limit available, not more. The overall figure adds up each account's, so what one card is over its limit by doesn't come off another's credit.
 - **The overall figures** count current liabilities only. A long-term account with a limit, such as a HELOC, is listed on its own, so its large limit doesn't hide how much of the cards' is used. When only long-term accounts have a limit, there are no overall figures.
 

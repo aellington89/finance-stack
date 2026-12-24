@@ -18,9 +18,9 @@ import {
 import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
 
 // Issue #598: what the debt cost and utilization figures read, and both
-// figures. Dated in 2020 or 2015, before the mock data's liabilities have balances,
-// except the cases with no end date. Balances come from real transactions through
-// rebuildAccountBalance(). The figures are made up.
+// figures. Dated in 2020 or 2015, before the mock data's liabilities have
+// balances, except the cases with no end date. Balances come from real
+// transactions through rebuildAccountBalance(). The figures are made up.
 
 const TYPE_CHECKING = 2; // Current Asset
 const TYPE_CREDIT_CARD = 15; // Current Liability
