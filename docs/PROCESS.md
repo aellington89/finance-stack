@@ -229,7 +229,7 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 
 | Automation                                    | Trigger                                  | Lives in                                                                   |
 | --------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
-| Lint, types, tests, and the gates             | Pushes to `master`, and every PR         | `.github/workflows/ci.yml` (`ci`, `image`, `e2e`)                          |
+| Lint, types, tests, and the gates             | Pushes to `master`, `v*` tags, and PRs   | `.github/workflows/ci.yml` (`ci`, `image`, `e2e`)                          |
 | Dev process check                             | The same                                 | `.github/workflows/ci.yml` (in `ci`)                                       |
 | Secret scan                                   | Pushes to `master`, every PR, and weekly | `.github/workflows/secret-scan.yml`                                        |
 | Backup and deploy smoke tests                 | Weekly, and PRs that touch their scripts | `.github/workflows/backup-smoke.yml`, `.github/workflows/deploy-smoke.yml` |

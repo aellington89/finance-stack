@@ -258,4 +258,4 @@ pip install -r importer/requirements-dev.txt
 cd importer && pytest tests
 ```
 
-The unit tests need nothing. The `import_log` and lookup integration tests are skipped unless `IMPORTER_DATABASE_URL` is set — see [testing.md](testing.md#importer-tests).
+The unit tests need nothing. The integration tests are skipped unless `IMPORTER_DATABASE_URL` is set, and the balance rebuild ones need `ADMIN_DATABASE_URL` too — see [testing.md](testing.md#importer-tests).

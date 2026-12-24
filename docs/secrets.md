@@ -20,7 +20,7 @@ Nine values. Nothing else in the stack is secret.
 | `GLITCHTIP_SECRET_KEY` | root `.env` | `glitchtip` — signs its own sessions | `openssl rand -base64 33` |
 | `DATABASE_URL` | `app/.env.local` | local `npm run dev` and the test suites only | n/a — embeds a password |
 
-`CREATE_USER_PASSWORD` is an eighth, but only ever transiently: it exists so
+`CREATE_USER_PASSWORD` is one more, but only ever transiently: it exists so
 `npm run auth:create-user` can run non-interactively ([Authentication](auth.md)).
 Set it for one command, do not put it in a file.
 
