@@ -121,6 +121,7 @@ so adding a trigger later is a deliberate act rather than an accident.
 
 `import_log` has no trigger either. It's already a log: the importer adds a row
 for each file it attempts, and its role can't change or delete one.
+`finance_app`'s grants would let it, but no app code writes the table.
 
 ## Schema
 

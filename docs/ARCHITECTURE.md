@@ -183,8 +183,8 @@ the database comes back only from the pre-upgrade dump, because the migrations h
 ## Data model
 
 The core tables, as Drizzle defines them in `app/drizzle/schema.ts`. Every insert, update, and
-delete on them is recorded in `audit_log`, except on `account_balance_history`, `users`, and
-`import_log` ([audit-log.md](audit-log.md#what-is-covered)); the views (`v_transactions_full`,
+delete on them is recorded in `audit_log`, except on `account_balance_history`, `users`,
+`import_log`, and `audit_log` itself ([audit-log.md](audit-log.md#what-is-covered)); the views (`v_transactions_full`,
 `v_account_balances_current`, `v_daily_totals`, and `v_audit_log`) read over them.
 
 ```mermaid
