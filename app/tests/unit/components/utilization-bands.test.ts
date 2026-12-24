@@ -75,3 +75,11 @@ describe.each([
     expect(contrast(low, moderate)).toBeGreaterThanOrEqual(1.4);
   });
 });
+
+// The light theme's dark gold passes 3:1 on a dark card too, so the contrast
+// cases above don't notice when .dark loses its own yellow.
+it("gives the dark theme a yellow of its own", () => {
+  expect(utilizationToken(".dark", "utilization-elevated")).not.toEqual(
+    utilizationToken(":root", "utilization-elevated"),
+  );
+});
