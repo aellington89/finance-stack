@@ -209,7 +209,7 @@ describe("LiabilityPerformanceTable — APR line", () => {
     render(<LiabilityPerformanceTable data={data} aprs={aprs(stated, effective)} />);
     await openAccounts();
 
-    expect(nameCell()).toHaveTextContent(`Visa ...1234${line}`, { normalizeWhitespace: true });
+    expect(nameCell()).toHaveTextContent(`Visa ...1234${line}`);
     // The whole line, so half of a missing rate can't be left beside it.
     // It wraps, though the table's cells don't, or it would widen the page.
     expect(within(nameCell()).getByText(line)).toHaveClass("whitespace-normal");

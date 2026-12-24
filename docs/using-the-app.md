@@ -434,7 +434,7 @@ credit limits is in use.
 2. Select **Dashboard** in the sidebar, then **Liabilities** under **Summary**.
 3. Read the second row of cards:
    - **Weighted APR**: the average rate on your debt, where a bigger debt counts for more.
-   - **Monthly interest**: about what a month of interest comes to at today's balances.
+   - **Monthly interest**: about what a month of interest on that debt comes to.
    - **Credit utilization (current liabilities)**: how much of your limits is in use, with
      what's still available, or how far over you are, under it.
 4. On **Debt Mix**, look under **By APR** for how much you owe at each rate. **Not set** is debt
@@ -468,7 +468,8 @@ credit limits is in use.
   effective APR. The default 30 days does on a few days a year. A whole month, or a longer
   range, is steadier.
 - A long-term account's limit, such as a home equity line's, isn't in **Credit utilization**. It
-  has its own gauge, under the others on **Cards and lines**.
+  has its own gauge, under the others on **Cards and lines**. When only long-term accounts have
+  a limit, there's no **Credit utilization** card.
 
 ## Manage categories and account types
 
