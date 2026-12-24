@@ -32,6 +32,9 @@ const gaugesByList = () =>
 const readingColor = (container: HTMLElement) =>
   container.querySelector("svg text")?.getAttribute("fill");
 
+/** The icon beside a figure's text, which only an over-limit one has. */
+const iconBy = (text: string) => screen.getByText(text).parentElement?.querySelector(":scope > svg");
+
 describe("CreditLinesCard", () => {
   it("shows an account's gauge, what it owes of its limit, and what is available", () => {
     const { container } = render(<CreditLinesCard lines={[line()]} />);
@@ -83,7 +86,7 @@ describe("CreditLinesCard", () => {
   it("isn't over at exactly the limit", () => {
     const { container } = render(<CreditLinesCard lines={[line({ owed: 5000 })]} />);
     expect(screen.getByRole("img", { name: "Everyday Card: 100%" })).toBeInTheDocument();
-    expect(screen.getByText("$0.00 available")).toBeInTheDocument();
+    expect(iconBy("$0.00 available")).toBeNull();
     expect(screen.queryByText(/Over by/)).not.toBeInTheDocument();
     expect(readingColor(container)).toBe(RANGE_COLORS.blue);
   });
@@ -91,7 +94,7 @@ describe("CreditLinesCard", () => {
   it("says a cent over the limit is over, with nothing available", () => {
     const { container } = render(<CreditLinesCard lines={[line({ owed: 5000.01 })]} />);
     expect(screen.getByRole("img", { name: "Everyday Card: 101%" })).toBeInTheDocument();
-    expect(screen.getByText("Over by $0.01")).toBeInTheDocument();
+    expect(iconBy("Over by $0.01")).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByText(/available/)).not.toBeInTheDocument();
     expect(readingColor(container)).toBe(RANGE_COLORS.red);
   });
