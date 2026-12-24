@@ -311,7 +311,7 @@ A credit card's APR moves with the prime rate and its limit is raised, so a past
 - **Weighted APR** is Σ(owed × APR) ÷ Σ owed, over the debt that has an APR.
 - **Monthly interest** is Σ(owed × APR ÷ 12) over the same debt, rounded once to the cent. It's an estimate: a statement compounds daily.
 - **Debt by APR band** covers all debt owed, with a band for debt whose APR isn't set.
-- **Effective APR**, for each account, is the interest charged in the date range ÷ the average daily amount owed × 365 ÷ the days the account's balances cover in the range, first and last included. Interest is the rows in a category with the `debt_interest_accrued` role, as in Debt Service. There's none when those days are fewer than 28, when nothing was owed, or when the interest nets to zero or less. An account can have one without a stated APR.
+- **Effective APR**, for each account, is the interest charged in the date range ÷ the average daily amount owed × 365 ÷ the days the account's balances cover in the range, first and last included. Interest is the rows in a category with the `debt_interest_accrued` role, as in Debt Service. There's none when the account owed something on fewer than 28 of those days, so interest left over after a payoff and cleared within days doesn't read as a huge rate, or when the interest nets to zero or less. An account can have one without a stated APR.
 
 With no stated APR in force on any account there's no debt cost, even while a promo is active or interest was charged. No page shows it yet.
 

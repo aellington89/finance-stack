@@ -116,7 +116,8 @@ export const getDebtPositions = cache(
  * Interest is what Debt Service counts for the same range: the rows whose
  * category has an accrual role. The average and the days come from the balance
  * rows in the range, one per day, so an account opened partway through is
- * judged on its own days. A day in credit counts as nothing owed.
+ * judged on its own days. A day in credit counts as nothing owed, in the
+ * average and in the days owed.
  */
 async function getEffectiveAprs(
   accountIds: number[],
@@ -129,12 +130,14 @@ async function getEffectiveAprs(
     interest: string;
     average_owed: string;
     days: number;
+    days_owed: number;
   }>(sql`
     SELECT
       abh.account_id,
       i.interest,
       AVG(GREATEST(0, -abh.cumulative_balance)) AS average_owed,
-      MAX(abh.balance_date) - MIN(abh.balance_date) + 1 AS days
+      MAX(abh.balance_date) - MIN(abh.balance_date) + 1 AS days,
+      (COUNT(*) FILTER (WHERE abh.cumulative_balance < 0))::int AS days_owed
     FROM account_balance_history abh
     JOIN (
       SELECT t.account_id, SUM(-t.amount) AS interest
@@ -154,6 +157,7 @@ async function getEffectiveAprs(
       interest: parseFloat(row.interest),
       averageOwed: parseFloat(row.average_owed),
       days: row.days,
+      daysOwed: row.days_owed,
     });
     if (apr !== null) aprs.set(row.account_id, apr);
   }
@@ -164,7 +168,7 @@ export interface DebtCost extends DebtCostSummary {
   /**
    * Every account getDebtPositions() lists, in its order. A `null` stated APR
    * is not set. The effective one is unrounded, and `null` when the range holds
-   * too few days of balances, no debt, or no interest. Either can be there alone.
+   * too few days with something owed, or no interest. Either can be there alone.
    */
   accounts: { accountId: number; statedApr: number | null; effectiveApr: number | null }[];
 }

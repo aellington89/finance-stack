@@ -500,12 +500,12 @@ describe("getDebtCost()'s effective APR", () => {
   });
 
   it("counts days in credit as nothing owed, not as negative debt", async () => {
-    // $730 for 20 days, then $270 in credit for 53: $200 on average.
+    // $365 for 40 days, then $270 in credit for 33: $200 on average.
     const card = await createAccount("Card", {
       ledger: [
-        ["2015-01-10", "-720.00"],
+        ["2015-01-10", "-355.00"],
         [COST_FROM, "-10.00", INTEREST_ACCRUED],
-        ["2015-05-09", "1000.00"],
+        ["2015-05-29", "635.00"],
       ],
       terms: [["2015-01-10", "21.990", null]],
     });
@@ -526,6 +526,39 @@ describe("getDebtCost()'s effective APR", () => {
       // 2.8% in 28 days, so 0.1% a day.
       { accountId: days28, statedApr: 21.99, effectiveApr: expect.closeTo(36.5, 8) },
       { accountId: days27, statedApr: 21.99, effectiveApr: null },
+    ]);
+  });
+
+  it("needs 28 days with something owed, together or apart", async () => {
+    // $1,000 for 20 days, $200 in credit for 11, then $1,000 again until it's paid off.
+    const paidOffOn = (name: string, day: string) =>
+      createAccount(name, {
+        ledger: [
+          ["2015-01-10", "-972.00"],
+          [COST_FROM, "-28.00", INTEREST_ACCRUED],
+          ["2015-05-09", "1200.00"],
+          ["2015-05-20", "-1200.00"],
+          [day, "1000.00"],
+        ],
+        terms: [["2015-01-10", "21.990", null]],
+      });
+    const owed28 = await paidOffOn("Owed 28 days", "2015-05-28");
+    const owed27 = await paidOffOn("Owed 27 days", "2015-05-27");
+    // Leftover interest after a payoff, paid the next day: 36,500% by the formula alone.
+    const leftover = await createAccount("Leftover interest", {
+      ledger: [
+        ["2015-01-10", "-1000.00"],
+        [COST_FROM, "1000.00"],
+        ["2015-05-10", "-15.00", INTEREST_ACCRUED],
+        ["2015-05-11", "15.00"],
+      ],
+      terms: [["2015-01-10", "21.990", null]],
+    });
+    expect(await aprs()).toEqual([
+      // $28 on $1,000 for 28 of the 73 days.
+      { accountId: owed28, statedApr: 21.99, effectiveApr: expect.closeTo(36.5, 8) },
+      { accountId: owed27, statedApr: 21.99, effectiveApr: null },
+      { accountId: leftover, statedApr: 21.99, effectiveApr: null },
     ]);
   });
 
