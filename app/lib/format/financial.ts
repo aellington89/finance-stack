@@ -70,3 +70,16 @@ export const formatPercentChange = (n: number | null): string =>
  */
 export const formatApr = (apr: number): string =>
   `${Number(apr.toFixed(3))}%`;
+
+/**
+ * An APR the app works out, such as a weighted average: always two decimals,
+ * so "5.00%" and "17.23%". `formatApr` is for a rate someone entered.
+ *
+ * Not toFixed(2), which would show 17.235 as "17.23%": the float nearest it is
+ * just under the half. Intl rounds the decimal as written.
+ */
+export const formatAprRate = (apr: number): string =>
+  `${new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(apr)}%`;
