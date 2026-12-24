@@ -2,6 +2,7 @@
 
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { BadgePercent } from "lucide-react";
+import type { DebtCost } from "@/lib/queries/debt-cost";
 import type { LiabilityPerformanceData } from "@/lib/queries/liabilities-drilldown";
 import {
   signedCurrency,
@@ -24,16 +25,30 @@ import {
 } from "@/components/ui/card";
 import { ExpandToggle } from "@/components/dashboard/expand-toggle";
 import { SignedChange } from "@/components/dashboard/signed-change";
-import { formatApr, formatCurrency } from "@/lib/format/financial";
+import { formatApr, formatAprRate, formatCurrency } from "@/lib/format/financial";
 import { formatLongDate } from "@/lib/format/dates";
 import { Badge } from "@/components/ui/badge";
 
 interface LiabilityPerformanceTableProps {
   data: LiabilityPerformanceData;
+  /**
+   * Each account's stated and effective APR (Issue #598). An account that isn't
+   * here, such as one closed by the range's end, shows neither.
+   */
+  aprs?: DebtCost["accounts"];
+}
+
+/** "21.99% APR · 20.14% effective", or either half alone. `null` with neither. */
+function aprLine({ statedApr, effectiveApr }: DebtCost["accounts"][number]): string | null {
+  const parts: string[] = [];
+  if (statedApr !== null) parts.push(`${formatApr(statedApr)} APR`);
+  if (effectiveApr !== null) parts.push(`${formatAprRate(effectiveApr)} effective`);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export function LiabilityPerformanceTable({
   data,
+  aprs = [],
 }: LiabilityPerformanceTableProps) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const rowRefs = useRef<Map<string, HTMLTableRowElement | null>>(new Map());
@@ -74,6 +89,14 @@ export function LiabilityPerformanceTable({
   // `% of Total` divides current value by total current value. Both are
   // negative, so the ratio is positive — display as a normal percent.
   const totalIsNonZero = data.totalCurrentValue !== 0;
+
+  const aprLines = new Map(aprs.map((apr) => [apr.accountId, aprLine(apr)]));
+  // From the rows, not `aprs`, which can hold an account the table doesn't list.
+  const hasAprLine = data.categories.some((cat) =>
+    cat.accountTypes.some((type) =>
+      type.accounts.some((acc) => aprLines.get(acc.accountId))
+    )
+  );
 
   return (
     <Card>
@@ -189,6 +212,13 @@ export function LiabilityPerformanceTable({
                                   ) : (
                                     acc.accountName
                                   )}
+                                  {/* Wraps, though the table's cells don't,
+                                      so it can't widen the page. */}
+                                  {aprLines.get(acc.accountId) && (
+                                    <div className="text-xs whitespace-normal tabular-nums">
+                                      {aprLines.get(acc.accountId)}
+                                    </div>
+                                  )}
                                 </TableCell>
                                 <TableCell className="text-right tabular-nums">
                                   {formatCurrency(acc.currentValue)}
@@ -237,6 +267,14 @@ export function LiabilityPerformanceTable({
             </TableRow>
           </TableFooter>
         </Table>
+        {hasAprLine && (
+          <p className="mt-4 text-xs text-muted-foreground">
+            Expand a category, then an account type, to see each account&apos;s
+            APR: the rate you recorded, and the effective rate, which is the
+            interest charged in this range as a yearly rate on the average
+            balance.
+          </p>
+        )}
       </CardContent>
     </Card>
   );
