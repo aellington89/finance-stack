@@ -381,7 +381,7 @@ export const byPayoffOrder = (
 export const toCents = (dollars: number): number => Math.round(dollars * 100);
 
 /** What is owed on a card, in cents: zero when the card is in credit. */
-const debtCents = (balance: number): number => Math.max(0, -toCents(balance));
+export const debtCents = (balance: number): number => Math.max(0, -toCents(balance));
 
 /**
  * Splits a card's debt between its active balance transfers and everything

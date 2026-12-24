@@ -145,9 +145,9 @@ export function balanceRowPerAccount(dateTo?: string): SQL {
  *
  * A promo is active on the half-open interval [posting date, promo_end_date):
  * the posting's own day counts, and the end day does not. This is the one
- * place that rule is written down in SQL. The tracker card, the debt-mix split
- * and the performance badge all read the one query that composes it
- * (getActiveTransferBalances() in balance-transfers.ts), so the answer cannot
+ * place that rule is written down in SQL. The tracker card, the debt-mix split,
+ * the performance badge and the debt cost all read the one query that composes
+ * it (getActiveTransferBalances() in balance-transfers.ts), so the answer cannot
  * drift between them. The edit page's Active/Ended chip composes it too. The
  * one copy is debtByApr() in debt-metrics.ts, which asks only whether a promo
  * has ended, on the as-of date or a later one (Issue #598).

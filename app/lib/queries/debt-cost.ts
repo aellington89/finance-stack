@@ -2,6 +2,14 @@ import { cache } from "react";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { balanceRowPerAccount, valueList } from "@/lib/queries/_aggregates";
+import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
+import { debtCents } from "@/lib/queries/balance-transfer-payoff";
+import {
+  debtByApr,
+  summarizeDebtCost,
+  type DebtCostSummary,
+  type PromoBalance,
+} from "@/lib/queries/debt-metrics";
 import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
 import { termsInForceOn } from "@/lib/queries/liability-terms";
 
@@ -92,3 +100,51 @@ export const getDebtPositions = cache(
     }));
   }
 );
+
+export interface DebtCost extends DebtCostSummary {
+  /** Every account getDebtPositions() lists, in its order. A `null` APR is not set. */
+  accounts: { accountId: number; statedApr: number | null }[];
+}
+
+/**
+ * What the debt costs on `dateTo` (or today): the weighted APR, the monthly
+ * interest, and the debt by APR band, over the accounts getDebtPositions()
+ * lists. What is left on a balance transfer counts at its promo APR, by
+ * debtByApr().
+ *
+ * `null` when no account listed by getDebtPositions() has a stated APR, so also
+ * when none has a balance on `dateTo`. An active promo has an APR, but without
+ * a stated one it isn't enough: a tab with no terms recorded stays as it was.
+ *
+ * With no `dateTo`, the positions and the transfers each read CURRENT_DATE, so
+ * a load across midnight UTC can mix two days, as the tab's other queries can.
+ * Issue #598 accepts that.
+ */
+export async function getDebtCost(dateTo: string | undefined): Promise<DebtCost | null> {
+  const positions = await getDebtPositions(dateTo);
+  if (positions.every((p) => p.statedApr === null)) return null;
+
+  // Each card's transfers come in payoff order, which debtByApr() needs.
+  const { transfers } = await getActiveTransferBalances(dateTo);
+  const promosByAccount = new Map<number, PromoBalance[]>();
+  for (const { accountId, owed, promoApr, promoEndDate } of transfers) {
+    const promos = promosByAccount.get(accountId) ?? [];
+    promos.push({ owed, apr: promoApr, endDate: promoEndDate });
+    promosByAccount.set(accountId, promos);
+  }
+
+  const portions = positions.flatMap(({ accountId, balance, statedApr, asOf }) =>
+    debtByApr(
+      {
+        owed: debtCents(balance) / 100,
+        statedApr,
+        promos: promosByAccount.get(accountId) ?? [],
+      },
+      asOf
+    )
+  );
+  return {
+    ...summarizeDebtCost(portions),
+    accounts: positions.map(({ accountId, statedApr }) => ({ accountId, statedApr })),
+  };
+}
