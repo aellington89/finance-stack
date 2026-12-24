@@ -57,6 +57,17 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       last part opened at 402. A fix to a form's fields counts, for each form and mode, a test
       that changes every field and asserts the whole posted form, at about 35 lines, not only the
       fields it fixes: #614 planned 210 lines and shipped 528, 58 of them app code (PR #622).
+      A read with integration tests runs two to three lines of test per line of code. List its
+      cases by the function or component each one calls, not by criterion, since a read has cases
+      no criterion names, such as no end date: #598's spec listed them by criterion and planned
+      three parts at 330, 375 and 350, and each shipped as two PRs, at 673, 672 and 521 lines a
+      pair. Once each part's cases were listed that way, all nine parts landed within about 75
+      lines of their estimates, the largest at 397.
+- [ ] The definition of a rate, ratio, or average says what it gives when there's little to divide
+      by, and takes both sides from the same rows. #598's effective APR read 36,500% for a card
+      paid off on the range's first day and then charged $15 of leftover interest, and double when
+      some of the interest was dated before the account opened, where it has no balances. Its spec
+      had only a minimum number of days, and review found both once the read was built (PR #646).
 - [ ] A bug caused by how a library behaves lists every place the behavior reaches, found from what
       triggers it (every form with an `action`), not from how the first place is written. #614's
       fields used `defaultValue`, and a search for that misses New Transaction's description, which
@@ -72,7 +83,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       (PR #590). A rule stated in code comments is found by searching the repository for the
       function that holds it, and for the issue's number: #608's list of statements going false
       missed the comment in `app/drizzle/schema.ts`, three lines of docs/project-structure.md, and
-      the guide's line in both docs indexes.
+      the guide's line in both docs indexes. The app's own hints state rules too: #598's list
+      missed the **Reporting role** hint in `entity-dialog.tsx` and the guide's step about it, which
+      both say what a role feeds (PR #651).
 
 ## Definition of Done additions
 
@@ -144,6 +157,14 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   read ahead of its lock and see which test fails: a rate change that read its account's type, or
   the type's category, too early stored a rate on an asset and passed every other test
   (`liability-terms.test.ts`, PR #617).
+- A read that takes an optional end date is tested without one too, the page's default, with a value
+  that changes today, an account closed today, and one with no balance row for today. Fixtures dated
+  in the past never reach that branch, and without the last, a read that took its as-of date from
+  the balance row passed all five tests (`debt-cost.test.ts`, PR #642).
+- Text that points to another part of the page names it by its title, and is tested when that part
+  isn't shown. "Long-term, not in the overall figure" matched no title on the tab, and still showed
+  when only long-term accounts had a limit, so there was no overall figure
+  (`credit-lines-card.tsx`, PR #650).
 
 ### Accessibility
 
