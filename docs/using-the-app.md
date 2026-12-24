@@ -411,6 +411,8 @@ alongside today's terms.
 
 - Add older changes from old statements, in any order.
 - A new change starts with the values in force on its date, so change only what's different.
+- Once these are in, the **Liabilities** tab shows
+  [what your debt costs and how much credit you use](#see-what-your-debt-costs-and-how-much-credit-you-use).
 
 **Good to know**
 
@@ -422,6 +424,52 @@ alongside today's terms.
 - Clearing a value means it isn't set from that date.
 - Two changes can't share a date: edit the one that's there.
 
+## See what your debt costs and how much credit you use
+
+Find the average rate on your debt, what a month of interest comes to, and how much of your
+credit limits is in use.
+
+1. Record each account's APR, and its credit limit if it has one, first
+   ([Record a card's or loan's rates and limits](#record-a-cards-or-loans-rates-and-limits)).
+2. Select **Dashboard** in the sidebar, then **Liabilities** under **Summary**.
+3. Read the second row of cards:
+   - **Weighted APR**: the average rate on your debt, where a bigger debt counts for more.
+   - **Monthly interest**: about what a month of interest comes to at today's balances.
+   - **Credit utilization (current liabilities)**: how much of your limits is in use, with
+     what's still available, or how far over you are, under it.
+4. On **Debt Mix**, look under **By APR** for how much you owe at each rate. **Not set** is debt
+   with no APR.
+5. On **Cards and lines**, see how much of each account's limit is in use. Past the limit, the
+   gauge turns red and says **Over by** how much.
+6. On **Liability Performance**, select a category, then an account type, to see each account's
+   APR under its name, such as "21.99% APR · 20.14% effective":
+   - The first is the **stated** rate, the one you recorded.
+   - The **effective** rate is what you were really charged: the interest in the date range, as
+     a yearly rate on your average balance.
+
+**Tips**
+
+- The two rates differ when part of the balance is on a promo, when the rate changed during the
+  range, or when a card charged no interest on purchases because of its grace period.
+- To see an earlier month, choose it as the date range ([Choose a date range](#choose-a-date-range)).
+
+**Good to know**
+
+- The cost figures appear once an account has an APR, and the credit figures once one has a
+  credit limit. A balance transfer's promo APR alone isn't enough.
+- Only debt with an APR is counted, and **Weighted APR** says how much that is. What's left on a
+  balance transfer counts at its promo APR until the promo ends.
+- Figures use the rates and limits in force on the last day of the date range.
+- **Monthly interest** is an estimate. A statement compounds daily, so it can differ a little.
+- An effective APR needs at least 28 days in the range with something owed, and interest
+  recorded in a category whose **Reporting role** is **Debt — interest accrued**
+  ([Manage categories and account types](#manage-categories-and-account-types)).
+- A month's interest posts on one day, so a range that holds two postings shows about twice the
+  effective APR. The default 30 days does on a few days a year. A whole month, or a longer
+  range, is steadier.
+- A long-term account's limit, such as a home equity line's, isn't in **Credit utilization**. It
+  has its own gauge, under the others on **Cards and lines**.
+
 ## Manage categories and account types
 
 Add your own transaction categories and account types, so your transactions and accounts are
@@ -432,8 +480,8 @@ grouped the way you think about them.
    remove one, point at its row and select the edit or delete button that appears.
 3. Fill in **Name**, and for an account type its **Category**.
 4. For a transaction category, choose a **Reporting role** only if it should count toward the
-   debt totals on the **Liabilities** tab. Leave it as **None — not used by any report**
-   otherwise.
+   debt totals or the effective APRs on the **Liabilities** tab. Leave it as **None — not used
+   by any report** otherwise.
 5. Select **Add**, or **Save Changes** when editing.
 
 **Tips**
