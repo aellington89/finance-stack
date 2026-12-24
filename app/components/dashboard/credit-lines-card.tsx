@@ -4,10 +4,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { BUDGET_GAUGE_MAX, budgetStatus } from "@/components/accounting/budget-view";
+import { budgetStatus } from "@/components/accounting/budget-view";
 import { GaugeBadge } from "@/components/charts/gauge-badge";
-import { RANGE_COLORS } from "@/components/charts/range-colors";
 import { CreditLeft } from "@/components/dashboard/credit-left";
+import {
+  UTILIZATION_BANDS,
+  UTILIZATION_GAUGE_MAX,
+  utilizationColor,
+} from "@/components/dashboard/utilization-bands";
 import type { CreditLine } from "@/lib/queries/debt-metrics";
 import { formatCurrency } from "@/lib/format/financial";
 
@@ -16,18 +20,11 @@ interface CreditLinesCardProps {
   lines: CreditLine[];
 }
 
-// One color up to the limit, which counts as within it. Using less of a limit
-// isn't rated as good or bad.
-const CREDIT_GAUGE_SEGMENTS = [
-  { max: 100, color: RANGE_COLORS.blue },
-  { max: BUDGET_GAUGE_MAX, color: RANGE_COLORS.red },
-];
-
 /**
  * The Liabilities tab's credit in use (Issue #598): a gauge per account with a
- * limit, with its figures under it. Long-term accounts come after the others,
- * in a list that says the Credit utilization card leaves them out. With no
- * limits, the card renders nothing.
+ * limit, colored by its utilization band (Issue #657), with its figures under
+ * it. Long-term accounts come after the others, in a list that says the Credit
+ * utilization card leaves them out. With no limits, the card renders nothing.
  */
 export function CreditLinesCard({ lines }: CreditLinesCardProps) {
   if (lines.length === 0) return null;
@@ -70,8 +67,9 @@ function GaugeList({ lines }: { lines: CreditLine[] }) {
               label={status.percentLabel}
               value={status.percent}
               min={0}
-              max={BUDGET_GAUGE_MAX}
-              segments={CREDIT_GAUGE_SEGMENTS}
+              max={UTILIZATION_GAUGE_MAX}
+              segments={UTILIZATION_BANDS}
+              labelColor={utilizationColor(status.percent)}
             />
             <span className="tabular-nums text-muted-foreground">
               {`${formatCurrency(line.owed)} of ${formatCurrency(line.limit)}`}

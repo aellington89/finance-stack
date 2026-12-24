@@ -215,7 +215,10 @@ blends them in 8-bit sRGB the way the browser paints them. That is what keeps
 the hand-set `--destructive` from going back to upstream's failing value
 unnoticed. The token reader and the ratio math are in
 [`color-contrast.ts`](../app/tests/support/color-contrast.ts), for any test that
-needs them. This test also has to match axe's live readings from #148, so the
+needs them:
+[`utilization-bands.test.ts`](../app/tests/unit/components/utilization-bands.test.ts)
+holds the credit utilization colors to 3:1 with them. The destructive test also
+has to match axe's live readings from #148, so the
 arithmetic cannot drift away from what the browser shows. The authority is
 still axe in a real browser. When a theme value changes, re-measure on the
 production build with a temporary spec that injects `axe.min.js` through

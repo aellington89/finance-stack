@@ -22,6 +22,9 @@ const UTILIZATION = "Credit utilization (current liabilities)";
 const card = (title: string) =>
   screen.getByText(title).closest<HTMLElement>('[data-slot="card"]');
 
+/** A card's figure's own color, "" when it has none. toHaveStyle can't compare a var(). */
+const figureColor = (figure: string) => screen.getByText(figure).style.color;
+
 describe("DebtCostCards", () => {
   it("shows the weighted APR with the debt it covers, and a month's interest", () => {
     render(<DebtCostCards cost={cost()} utilization={null} />);
@@ -105,6 +108,26 @@ describe("DebtCostCards", () => {
       />
     );
     expect(card(UTILIZATION)).toHaveTextContent(/100%\$0\.00 available$/);
+  });
+
+  // Issue #657: the colors a Cards and lines gauge has at the same percents.
+  it.each([
+    ["0%", 40, "var(--utilization-none)"],
+    ["9%", 950, "var(--utilization-low)"],
+    ["10%", 1000, "var(--utilization-moderate)"],
+    ["30%", 3000, "var(--utilization-elevated)"],
+    ["50%", 5000, "var(--utilization-high)"],
+    ["103%", 10250, "var(--utilization-high)"],
+  ])("colors a utilization of %s, and no other figure", (label, owed, color) => {
+    render(
+      <DebtCostCards
+        cost={cost()}
+        utilization={utilization({ owed, limit: 10000, available: 0 })}
+      />
+    );
+    expect(figureColor(label)).toBe(color);
+    expect(figureColor("17.23%")).toBe("");
+    expect(figureColor("$178.04")).toBe("");
   });
 
   it("shows no utilization with only APRs, and no debt cost with only limits", () => {

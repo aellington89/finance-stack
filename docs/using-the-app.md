@@ -436,11 +436,14 @@ credit limits is in use.
    - **Weighted APR**: the average rate on your debt, where a bigger debt counts for more.
    - **Monthly interest**: about what a month of interest on that debt comes to.
    - **Credit utilization (current liabilities)**: how much of your limits is in use, with
-     what's still available, or how far over you are, under it.
+     what's still available, or how far over you are, under it. Its color shows how high it is:
+     gray at 0%, dark green from 1%, light green from 10%, yellow (dark gold in the light theme)
+     from 30%, and red from 50%.
 4. On **Debt Mix**, look under **By APR** for how much you owe at each rate. **Not set** is debt
    with no APR.
-5. On **Cards and lines**, see how much of each account's limit is in use. Past the limit, the
-   gauge turns red and says **Over by** how much.
+5. On **Cards and lines**, see how much of each account's limit is in use, in the same colors.
+   The end of the gauge is the limit. Past it, the pointer stays at the end, and the line under
+   the gauge says **Over by** how much.
 6. On **Liability Performance**, select a category, then an account type, to see each account's
    APR under its name, such as "21.99% APR · 20.14% effective":
    - The first is the **stated** rate, the one you recorded.

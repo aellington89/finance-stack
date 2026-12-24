@@ -20,6 +20,11 @@ export interface GaugeBadgeProps {
   min?: number;
   max: number;
   segments: Segment[];
+  /**
+   * The label's color. Without it, the label takes its segment's, counting a
+   * segment's `max` as inside it.
+   */
+  labelColor?: string;
 }
 
 // Gauge dimensions
@@ -53,6 +58,7 @@ export function GaugeBadge({
   min = 0,
   max,
   segments,
+  labelColor,
 }: GaugeBadgeProps) {
   const [mounted, setMounted] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- hydration guard: renders nothing until mounted to avoid SSR/client SVG mismatch
@@ -93,7 +99,7 @@ export function GaugeBadge({
             max={max}
             segments={segments}
             label={label}
-            valueColor={valueColor}
+            valueColor={labelColor ?? valueColor}
           />
         )}
       </div>

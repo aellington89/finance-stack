@@ -76,8 +76,9 @@ original principal, the maturity date, the payment due day) are plain columns on
 - **Statement import.** Terms are typed in; matching statements or a lender's feed is out of scope.
 - **Generating an amortization schedule** from a loan's terms. That follows #580, which reads
   these fields.
-- **Credit score estimates, or utilization thresholds colored as good or bad.** The scoring
-  models aren't public, so the app shows the figure and marks only a balance over the limit.
+- **Credit score estimates.** The scoring models aren't public, so the app shows the utilization
+  figure, not a score. Coloring utilization by threshold was a non-goal here too, until #657
+  reversed that and added five bands.
 - **Daily compounding.** Interest figures use APR ÷ 12 on the balance, the planning approximation
   the tracker already documents (`app/lib/queries/balance-transfer-payoff.ts:264-270`).
 - **Future-dated terms,** such as a rate change scheduled for next month. A change takes effect
@@ -334,9 +335,10 @@ terms it needs, so the tab is unchanged for anyone who enters none:
   (`app/components/dashboard/debt-mix-breakdown.tsx:33`) under "By type", with no toggle, so no
   new control.
 - **Cards and lines** (B): per-account utilization with `GaugeBadge`
-  (`app/components/charts/gauge-badge.tsx:49`), over 100% marked as over the limit, long-term
+  (`app/components/charts/gauge-badge.tsx:54`), over 100% marked as over the limit, long-term
   accounts with a limit grouped after the current ones. Stated and effective APR join the
-  performance table's account rows.
+  performance table's account rows. Since #657, the gauges and the Credit utilization figure are
+  colored in five bands (from 0, 1, 10, 30, and 50%), and the gauges end at 100%.
 - **Loan progress** (D): a card listing each loan with a progress bar (paid down), the projected
   payoff month, and the maturity, with its status in words as well as color.
 - **Upcoming minimums** (E): "Next 30 days, from today", a list of due date, account, amount, and

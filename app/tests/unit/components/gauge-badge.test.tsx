@@ -69,6 +69,32 @@ describe("GaugeBadge", () => {
     }
   });
 
+  // Issue #657: a caller whose bounds are exclusive colors its own label.
+  it("takes a color for the label, which changes nothing else", () => {
+    const gauge = (labelColor?: string) => {
+      const { container, unmount } = render(
+        <GaugeBadge
+          title="t"
+          label="l"
+          value={30}
+          max={100}
+          segments={segments}
+          labelColor={labelColor}
+        />
+      );
+      const drawn = {
+        label: container.querySelector("svg text")?.getAttribute("fill"),
+        paths: paths(container).map((p) => p.outerHTML),
+      };
+      unmount();
+      return drawn;
+    };
+
+    const own = gauge();
+    expect(own.label).toBe("#red");
+    expect(gauge("#mine")).toEqual({ label: "#mine", paths: own.paths });
+  });
+
   it("omits a zero-width segment rather than drawing a degenerate arc", () => {
     const { container } = render(
       <GaugeBadge

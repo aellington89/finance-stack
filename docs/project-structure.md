@@ -183,12 +183,13 @@ finance-stack/
 │   │   │   ├── liquidity-breakdown.tsx   # Liquidity classification tiles + stacked bar
 │   │   │   ├── liquidity-tiles.ts        # Builds those tiles from the query's result, unit-tested
 │   │   │   ├── liability-performance-table.tsx # Expandable liability performance table (category → account type → account), with each account's stated and effective APR (#598)
-│   │   │   ├── debt-cost-cards.tsx       # Second Liabilities KPI row: weighted APR with the debt it covers, estimated monthly interest, and credit utilization (#598)
-│   │   │   ├── credit-lines-card.tsx     # "Cards and lines": a credit utilization gauge per account with a limit, long-term ones in their own list (#598)
+│   │   │   ├── debt-cost-cards.tsx       # Second Liabilities KPI row: weighted APR with the debt it covers, estimated monthly interest, and credit utilization, colored by its band (#598, #657)
+│   │   │   ├── credit-lines-card.tsx     # "Cards and lines": a credit utilization gauge per account with a limit, colored by its band, long-term ones in their own list (#598, #657)
 │   │   │   ├── credit-left.tsx           # The credit still available, or how far over the limit; under each gauge and the utilization figure (#598)
 │   │   │   ├── debt-mix-breakdown.tsx    # Debt mix tiles per account type; a type with balance left on an active transfer splits into balance transfer / revolving (#417, #427). Also draws the debt by APR band (#598)
 │   │   │   ├── debt-mix-tiles.ts         # Builds the debt mix tiles, splitting a type's balance transfers from its revolving debt, unit-tested
 │   │   │   ├── apr-bands.ts              # Each APR band's label and color (#598)
+│   │   │   ├── utilization-bands.ts      # The credit utilization bands and their colors, for the gauges and the figure (#657)
 │   │   │   ├── balance-transfer-tracker.tsx # Liabilities "Balance Transfers" card: payoff tracker, one row per active transfer (#417, #427)
 │   │   │   ├── debt-service-summary.tsx  # Period payments, interest accrued, estimated principal paid + per-account sub-table
 │   │   │   ├── expand-toggle.tsx         # Disclosure button for an expandable table row: aria-expanded, Tab/Enter/Space (#144)
