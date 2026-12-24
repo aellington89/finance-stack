@@ -84,7 +84,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       (PR #590). A rule stated in code comments is found by searching the repository for the
       function that holds it, and for the issue's number: #608's list of statements going false
       missed the comment in `app/drizzle/schema.ts`, three lines of docs/project-structure.md, and
-      the guide's line in both docs indexes. The app's own hints state rules too: #598's list
+      the guide's line in both docs indexes. A false comment is found by its own words, since it
+      may have been copied: #657's spec named the one in `range-colors.ts`, and the dashboard page
+      had the same sentence (PR #659). The app's own hints state rules too: #598's list
       missed the **Reporting role** hint in `entity-dialog.tsx` and the guide's step about it, which
       both say what a role feeds (PR #651).
 
@@ -103,6 +105,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       an operator sees goes in docs/deployment.md instead. A check against the code
       confirms the labels but not the order of the steps on screen: PR #522's walk-through
       found four wording fixes and five app bugs (#524–#528) after its code review passed.
+- [ ] A UI change's PR opens with its before and after screenshots in the description. `gh` can't
+      upload images, so upload them with Claude in Chrome from the issue's comment box, without
+      posting the comment, and put the URLs in the body before `gh pr create`. The session that
+      took them uploads them: a later one can't reach its files, and had to retake all eight for
+      PR #659. If Chrome isn't connected, say so when handing over, before the PR opens.
 
 ## Code review additions
 
@@ -183,6 +190,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   another control focused first. Like Safari's mouse click, that doesn't focus the button, while
   `user.click` does, so only it shows a dialog that returns focus to whatever had it before
   (`rates-and-limits-card.test.tsx`, PR #630; the Budget tab's five dialogs, #631).
+- A clean axe run isn't evidence for the contrast of SVG text, such as a gauge's figure: axe
+  reports it as `incomplete`, not as a violation (docs/testing.md, "Color contrast is a model").
+  #657's test plan cited axe for its gauges until design review tried it on `#eeeeee` text.
 
 ## Testing
 

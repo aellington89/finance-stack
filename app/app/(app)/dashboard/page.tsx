@@ -24,7 +24,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-// Hardcoded hex colors — SVG presentation attributes can't resolve CSS vars.
+// Hardcoded hex colors, the same in both themes.
 const COLORS = {
   netWorth: "#2eb88a",
   assets: "#2662d9",

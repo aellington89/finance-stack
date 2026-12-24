@@ -1,4 +1,5 @@
-// Hardcoded hex colors — SVG presentation attributes can't resolve CSS vars.
+// Hardcoded hex colors, the same in both themes. An SVG fill or stroke attribute
+// can take a theme token too, as var(--token) (utilization-bands.ts does).
 // GaugeBadge's segment colors, shared by the dashboard's gauges and the Budget
 // tab's (Issue #543).
 export const RANGE_COLORS = {

@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/card";
 import { budgetStatus } from "@/components/accounting/budget-view";
 import { CreditLeft } from "@/components/dashboard/credit-left";
+import { utilizationColor } from "@/components/dashboard/utilization-bands";
 import type { CreditUtilization, DebtCostSummary } from "@/lib/queries/debt-metrics";
 import { formatAprRate, formatCurrency } from "@/lib/format/financial";
 
@@ -23,10 +24,13 @@ interface DebtCostCardsProps {
 function KpiCard({
   title,
   figure,
+  figureColor,
   children,
 }: {
   title: string;
   figure: string;
+  /** The card's text color when not given. */
+  figureColor?: string;
   children: ReactNode;
 }) {
   return (
@@ -35,7 +39,12 @@ function KpiCard({
         <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="text-5xl font-bold tabular-nums tracking-tight">{figure}</div>
+        <div
+          className="text-5xl font-bold tabular-nums tracking-tight"
+          style={{ color: figureColor }}
+        >
+          {figure}
+        </div>
         <p className="mt-1 text-sm text-muted-foreground tabular-nums">{children}</p>
       </CardContent>
     </Card>
@@ -79,9 +88,13 @@ export function DebtCostCards({ cost, utilization }: DebtCostCardsProps) {
 }
 
 function UtilizationCard({ overall }: { overall: NonNullable<CreditUtilization["overall"]> }) {
-  const { percentLabel, overBy } = budgetStatus(overall.owed, overall.limit);
+  const { percent, percentLabel, overBy } = budgetStatus(overall.owed, overall.limit);
   return (
-    <KpiCard title="Credit utilization (current liabilities)" figure={percentLabel}>
+    <KpiCard
+      title="Credit utilization (current liabilities)"
+      figure={percentLabel}
+      figureColor={utilizationColor(percent)}
+    >
       {/* Not the status's own remainder: that takes what one account is over
           its limit by off what the others have available. */}
       <CreditLeft available={overall.available} overBy={overBy} />

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Liabilities: credit utilization is colored by how much of the limit is in use.** ([Issue #657](https://github.com/aellington89/finance-stack/issues/657)) Each gauge on **Cards and lines**, and the **Credit utilization** figure, is gray at 0%, dark green from 1%, light green from 10%, yellow from 30%, and red from 50%. The color goes by the whole percent shown. The gauges now end at 100%, not 150%, so the end of the arc is the credit limit. An account over its limit keeps its real percent and its **Over by** line. [Using the app](docs/using-the-app.md#see-what-your-debt-costs-and-how-much-credit-you-use) lists the colors.
+
 ### Internal
 
 - **Integration tests no longer fail when another process uses `Finances_Test` at the same time.** ([Issue #539](https://github.com/aellington89/finance-stack/issues/539)) A Playwright run or a dev server gives every open account a balance row for today, and a test's cleanup then couldn't delete its own account, which failed every later test in the file. The cleanups now share one helper that locks the account and deletes its balance history first.
