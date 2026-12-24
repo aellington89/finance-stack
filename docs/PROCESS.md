@@ -20,6 +20,7 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 | Decisions      | The guides and issue threads hold the reasoning; `docs/decisions/` holds the costly-to-reverse decisions, starting with seven backfilled from the guides on 2026-11-23.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | New decisions that are costly to reverse get an ADR there, and the guide links to it.                                                                                                                                                 |
 | GitHub project | The "Iterative Development - Finances Stack" project (the GitHub project fact), set up before the shared process: Priority runs `P0`–`P3` (`P3` for cleanup, typos, tooling nits, and latent or blocked tech debt) and Size runs `XS`–`XL` (`XL` for epics and multi-phase issues), and its Triage and Roadmap views show more columns than the standard's **Shows** lists. It also keeps an Iteration field, set on most items from before the shared process, which the process doesn't read, and an unused Estimate field.                                                                                                                              | Every existing issue carries these values, and the wider scales sort them better. Keep: `/triage` and `/new-issue` use the five sizes and four priorities.                                                                            |
 | Releases       | `release.yml` publishes the GitHub Release as soon as its images boot and verify, not as a draft (`gh release create` with no `--draft`), so release QA on the server comes after publishing. `/release tag` has no draft to publish, but still closes the phase milestone after QA (v1.6.0).                                                                                                                                                                                                                                                                                                                                                              | It predates the shared process. Converge by adding `--draft` to `gh release create` if QA should gate publishing.                                                                                                                     |
+| Docs audit     | `/write-docs audit` also checks every guide docs/README.md lists against its source: docs/project-structure.md's tree against `git ls-files`, what's audited and granted against the migrations and `init-db/roles/02-grants.sql`, the triggers a guide gives for a workflow against its `on:` block, and an issue called open against its state. When one figure in a sentence is stale, it checks the others in it, and searches for each.                                                                                                                                                                                                               | All but one of the lines PR #652 corrected were already there at PR #635's audit, two days earlier. Converge when aellington89/dev_process#126 and aellington89/dev_process#44 add the steps.                                         |
 | Older issues   | Issues filed before the shared forms keep their descriptive titles, without roadmap ids. So does a new bug in a feature that has no id to number from (#463).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Retitling them adds nothing. New issues use the forms and roadmap ids.                                                                                                                                                                |
 
 ## Definition of Ready additions
@@ -202,14 +203,12 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   `release.mjs verify`, then builds, boots, and verifies the four published images and the deploy
   bundle (`scripts/pack-bundle.sh`) before it pushes them, and then publishes the GitHub Release
   itself, not as a draft (see Differences).
-- **Docs audit:** the steps of `/write-docs audit` don't name most of the guides, so also check each
-  one docs/README.md lists against its source: docs/project-structure.md's tree against
-  `git ls-files`, what's audited and granted against the migrations and
-  `init-db/roles/02-grants.sql`, what runs a workflow against its `on:` block, and an issue called
-  open against its state. All but one of the lines PR #652 corrected were already there when
-  PR #635's audit ran two days earlier. When one figure in a sentence is stale, check the others
-  in it, and search for each: PR #652 dropped a stale count of 41 files and left two more beside
-  it, which review found.
+- **Open alerts:** before preparing, list the open Dependabot alerts on what ships
+  (`gh api 'repos/{owner}/{repo}/dependabot/alerts?state=open'`), each with its fix's PR, and ask
+  whether to release without them. Comment `@dependabot rebase` on a PR that's red only for
+  something `master` has since fixed ("Stale red checks", below). PR #586's `semver` fix waited
+  that way through v1.9.0 and v1.10.0. The shared steps don't ask yet
+  (aellington89/dev_process#127).
 - **Installing it:** docs/deployment.md and deploy/README.md.
 
 ## Upgrades
@@ -228,9 +227,8 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   `.github/dependabot.yml`).
 - **Stale red checks:** a Dependabot PR that failed on an advisory in something else stays red after
   the fix reaches `master`, since nothing reruns it. When an advisory fix merges, comment
-  `@dependabot rebase` on each open PR that failed on it, and before a release, on any that fixes
-  an open Dependabot alert. PR #586's `semver` fix failed only on `vite` and `shadow`, which PR #588
-  fixed the same day, and still missed v1.9.0 and v1.10.0.
+  `@dependabot rebase` on each open PR that failed on it. PR #586 failed only on `vite` and
+  `shadow`, which PR #588 fixed the same day, and was still red five days later.
 - **dev_process:** after `/upgrade dev-process`, run
   `cmp app/scripts/docs-lint.mjs ~/.claude/dev_process/lib/docs-lint.mjs`, and copy the file
   again if they differ. The docs gate runs that copy, since CI has no dev_process checkout, and
