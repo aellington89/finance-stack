@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { accounts, auditLog } from "@/drizzle/schema";
 import { auth } from "@/auth";
 import { createAccount } from "@/lib/actions/account";
-import { deleteTestAccountsNamed } from "../account-cleanup";
+import { deleteTestAccountAuditRows, deleteTestAccountsNamed } from "../account-cleanup";
 
 // vitest-setup.ts mocks @/auth with an authenticated session by default;
 // the unauthenticated case below overrides it for a single call.
@@ -25,8 +25,11 @@ function makeFormData(fields: Record<string, string>): FormData {
   return fd;
 }
 
-// A killed run skips afterEach and leaves its account.
-beforeAll(() => deleteTestAccountsNamed(NAME_PREFIX));
+// A killed run skips afterEach and leaves its account and audit rows.
+beforeAll(async () => {
+  await deleteTestAccountsNamed(NAME_PREFIX);
+  await deleteTestAccountAuditRows(NAME_PREFIX);
+});
 
 beforeEach(() => {
   accountName = `${NAME_PREFIX} ${randomUUID()}`;
@@ -34,14 +37,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await deleteTestAccountsNamed(accountName);
-  await db
-    .delete(auditLog)
-    .where(
-      and(
-        eq(auditLog.tableName, "accounts"),
-        sql`coalesce(${auditLog.afterData}, ${auditLog.beforeData}) ->> 'account_name' = ${accountName}`
-      )
-    );
+  await deleteTestAccountAuditRows(accountName);
 });
 
 describe("server action auth gating (createAccount)", () => {

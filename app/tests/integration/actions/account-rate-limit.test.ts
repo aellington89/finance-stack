@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import type { Mock } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accounts, auditLog } from "@/drizzle/schema";
+import { accounts } from "@/drizzle/schema";
 import { auth } from "@/auth";
 import { requireActionUser } from "@/lib/auth/guard";
 import { createAccount } from "@/lib/actions/account";
 import { __resetAllLimits } from "@/lib/security/rate-limit";
-import { deleteTestAccountsNamed } from "../account-cleanup";
+import { deleteTestAccountAuditRows, deleteTestAccountsNamed } from "../account-cleanup";
 
 /**
  * The per-user mutation limit (#182). It lives inside requireActionUser(), so
@@ -42,8 +42,11 @@ async function spendBudget(times: number): Promise<void> {
   for (let i = 0; i < times; i++) await requireActionUser();
 }
 
-// A killed run skips afterEach and leaves its account.
-beforeAll(() => deleteTestAccountsNamed(NAME_PREFIX));
+// A killed run skips afterEach and leaves its account and audit rows.
+beforeAll(async () => {
+  await deleteTestAccountsNamed(NAME_PREFIX);
+  await deleteTestAccountAuditRows(NAME_PREFIX);
+});
 
 beforeEach(() => {
   accountName = `${NAME_PREFIX} ${randomUUID()}`;
@@ -52,14 +55,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await deleteTestAccountsNamed(accountName);
-  await db
-    .delete(auditLog)
-    .where(
-      and(
-        eq(auditLog.tableName, "accounts"),
-        sql`coalesce(${auditLog.afterData}, ${auditLog.beforeData}) ->> 'account_name' = ${accountName}`
-      )
-    );
+  await deleteTestAccountAuditRows(accountName);
 });
 
 describe("requireActionUser() rate limit", () => {

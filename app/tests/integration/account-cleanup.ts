@@ -1,9 +1,9 @@
 // The one cleanup for accounts an integration test creates (Issue #539). Not a
 // *.test.ts file, so the integration project's include glob doesn't collect it.
 
-import { eq, like, or } from "drizzle-orm";
+import { and, eq, like, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accountBalanceHistory, accounts, transactions } from "@/drizzle/schema";
+import { accountBalanceHistory, accounts, auditLog, transactions } from "@/drizzle/schema";
 
 /**
  * Deletes accounts with their transactions and balance history, and empties
@@ -40,6 +40,21 @@ export async function deleteTestAccountsNamed(prefix: string): Promise<void> {
     .from(accounts)
     .where(like(accounts.accountName, `${prefix}%`));
   await deleteTestAccounts(rows.map((row) => row.accountId));
+}
+
+/**
+ * Deletes the audit rows of accounts whose name starts with `prefix`. Run it
+ * after the accounts are deleted, since deleting one writes a row too.
+ */
+export async function deleteTestAccountAuditRows(prefix: string): Promise<void> {
+  await db
+    .delete(auditLog)
+    .where(
+      and(
+        eq(auditLog.tableName, "accounts"),
+        sql`coalesce(${auditLog.afterData}, ${auditLog.beforeData}) ->> 'account_name' LIKE ${`${prefix}%`}`
+      )
+    );
 }
 
 async function deleteTestAccount(accountId: number): Promise<void> {

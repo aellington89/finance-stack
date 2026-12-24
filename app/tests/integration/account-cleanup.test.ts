@@ -1,9 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accountBalanceHistory, accounts, recurringTransactions, transactions } from "@/drizzle/schema";
+import { accountBalanceHistory, accounts, auditLog, recurringTransactions, transactions } from "@/drizzle/schema";
 import { ensureTodayBalances } from "@/lib/queries/rebuild-balance";
-import { deleteTestAccounts } from "./account-cleanup";
+import { deleteTestAccountAuditRows, deleteTestAccounts } from "./account-cleanup";
+import { maxAuditId } from "./audit-watermark";
 import { gate, waitForBlockedSessions } from "./blocked-sessions";
 
 // Issue #539: the cleanup every suite that creates accounts shares.
@@ -138,5 +139,39 @@ describe("deleteTestAccounts", () => {
     createdAccountIds.push(next);
     await deleteTestAccounts(createdAccountIds);
     expect(await accountsLeft([stuck, next])).toEqual([{ accountId: stuck }]);
+  });
+});
+
+describe("deleteTestAccountAuditRows", () => {
+  const auditRowsOf = (accountId: number, watermark: number) =>
+    db
+      .select({ action: auditLog.action })
+      .from(auditLog)
+      .where(
+        and(
+          gt(auditLog.auditId, watermark),
+          eq(auditLog.tableName, "accounts"),
+          eq(auditLog.rowPk, String(accountId))
+        )
+      );
+
+  it("deletes the audit rows of accounts whose name starts with the prefix, and no others", async () => {
+    const watermark = await maxAuditId();
+    const accountId = await createAccount();
+    const otherId = await createAccount();
+    const prefix = `Audit Cleanup Probe ${accountId}`;
+    await db
+      .update(accounts)
+      .set({ accountName: `${prefix} left behind` })
+      .where(eq(accounts.accountId, accountId));
+    // The delete writes a row too, which holds the name only in before_data.
+    await deleteTestAccounts([accountId]);
+    const kept = await auditRowsOf(otherId, watermark);
+
+    await deleteTestAccountAuditRows(prefix);
+
+    // The insert, from before the rename, has another name and stays.
+    expect(await auditRowsOf(accountId, watermark)).toEqual([{ action: "INSERT" }]);
+    expect(await auditRowsOf(otherId, watermark)).toEqual(kept);
   });
 });
