@@ -325,9 +325,9 @@ goes red:
 any threshold is missed** (Issue [#142](https://github.com/aellington89/finance-stack/issues/142)).
 CI runs exactly this command, as a single `Tests (with coverage)` step — the
 halves are not run separately there, because a threshold over any one alone
-measures the wrong thing: `lib/queries` and `lib/actions` are ~840 statements
-that sit near 5% until the integration project runs, and the component files
-sit near 0% until the jsdom project does.
+measures the wrong thing: `lib/queries` and `lib/actions` are mostly covered by
+the integration project, and the `.tsx` files under `components/` sit near 0%
+until the jsdom project runs.
 
 Thresholds are the measured baseline minus two points, rounded down. Two points
 absorbs ordinary jitter; anything larger absorbs a regression.

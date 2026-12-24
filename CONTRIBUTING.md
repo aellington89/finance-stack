@@ -610,7 +610,7 @@ below the thresholds in `app/vitest.config.ts`**. Running the projects
 separately would check the thresholds against the wrong denominator —
 `lib/queries` and `lib/actions` are covered by the integration project, and
 since [Issue #296](https://github.com/aellington89/finance-stack/issues/296) the
-files under `components/` are covered by the jsdom one.
+`.tsx` files under `components/` are covered by the jsdom one.
 
 `test:e2e` is the money-path gate added by
 [Issue #141](https://github.com/aellington89/finance-stack/issues/141): its main
