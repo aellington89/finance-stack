@@ -26,8 +26,8 @@ const CREDIT_GAUGE_SEGMENTS = [
 /**
  * The Liabilities tab's credit in use (Issue #598): a gauge per account with a
  * limit, with its figures under it. Long-term accounts come after the others,
- * in a list that says the overall figure leaves them out. With no limits, the
- * card renders nothing.
+ * in a list that says the Credit utilization card leaves them out. With no
+ * limits, the card renders nothing.
  */
 export function CreditLinesCard({ lines }: CreditLinesCardProps) {
   if (lines.length === 0) return null;
@@ -44,7 +44,10 @@ export function CreditLinesCard({ lines }: CreditLinesCardProps) {
         {current.length > 0 && <GaugeList lines={current} />}
         {longTerm.length > 0 && (
           <div className="space-y-4">
-            <h2 className="text-xs font-semibold">Long-term, not in the overall figure</h2>
+            {/* With no current account, there's no Credit utilization card to name. */}
+            <h2 className="text-xs font-semibold">
+              {current.length > 0 ? "Long-term, not counted in Credit utilization" : "Long-term"}
+            </h2>
             <GaugeList lines={longTerm} />
           </div>
         )}

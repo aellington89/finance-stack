@@ -16,8 +16,6 @@ const line = (over: Partial<CreditLine> = {}): CreditLine => ({
   ...over,
 });
 
-const LONG_TERM = "Long-term, not in the overall figure";
-
 /** Each list's gauges, by accessible name, in the order the card shows them. */
 const gaugesByList = () =>
   screen
@@ -66,7 +64,10 @@ describe("CreditLinesCard", () => {
       ["Home Equity Line: 90%", "Second Line: 50%"],
     ]);
     const [current, longTerm] = screen.getAllByRole("list");
-    const heading = screen.getByRole("heading", { level: 2, name: LONG_TERM });
+    const heading = screen.getByRole("heading", {
+      level: 2,
+      name: "Long-term, not counted in Credit utilization",
+    });
     expect(current.compareDocumentPosition(heading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(heading.compareDocumentPosition(longTerm)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
@@ -74,13 +75,14 @@ describe("CreditLinesCard", () => {
   it("has no long-term heading without a long-term account", () => {
     render(<CreditLinesCard lines={[line()]} />);
     expect(gaugesByList()).toEqual([["Everyday Card: 25%"]]);
-    expect(screen.queryByText(LONG_TERM)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   });
 
+  // The Credit utilization card isn't there to name: it needs a current account.
   it("shows only the long-term list when every limit is a long-term one", () => {
     render(<CreditLinesCard lines={[line({ longTerm: true })]} />);
     expect(gaugesByList()).toEqual([["Everyday Card: 25%"]]);
-    expect(screen.getByRole("heading", { name: LONG_TERM })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Long-term" })).toBeInTheDocument();
   });
 
   it("isn't over at exactly the limit", () => {
