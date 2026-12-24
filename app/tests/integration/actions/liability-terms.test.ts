@@ -9,6 +9,7 @@ import { deleteLiabilityTerms, saveLiabilityTerms } from "@/lib/actions/liabilit
 import { CURRENT_LIABILITY_CATEGORY } from "@/lib/constants/reference-ids";
 import { termsInForceOn } from "@/lib/queries/liability-terms";
 import type { ActionState } from "@/lib/actions/utils";
+import { deleteTestAccounts } from "../account-cleanup";
 import { gate, waitForBlockedSessions } from "../blocked-sessions";
 
 // Issue #597: saveLiabilityTerms' inserts and edits, the dates a change may
@@ -100,7 +101,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   // Deleting an account deletes its changes (ON DELETE CASCADE).
-  await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
+  await deleteTestAccounts(createdAccountIds);
   // After the accounts that use them.
   await db.delete(accountTypes).where(inArray(accountTypes.accountTypeId, createdTypeIds));
 });

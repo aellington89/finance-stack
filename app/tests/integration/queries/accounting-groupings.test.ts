@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { db } from "@/lib/db";
 import { accounts, transactions } from "@/drizzle/schema";
-import { inArray } from "drizzle-orm";
 import {
   getAccountingTimeSeries,
   getAccountingToDateComparison,
@@ -9,6 +8,7 @@ import {
   type TimeGrouping,
 } from "@/lib/queries/accounting";
 import { INCOME_TYPE, EXPENSE_TYPE } from "@/lib/constants/reference-ids";
+import { deleteTestAccounts } from "../account-cleanup";
 
 /**
  * Coverage for the grouping matrix (Issue #179).
@@ -74,13 +74,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  if (createdAccountIds.length > 0) {
-    await db
-      .delete(transactions)
-      .where(inArray(transactions.accountId, createdAccountIds));
-    await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
-    createdAccountIds.length = 0;
-  }
+  await deleteTestAccounts(createdAccountIds);
 });
 
 describe("getAccountingTimeSeries across every grouping", () => {

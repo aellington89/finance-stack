@@ -27,6 +27,7 @@ import {
   OPENING_BALANCE_CATEGORY,
 } from "@/lib/constants/reference-ids";
 import { REPORTING_ROLE_KEYS } from "@/lib/constants/reporting-roles";
+import { deleteTestAccounts } from "../account-cleanup";
 import { auditRowsSince, maxAuditId } from "../audit-watermark";
 import { gate, waitForBlockedSessions } from "../blocked-sessions";
 
@@ -514,11 +515,11 @@ describe("updateAccountType: accounts with rates and limits", () => {
   const createdAccountTypeIds: number[] = [];
 
   afterEach(async () => {
+    // Taken first, so a cleanup that fails isn't repeated after the next test.
+    const typeIds = createdAccountTypeIds.splice(0);
     // Deleting an account deletes its changes (ON DELETE CASCADE).
-    await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
-    createdAccountIds.length = 0;
-    await db.delete(accountTypes).where(inArray(accountTypes.accountTypeId, createdAccountTypeIds));
-    createdAccountTypeIds.length = 0;
+    await deleteTestAccounts(createdAccountIds);
+    await db.delete(accountTypes).where(inArray(accountTypes.accountTypeId, typeIds));
   });
 
   /** A current-liability type with one account per entry: `true` gives that account a change. */

@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { accounts, recurringTransactions } from "@/drizzle/schema";
 import { getRecurringToday, getRecurringTransactions } from "@/lib/queries/recurring-transactions";
 import { currentDate } from "@/lib/recurring/materialize";
+import { deleteTestAccounts } from "../account-cleanup";
 
 // The Recurring tab's read (Issue #135).
 
@@ -19,9 +20,9 @@ async function createAccount(name: string, closedDate: string | null = null): Pr
 }
 
 afterEach(async () => {
-  await db.delete(recurringTransactions).where(inArray(recurringTransactions.accountId, createdAccountIds));
-  await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
-  createdAccountIds.length = 0;
+  const ids = createdAccountIds.splice(0);
+  await db.delete(recurringTransactions).where(inArray(recurringTransactions.accountId, ids));
+  await deleteTestAccounts(ids);
 });
 
 describe("getRecurringTransactions (AC16)", () => {
