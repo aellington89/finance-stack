@@ -10,15 +10,15 @@ import {
 } from "@/drizzle/schema";
 import { EXPENSE_TYPE } from "@/lib/constants/reference-ids";
 import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
-import { getDebtCost, getDebtPositions } from "@/lib/queries/debt-cost";
+import { getCreditUtilization, getDebtCost, getDebtPositions } from "@/lib/queries/debt-cost";
 import {
   LIABILITY_CURRENT_CATEGORY_ID,
   LIABILITY_NON_CURRENT_CATEGORY_ID,
 } from "@/lib/queries/liability-categories";
 import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
 
-// Issue #598: what the debt cost and utilization figures read, and the debt
-// cost. Dated in 2020 or 2015, before the mock data's liabilities have balances,
+// Issue #598: what the debt cost and utilization figures read, and both
+// figures. Dated in 2020 or 2015, before the mock data's liabilities have balances,
 // except the cases with no end date. Balances come from real transactions through
 // rebuildAccountBalance(). The figures are made up.
 
@@ -451,5 +451,102 @@ describe("getDebtCost()", () => {
     expect(added("20_and_over")).toBeCloseTo(900, 2);
     expect(after.accounts).toContainEqual({ accountId: card, statedApr: 22.49 });
     expect(after.accounts.map((a) => a.accountId)).not.toContain(closed);
+  });
+});
+
+// Only this suite's accounts have terms (clear()), so no other row can be in these.
+describe("getCreditUtilization()", () => {
+  it("counts current accounts with a limit, and lists long-term ones too", async () => {
+    const card = await createAccount("Card", {
+      ledger: [["2020-02-10", "-1250.40"]],
+      terms: [["2020-02-10", "21.990", "5000.00"]],
+    });
+    const inCredit = await createAccount("In credit", {
+      ledger: [["2020-02-10", "75.00"]],
+      terms: [["2020-02-10", null, "1000.00"]],
+    });
+    const heloc = await createAccount("HELOC", {
+      typeId: TYPE_MORTGAGE,
+      ledger: [["2020-01-15", "-60000.00"]],
+      terms: [["2020-01-15", "8", "80000.00"]],
+    });
+    await createAccount("No limit", {
+      ledger: [["2020-02-10", "-900.00"]],
+      terms: [["2020-02-10", "19.990", null]],
+    });
+
+    const named = (name: string) => `${PREFIX} ${name}`;
+    expect(await getCreditUtilization(AS_OF)).toEqual({
+      overall: { owed: 1250.4, limit: 6000, available: 4749.6 },
+      lines: [
+        { accountId: heloc, accountName: named("HELOC"), longTerm: true, owed: 60000, limit: 80000 },
+        { accountId: card, accountName: named("Card"), longTerm: false, owed: 1250.4, limit: 5000 },
+        { accountId: inCredit, accountName: named("In credit"), longTerm: false, owed: 0, limit: 1000 },
+      ],
+    });
+  });
+
+  it("gives nothing without a limit in force, even with an active transfer", async () => {
+    const card = await createAccount("Card", { ledger: [["2020-02-10", "-400.00"]] });
+    await addTransfer(card, ["2020-03-01", "-1000.00"], { ends: "2020-12-01", apr: "0" });
+    const { transfers } = await getActiveTransferBalances(AS_OF);
+    expect(transfers).toContainEqual(expect.objectContaining({ accountId: card, owed: 1000 }));
+    expect(await getCreditUtilization(AS_OF)).toBeNull();
+
+    await db.insert(accountTerms).values([
+      { accountId: card, effectiveOn: "2020-04-01", apr: "19.990" },
+      { accountId: card, effectiveOn: "2020-05-01", apr: "19.990", creditLimit: "5000.00" },
+      { accountId: card, effectiveOn: "2020-06-01", apr: "19.990" },
+    ]);
+    // An APR alone, then a limit, then the limit cleared.
+    expect(await getCreditUtilization("2020-04-30")).toBeNull();
+    expect(await getCreditUtilization("2020-05-31")).not.toBeNull();
+    expect(await getCreditUtilization(AS_OF)).toBeNull();
+  });
+
+  it("uses the limit and balance of the end date, not later ones", async () => {
+    await createAccount("Card", {
+      ledger: [["2020-01-10", "-500.00"], ["2020-07-01", "-9000.00"]],
+      terms: [
+        ["2020-01-10", null, "4000.00"],
+        ["2020-06-15", null, "4500.00"],
+        ["2020-07-01", null, "9000.00"],
+      ],
+    });
+    await createAccount("Closed", {
+      closedDate: AS_OF,
+      ledger: [["2020-01-10", "-60.00"]],
+      terms: [["2020-01-10", null, "700.00"]],
+    });
+    expect(await getCreditUtilization("2020-06-14")).toMatchObject({
+      overall: { owed: 560, limit: 4700, available: 4140 },
+    });
+    expect(await getCreditUtilization(AS_OF)).toMatchObject({
+      overall: { owed: 500, limit: 4500, available: 4000 },
+    });
+    // $9,500 of $9,000.
+    expect(await getCreditUtilization("2020-07-01")).toMatchObject({
+      overall: { owed: 9500, limit: 9000, available: 0 },
+    });
+  });
+
+  it("uses today's limit and balance with no end date", CROSSES_MIDNIGHT, async () => {
+    const { today, yesterday } = await databaseDays();
+    const card = await createAccount("Card", {
+      ledger: [["2020-01-10", "-500.00"], [today, "-20.00"]],
+      terms: [
+        [yesterday, null, "4000.00"],
+        [today, null, "4500.00"],
+      ],
+    });
+    await createAccount("Closed today", {
+      closedDate: today,
+      ledger: [["2020-01-10", "-60.00"]],
+      terms: [["2020-01-10", null, "700.00"]],
+    });
+    expect(await getCreditUtilization(undefined)).toMatchObject({
+      overall: { owed: 520, limit: 4500, available: 3980 },
+      lines: [{ accountId: card }],
+    });
   });
 });

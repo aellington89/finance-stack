@@ -5,7 +5,9 @@ import {
   debtByApr,
   effectiveApr,
   summarizeDebtCost,
+  summarizeUtilization,
   type AprBandKey,
+  type CreditLine,
 } from "@/lib/queries/debt-metrics";
 
 // Issue #598. All figures are made up.
@@ -192,6 +194,66 @@ describe("summarizeDebtCost", () => {
       { key: "under_5", owed: 1500, percent: 75 },
       { key: "20_and_over", owed: 500, percent: 25 },
     ]);
+  });
+});
+
+describe("summarizeUtilization", () => {
+  const line = (
+    accountName: string,
+    owed: number,
+    limit: number,
+    rest: Partial<CreditLine> = {}
+  ): CreditLine => ({ accountId: 1, accountName, longTerm: false, owed, limit, ...rest });
+
+  it("adds up what is owed, the limits, and the credit left", () => {
+    const lines = [line("A", 1250.4, 5000), line("B", 0.3, 1000.1)];
+    expect(summarizeUtilization(lines).overall).toEqual({
+      owed: 1250.7,
+      limit: 6000.1,
+      available: 4749.4,
+    });
+  });
+
+  it("leaves a card in credit its limit and no more", () => {
+    expect(summarizeUtilization([line("In credit", 0, 2000)]).overall).toEqual({
+      owed: 0,
+      limit: 2000,
+      available: 2000,
+    });
+  });
+
+  it("doesn't take what one card is over its limit by off another's credit", () => {
+    // The summed limit less the summed debt would be -$100.
+    const lines = [line("Over", 1300, 1000), line("Under", 800, 1000), line("At", 500, 500)];
+    expect(summarizeUtilization(lines).overall).toEqual({
+      owed: 2600,
+      limit: 2500,
+      available: 200,
+    });
+  });
+
+  it("keeps a long-term limit out of every overall figure, but lists it", () => {
+    const heloc = line("HELOC", 20000, 80000, { longTerm: true });
+    const card = line("Card", 500, 1000);
+    expect(summarizeUtilization([heloc, card])).toEqual({
+      overall: { owed: 500, limit: 1000, available: 500 },
+      lines: [card, heloc],
+    });
+    expect(summarizeUtilization([heloc])).toEqual({ overall: null, lines: [heloc] });
+  });
+
+  it("lists the highest utilization first, then by name", () => {
+    const lines = [
+      line("Paid off", 0, 9000),
+      line("Cedar", 500, 1000),
+      line("Most owed", 3000, 10000),
+      line("Birch", 1000, 2000),
+      line("Over", 260, 250),
+      line("Ash", 50, 100),
+    ];
+    const order = summarizeUtilization(lines).lines.map((l) => l.accountName);
+    expect(order).toEqual(["Over", "Ash", "Birch", "Cedar", "Most owed", "Paid off"]);
+    expect(lines[0].accountName).toBe("Paid off");
   });
 });
 

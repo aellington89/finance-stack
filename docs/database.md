@@ -314,6 +314,14 @@ A credit card's APR moves with the prime rate and its limit is raised, so a past
 
 With no stated APR in force there's no debt cost, even while a promo is active. No page shows it yet.
 
+**How much credit is in use.** `getCreditUtilization()`, in the same file, works these out from that list too, over the accounts with a credit limit in force:
+
+- **Utilization** is owed ÷ limit, for each account and overall.
+- **Available credit** is the limit less what's owed, and never below zero. A card in credit has its limit available, not more. The overall figure adds up each account's, so what one card is over its limit by doesn't come off another's credit.
+- **The overall figures** count current liabilities only. A long-term account with a limit, such as a HELOC, is listed on its own, so its large limit doesn't hide how much of the cards' is used.
+
+With no limit in force there's no utilization. No page shows it yet.
+
 **Backdated, never future-dated.** Unlike a budget's changes, which always start this month, a change may take effect on any date from the account's `opened_date` (when set) through its `closed_date` or `CURRENT_DATE`, whichever is earlier, since a rate's history is entered from old statements. A change dated between two others governs only until the next one. The table doesn't check the date, or that the account is a liability. The save action checks the account: it locks the account `FOR NO KEY UPDATE` and then its type `FOR SHARE`, and refuses an account deleted meanwhile and one whose type isn't a liability. Under those locks it refuses a date outside the window, every date when the window is empty (the account form allows an opened date after the closed date or today), and a date that already has another change, even with equal values.
 
 **Changing the account itself.** Saving the account form (`updateAccount()` in [`lib/actions/account.ts`](../app/lib/actions/account.ts)) can't leave a change on an asset or outside its account's dates. While the account has changes, it refuses a type that isn't a liability, an opened date after the first change, and a closed date before the last one; either date can still be cleared. It takes the save action's locks in the same order, the account and then the type being saved, so whichever of the two saves comes second sees what the first one wrote. Saving an account type (`updateAccountType()` in [`lib/actions/categories.ts`](../app/lib/actions/categories.ts)) refuses a category that isn't a liability while any account of the type has changes. It locks the type `FOR NO KEY UPDATE` before it looks, so it waits for a save of either kind, and it locks no account, which keeps account-then-type the only order.

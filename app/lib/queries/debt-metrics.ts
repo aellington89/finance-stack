@@ -2,8 +2,8 @@ import { pct } from "@/lib/queries/_percent";
 import { toCents } from "@/lib/queries/balance-transfer-payoff";
 
 /**
- * What the debt costs: the math behind the Liabilities drilldown's APR and
- * interest figures (Issue #598).
+ * What the debt costs and how much credit is in use: the math behind the
+ * Liabilities drilldown's APR, interest and utilization figures (Issue #598).
  *
  * Free of any database import, as balance-transfer-payoff.ts is, so the unit
  * project can reach every boundary directly. Amounts owed are magnitudes in
@@ -132,6 +132,62 @@ export function summarizeDebtCost(portions: readonly DebtPortion[]): DebtCostSum
       const cents = byBand.get(key) ?? 0;
       return cents > 0 ? [{ key, owed: cents / 100, percent: pct(cents, total) }] : [];
     }),
+  };
+}
+
+// ── Credit utilization ─────────────────────────────────────────────────
+
+/** An account with a credit limit in force. */
+export interface CreditLine {
+  accountId: number;
+  accountName: string;
+  /** A non-current liability, which the overall figures leave out. */
+  longTerm: boolean;
+  owed: number;
+  limit: number;
+}
+
+export interface CreditUtilization {
+  /** Over the current liabilities. `null` when none of them has a limit. */
+  overall: { owed: number; limit: number; available: number } | null;
+  /** Every line, highest utilization first, then by name. */
+  lines: CreditLine[];
+}
+
+/**
+ * How much of the credit limits is in use. Utilization itself, owed ÷ limit,
+ * is left to the caller, whose gauge rounds it.
+ *
+ * `available` adds up what is left on each account, so what one card is over
+ * its limit by doesn't come off another's. It can therefore be more than the
+ * summed limit less the summed debt.
+ *
+ * Lines at the same utilization with the same name, which accounts can share,
+ * keep the order they came in.
+ */
+export function summarizeUtilization(lines: readonly CreditLine[]): CreditUtilization {
+  // In cents, equal ratios divide to the same float, so a tie is a tie.
+  const used = (line: CreditLine) => toCents(line.owed) / toCents(line.limit);
+  const sorted = [...lines].sort(
+    (a, b) => used(b) - used(a) || a.accountName.localeCompare(b.accountName)
+  );
+
+  const current = lines.filter((line) => !line.longTerm);
+  if (current.length === 0) return { overall: null, lines: sorted };
+
+  let owed = 0;
+  let limit = 0;
+  let available = 0;
+  for (const line of current) {
+    const owedCents = toCents(line.owed);
+    const limitCents = toCents(line.limit);
+    owed += owedCents;
+    limit += limitCents;
+    available += Math.max(0, limitCents - owedCents);
+  }
+  return {
+    overall: { owed: owed / 100, limit: limit / 100, available: available / 100 },
+    lines: sorted,
   };
 }
 
