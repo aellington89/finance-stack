@@ -219,7 +219,7 @@ export function EntityDialog({
               </select>
               <p className="text-xs text-muted-foreground">
                 {roleOptions.find((o) => o.key === role)?.description ??
-                  "Categories with a role feed the matching totals on the Liabilities tab. Leave this as None unless you want it counted there."}
+                  "Categories with a role feed the matching totals and the effective APRs on the Liabilities tab. Leave this as None unless you want it counted there."}
               </p>
               {state.errors.reportingRole && (
                 <p className="text-sm text-destructive">

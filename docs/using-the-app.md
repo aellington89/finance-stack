@@ -464,12 +464,13 @@ credit limits is in use.
 - An effective APR needs at least 28 days in the range with something owed, and interest
   recorded in a category whose **Reporting role** is **Debt — interest accrued**
   ([Manage categories and account types](#manage-categories-and-account-types)).
-- A month's interest posts on one day, so a range that holds two postings shows about twice the
-  effective APR. The default 30 days does on a few days a year. A whole month, or a longer
-  range, is steadier.
+- A month's interest posts on one day, so a range of about a month that happens to hold two
+  postings shows about twice the effective APR. The default 30 days does on a few days a year.
+  A whole month, or a longer range, is steadier.
 - A long-term account's limit, such as a home equity line's, isn't in **Credit utilization**. It
   has its own gauge, under the others on **Cards and lines**. When only long-term accounts have
   a limit, there's no **Credit utilization** card.
+- [Database](database.md#liability-terms) has the details.
 
 ## Manage categories and account types
 
