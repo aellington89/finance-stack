@@ -25,15 +25,13 @@ with the shared dev process (Dev process, below).
 
 ## Conventions
 
-- A shell check that reads an `.env` or `.env.example` value reads it as Compose does, by the
-  rules in the comment above `env_file_read` in `deploy/deploy.sh` (checked against Compose by
-  `scripts/test-env-file-get.sh`, Issue #485). Load its functions, don't copy them (Issue #260).
+- A shell check that reads an `.env` or `.env.example` value reads it as Compose does, through
+  `env_file_read` in `deploy/deploy.sh`: load its functions, don't copy them (#260, #485).
 - `deploy.sh` runs on the host's awk, as old as mawk 1.3.3 (Debian 10), which has no
-  `[[:space:]]`-style classes: spell the characters out (`env_file_read_line` in `deploy/deploy.sh`). The test's
-  gawk and mawk 1.3.4 both accept classes, so only review catches this (PR #507).
-- A Dockerfile layer that takes a fixed package over the base asserts the version it got, with
-  a positive comparison (`>` or `=`, never `<`): `apk version -t` prints nothing for a string it
-  can't read (`app/Dockerfile`'s migrate stage, PR #520; `scripts/Dockerfile`).
+  `[[:space:]]`-style classes: spell the characters out (`env_file_read_line`). The test's gawk and
+  mawk 1.3.4 both accept classes, so only review catches this (PR #507).
+- A Dockerfile layer that takes a fixed package over the base asserts the version with `>` or `=`,
+  never `<`: `apk version -t` prints nothing for what it can't read (`app/Dockerfile`, PR #520).
 - The verify command lints no shell: run `shellcheck` on a changed script before pushing (the
   `koalaman/shellcheck:stable` image works). CI runs it only over `backup-smoke.yml`'s list.
 - Every balance rebuild runs the definer function `rebuild_account_balance()` (ADR 0010: a
@@ -103,19 +101,20 @@ with the shared dev process (Dev process, below).
 - A `<ul>` gets `role="list"`, or VoiceOver in Safari drops the list (`budget-progress-card.tsx`).
 - Text newly made `truncate` gets `px-0.5`, or `overflow: hidden` clips an antialiased pixel off
   its first or last letter, which only a pixel comparison shows (`GaugeBadge`'s title, PR #558).
+- A theme token in an SVG attribute is `var(--token)`: `hsl(var(--token))` around an `oklch` or hex
+  value is invalid, and draws black or nothing (#556). A new color token gets a contrast test in
+  both themes with `tests/support/color-contrast.ts` (`utilization-bands.test.ts`, PR #659).
 - An integration test that reads `audit_log` filters on a `maxAuditId()` watermark taken before
   the action; `row_pk` alone matches stale rows once ids are reused (`audit-watermark.ts`, PR #486).
 - A transaction read that needs no joined name reads `transactions`, not `v_transactions_full`,
   through the one `buildWhereClause(filters, source)`. It matches the view only while every inner
   join there follows a `NOT NULL` foreign key (`queries/transactions.test.ts` checks, Issue #146).
 - `Finances_Test` keeps what a `dev:verify` walk-through writes. A suite for a table nothing seeds
-  empties it in `beforeEach`, ahead of any `maxAuditId()` watermark (`budget_totals` in
-  `actions/budget.test.ts`, PR #571). One that sums the whole database also deletes the rows a
-  killed run left (`clearLeftovers()` in `queries/budgets.test.ts`, PR #573). One that compares
-  whole tables needs any `next dev` on it stopped, or run with `RECURRING_SCHEDULER=off`, and no
-  Playwright run beside it: both give every open account a balance row for today, a test's own
-  included. Any suite that creates accounts deletes them through `deleteTestAccounts()`
-  (`account-cleanup.ts`, #539).
+  empties it in `beforeEach`, ahead of any `maxAuditId()` watermark (`actions/budget.test.ts`, PR
+  #571). One that sums the whole database also deletes the rows a killed run left
+  (`clearLeftovers()` in `queries/budgets.test.ts`, PR #573). One that compares whole tables needs
+  any `next dev` on it stopped, or run with `RECURRING_SCHEDULER=off`, and no Playwright run beside
+  it. Any suite that creates accounts deletes them through `deleteTestAccounts()` (#539).
 - Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
   out of 3001 (`finance-app`). Check in a private window or a Playwright context, never the user's
   own signed-in browser (Issue #501), and at `localhost`: at `127.0.0.1` the page never hydrates.
