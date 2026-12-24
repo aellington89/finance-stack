@@ -213,7 +213,9 @@ works out the ratio itself instead. It reads the theme tokens from `globals.css`
 and the tint alphas from the Button and Badge variants' own class strings, then
 blends them in 8-bit sRGB the way the browser paints them. That is what keeps
 the hand-set `--destructive` from going back to upstream's failing value
-unnoticed. The test also has to match axe's live readings from #148, so the
+unnoticed. The token reader and the ratio math are in
+[`color-contrast.ts`](../app/tests/support/color-contrast.ts), for any test that
+needs them. This test also has to match axe's live readings from #148, so the
 arithmetic cannot drift away from what the browser shows. The authority is
 still axe in a real browser. When a theme value changes, re-measure on the
 production build with a temporary spec that injects `axe.min.js` through
