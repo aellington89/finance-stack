@@ -84,14 +84,13 @@ It has to be a replay. Suppose a card carries an older, longer promo that has be
 
 A promo that ended before the as-of date needs no tracking. It ends before every active one, so its leftover is paid ahead of all of them either way, exactly like non-promo debt. That is why the replay can start at the earliest *active* posting. The arithmetic is in whole cents, so float noise can't leave a cent on a paid-off transfer.
 
-The split has four readers, the first three on the drilldown:
+Five places read the split, the first three on the drilldown:
 
 - **The Balance Transfers card** has one row per active transfer. A card's rows sit together, soonest-ending first.
 - **The debt-mix split's "balance transfer" half** is what's left on active transfers. Purchases and other non-promo debt on the card count as "revolving". A type whose active transfers are all paid off doesn't split.
 - **The performance-table badge** names the earliest-ending active transfer that still has a balance. A card whose active transfers are all paid off gets none.
 - **The debt cost** counts what's left on each active transfer at its promo APR ([Liability terms](#liability-terms)). No page shows it yet.
-
-The account edit page shows what's left on each active transfer, or "Paid off".
+- **The account edit page** shows what's left on each active transfer, or "Paid off".
 
 **The payoff math** lives in [`balance-transfer-payoff.ts`](../app/lib/queries/balance-transfer-payoff.ts), with every boundary unit-tested:
 
