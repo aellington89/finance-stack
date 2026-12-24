@@ -1,9 +1,11 @@
-import { describe, it, expect, vi, beforeEach, afterAll, afterEach } from "vitest";
+import { randomUUID } from "node:crypto";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts } from "@/drizzle/schema";
 import { createAccount } from "@/lib/actions/account";
 import { __resetErrorTracking } from "@/lib/error-tracking";
+import { deleteTestAccountsNamed } from "../account-cleanup";
 
 /**
  * End-to-end proof of the structured error logging in Issue #129, against a
@@ -18,7 +20,9 @@ const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
 // Appears in the failing statement's bound parameters, so it is the marker for
 // "did a row value survive into the log".
-const ACCOUNT_NAME = "Logging Redaction Probe";
+// New for each test, so an account a failed cleanup left can't be counted by the next.
+const NAME_PREFIX = "Logging Redaction Probe";
+let accountName: string;
 
 // Passes accountFormSchema (an integer > 0) but has no row in account_types,
 // so the insert reaches the database and fails there — the genuine catch path,
@@ -42,10 +46,16 @@ function emittedRecord() {
   return JSON.parse(emittedLine()) as Record<string, never>;
 }
 
-beforeEach(() => consoleError.mockClear());
+// A killed run skips afterEach and leaves its account.
+beforeAll(() => deleteTestAccountsNamed(NAME_PREFIX));
+
+beforeEach(() => {
+  accountName = `${NAME_PREFIX} ${randomUUID()}`;
+  consoleError.mockClear();
+});
 
 afterEach(async () => {
-  await db.delete(accounts).where(eq(accounts.accountName, ACCOUNT_NAME));
+  await deleteTestAccountsNamed(accountName);
 });
 
 afterAll(() => consoleError.mockRestore());
@@ -55,7 +65,7 @@ describe("server action failure logging", () => {
     const result = await createAccount(
       emptyState,
       makeFormData({
-        accountName: ACCOUNT_NAME,
+        accountName,
         accountTypeId: MISSING_ACCOUNT_TYPE_ID,
       })
     );
@@ -71,7 +81,7 @@ describe("server action failure logging", () => {
     const rows = await db
       .select({ accountId: accounts.accountId })
       .from(accounts)
-      .where(eq(accounts.accountName, ACCOUNT_NAME));
+      .where(eq(accounts.accountName, accountName));
     expect(rows).toHaveLength(0);
   });
 
@@ -79,7 +89,7 @@ describe("server action failure logging", () => {
     await createAccount(
       emptyState,
       makeFormData({
-        accountName: ACCOUNT_NAME,
+        accountName,
         accountTypeId: MISSING_ACCOUNT_TYPE_ID,
       })
     );
@@ -100,7 +110,7 @@ describe("server action failure logging", () => {
     await createAccount(
       emptyState,
       makeFormData({
-        accountName: ACCOUNT_NAME,
+        accountName,
         accountTypeId: MISSING_ACCOUNT_TYPE_ID,
       })
     );
@@ -118,7 +128,7 @@ describe("server action failure logging", () => {
     await createAccount(
       emptyState,
       makeFormData({
-        accountName: ACCOUNT_NAME,
+        accountName,
         accountTypeId: MISSING_ACCOUNT_TYPE_ID,
       })
     );
@@ -128,7 +138,7 @@ describe("server action failure logging", () => {
     // DrizzleQueryError.message is "Failed query: <sql>\nparams: <values>" and
     // err.stack repeats it — both must be stripped. Without this, every failed
     // write would log the whole row it was trying to save.
-    expect(line).not.toContain(ACCOUNT_NAME);
+    expect(line).not.toContain(accountName);
     expect(line).not.toContain("params:");
 
     // pg's own detail field echoes the offending value back.
@@ -143,7 +153,7 @@ describe("server action failure logging", () => {
     // accountTypeId 1 is seeded by vitest-setup.ts.
     const result = await createAccount(
       emptyState,
-      makeFormData({ accountName: ACCOUNT_NAME, accountTypeId: "1" })
+      makeFormData({ accountName, accountTypeId: "1" })
     );
 
     expect(result.success).toBe(true);
@@ -188,7 +198,7 @@ describe("server action failure capture", () => {
     await createAccount(
       emptyState,
       makeFormData({
-        accountName: ACCOUNT_NAME,
+        accountName,
         accountTypeId: MISSING_ACCOUNT_TYPE_ID,
       })
     );
@@ -212,7 +222,7 @@ describe("server action failure capture", () => {
     // The same four assertions made against the log line above, against the
     // request body. If serializeError() ever stops being the only thing the
     // backend sees, these are what go red.
-    expect(body).not.toContain(ACCOUNT_NAME);
+    expect(body).not.toContain(accountName);
     expect(body).not.toContain("params:");
     expect(body).not.toContain("is not present in table");
     expect(body).not.toContain("Key (account_type_id)");
@@ -229,7 +239,7 @@ describe("server action failure capture", () => {
   it("sends nothing on the success path", async () => {
     const result = await createAccount(
       emptyState,
-      makeFormData({ accountName: ACCOUNT_NAME, accountTypeId: "1" })
+      makeFormData({ accountName, accountTypeId: "1" })
     );
 
     expect(result.success).toBe(true);

@@ -1,12 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { randomUUID } from "node:crypto";
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import type { Mock } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accounts, auditLog } from "@/drizzle/schema";
+import { accounts } from "@/drizzle/schema";
 import { auth } from "@/auth";
 import { requireActionUser } from "@/lib/auth/guard";
 import { createAccount } from "@/lib/actions/account";
 import { __resetAllLimits } from "@/lib/security/rate-limit";
+import { deleteTestAccountAuditRows, deleteTestAccountsNamed } from "../account-cleanup";
 
 /**
  * The per-user mutation limit (#182). It lives inside requireActionUser(), so
@@ -23,7 +25,9 @@ const mockedAuth = auth as unknown as Mock;
 /** RATE_LIMITS.action.max */
 const MAX_ACTIONS = 120;
 
-const ACCOUNT_NAME = "Rate Limit Test";
+// New for each test, so an account a failed cleanup left can't be counted by the next.
+const NAME_PREFIX = "Rate Limit Test";
+let accountName: string;
 const emptyState = { success: false, errors: {}, message: "" };
 
 function makeFormData(fields: Record<string, string>): FormData {
@@ -38,20 +42,20 @@ async function spendBudget(times: number): Promise<void> {
   for (let i = 0; i < times; i++) await requireActionUser();
 }
 
+// A killed run skips afterEach and leaves its account and audit rows.
+beforeAll(async () => {
+  await deleteTestAccountsNamed(NAME_PREFIX);
+  await deleteTestAccountAuditRows(NAME_PREFIX);
+});
+
 beforeEach(() => {
+  accountName = `${NAME_PREFIX} ${randomUUID()}`;
   __resetAllLimits();
 });
 
 afterEach(async () => {
-  await db.delete(accounts).where(eq(accounts.accountName, ACCOUNT_NAME));
-  await db
-    .delete(auditLog)
-    .where(
-      and(
-        eq(auditLog.tableName, "accounts"),
-        sql`coalesce(${auditLog.afterData}, ${auditLog.beforeData}) ->> 'account_name' = ${ACCOUNT_NAME}`
-      )
-    );
+  await deleteTestAccountsNamed(accountName);
+  await deleteTestAccountAuditRows(accountName);
 });
 
 describe("requireActionUser() rate limit", () => {
@@ -95,7 +99,7 @@ describe("server action rate limiting (createAccount)", () => {
 
     const result = await createAccount(
       emptyState,
-      makeFormData({ accountName: ACCOUNT_NAME, accountTypeId: "1" })
+      makeFormData({ accountName, accountTypeId: "1" })
     );
 
     expect(result.success).toBe(false);
@@ -104,14 +108,14 @@ describe("server action rate limiting (createAccount)", () => {
     const rows = await db
       .select({ accountId: accounts.accountId })
       .from(accounts)
-      .where(eq(accounts.accountName, ACCOUNT_NAME));
+      .where(eq(accounts.accountName, accountName));
     expect(rows).toHaveLength(0);
   });
 
   it("still works normally under the ceiling", async () => {
     const result = await createAccount(
       emptyState,
-      makeFormData({ accountName: ACCOUNT_NAME, accountTypeId: "1" })
+      makeFormData({ accountName, accountTypeId: "1" })
     );
 
     expect(result.success).toBe(true);

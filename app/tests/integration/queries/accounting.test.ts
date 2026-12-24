@@ -1,7 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { db } from "@/lib/db";
 import { accounts, transactions } from "@/drizzle/schema";
-import { inArray } from "drizzle-orm";
 import {
   getAccountingTimeSeries,
   getAccountingPeriodTotals,
@@ -14,6 +13,7 @@ import {
   EXPENSE_TYPE,
   INVESTMENT_TYPE,
 } from "@/lib/constants/reference-ids";
+import { deleteTestAccounts } from "../account-cleanup";
 
 // All transactions are scoped to a freshly created account and filtered by
 // `accountIds`, so these tests never see seed data and assert exact totals.
@@ -87,13 +87,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  if (createdAccountIds.length > 0) {
-    await db
-      .delete(transactions)
-      .where(inArray(transactions.accountId, createdAccountIds));
-    await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
-    createdAccountIds.length = 0;
-  }
+  await deleteTestAccounts(createdAccountIds);
 });
 
 // ────────────────────────────────────────────────────────────────────

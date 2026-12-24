@@ -112,7 +112,10 @@ with the shared dev process (Dev process, below).
   empties it in `beforeEach`, ahead of any `maxAuditId()` watermark (`budget_totals` in
   `actions/budget.test.ts`, PR #571). One that sums the whole database also deletes the rows a
   killed run left (`clearLeftovers()` in `queries/budgets.test.ts`, PR #573). One that compares
-  whole tables needs any `next dev` on it stopped, or run with `RECURRING_SCHEDULER=off`.
+  whole tables needs any `next dev` on it stopped, or run with `RECURRING_SCHEDULER=off`, and no
+  Playwright run beside it: both give every open account a balance row for today, a test's own
+  included. Any suite that creates accounts deletes them through `deleteTestAccounts()`
+  (`account-cleanup.ts`, #539).
 - Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
   out of 3001 (`finance-app`). Check in a private window or a Playwright context, never the user's
   own signed-in browser (Issue #501), and at `localhost`: at `127.0.0.1` the page never hydrates.

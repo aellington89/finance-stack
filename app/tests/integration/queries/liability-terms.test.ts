@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
-import { eq, inArray, like, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, accountTerms } from "@/drizzle/schema";
 import { getLiabilityTerms, termsInForceOn } from "@/lib/queries/liability-terms";
+import { deleteTestAccounts, deleteTestAccountsNamed } from "../account-cleanup";
 
 // Issue #597: the account_terms table and the one place its "in force" rule is
 // written (ADR 0011). Every history here is inserted by hand, so a test can
@@ -22,16 +23,13 @@ beforeEach(async () => {
   // Nothing seeds account_terms, so a row here is a killed run's or a dev
   // server's, and would sit in every test's history.
   await db.delete(accountTerms);
-  // A killed run skips afterEach and leaves its accounts. They never get
-  // transactions, so the delete can't be refused.
-  await db.delete(accounts).where(like(accounts.accountName, `${ACCOUNT_PREFIX}%`));
+  // A killed run skips afterEach and leaves its accounts.
+  await deleteTestAccountsNamed(ACCOUNT_PREFIX);
 });
 
 afterEach(async () => {
-  if (createdAccountIds.length === 0) return;
   // Deleting an account cascades to its changes.
-  await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
-  createdAccountIds.length = 0;
+  await deleteTestAccounts(createdAccountIds);
 });
 
 async function createAccount(name = `${ACCOUNT_PREFIX} Acct`): Promise<number> {

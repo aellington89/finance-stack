@@ -1,16 +1,20 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { randomUUID } from "node:crypto";
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import type { Mock } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, auditLog } from "@/drizzle/schema";
 import { auth } from "@/auth";
 import { createAccount } from "@/lib/actions/account";
+import { deleteTestAccountAuditRows, deleteTestAccountsNamed } from "../account-cleanup";
 
 // vitest-setup.ts mocks @/auth with an authenticated session by default;
 // the unauthenticated case below overrides it for a single call.
 const mockedAuth = auth as unknown as Mock;
 
-const ACCOUNT_NAME = "Auth Gate Test";
+// New for each test, so an account a failed cleanup left can't be counted by the next.
+const NAME_PREFIX = "Auth Gate Test";
+let accountName: string;
 const emptyState = { success: false, errors: {}, message: "" };
 
 function makeFormData(fields: Record<string, string>): FormData {
@@ -21,16 +25,19 @@ function makeFormData(fields: Record<string, string>): FormData {
   return fd;
 }
 
+// A killed run skips afterEach and leaves its account and audit rows.
+beforeAll(async () => {
+  await deleteTestAccountsNamed(NAME_PREFIX);
+  await deleteTestAccountAuditRows(NAME_PREFIX);
+});
+
+beforeEach(() => {
+  accountName = `${NAME_PREFIX} ${randomUUID()}`;
+});
+
 afterEach(async () => {
-  await db.delete(accounts).where(eq(accounts.accountName, ACCOUNT_NAME));
-  await db
-    .delete(auditLog)
-    .where(
-      and(
-        eq(auditLog.tableName, "accounts"),
-        sql`coalesce(${auditLog.afterData}, ${auditLog.beforeData}) ->> 'account_name' = ${ACCOUNT_NAME}`
-      )
-    );
+  await deleteTestAccountsNamed(accountName);
+  await deleteTestAccountAuditRows(accountName);
 });
 
 describe("server action auth gating (createAccount)", () => {
@@ -39,7 +46,7 @@ describe("server action auth gating (createAccount)", () => {
 
     const result = await createAccount(
       emptyState,
-      makeFormData({ accountName: ACCOUNT_NAME, accountTypeId: "1" })
+      makeFormData({ accountName, accountTypeId: "1" })
     );
 
     expect(result.success).toBe(false);
@@ -48,7 +55,7 @@ describe("server action auth gating (createAccount)", () => {
     const rows = await db
       .select({ accountId: accounts.accountId })
       .from(accounts)
-      .where(eq(accounts.accountName, ACCOUNT_NAME));
+      .where(eq(accounts.accountName, accountName));
     expect(rows).toHaveLength(0);
 
     // The guard rejects before any DB work, so there is nothing for the audit
@@ -59,7 +66,7 @@ describe("server action auth gating (createAccount)", () => {
       .where(
         and(
           eq(auditLog.tableName, "accounts"),
-          sql`${auditLog.afterData} ->> 'account_name' = ${ACCOUNT_NAME}`
+          sql`${auditLog.afterData} ->> 'account_name' = ${accountName}`
         )
       );
     expect(audits).toHaveLength(0);
@@ -68,7 +75,7 @@ describe("server action auth gating (createAccount)", () => {
   it("accepts an authenticated call and writes the row", async () => {
     const result = await createAccount(
       emptyState,
-      makeFormData({ accountName: ACCOUNT_NAME, accountTypeId: "1" })
+      makeFormData({ accountName, accountTypeId: "1" })
     );
 
     expect(result.success).toBe(true);
@@ -76,7 +83,7 @@ describe("server action auth gating (createAccount)", () => {
     const rows = await db
       .select({ accountId: accounts.accountId })
       .from(accounts)
-      .where(eq(accounts.accountName, ACCOUNT_NAME));
+      .where(eq(accounts.accountName, accountName));
     expect(rows).toHaveLength(1);
   });
 });

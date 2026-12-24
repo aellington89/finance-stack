@@ -26,6 +26,7 @@ import {
   REFUND_TYPE,
   WORK_EXPENSE_TYPE,
 } from "@/lib/constants/reference-ids";
+import { deleteTestAccounts } from "../account-cleanup";
 import { gate } from "../blocked-sessions";
 
 // Issue #542: the budget_caps table, the one place its "in force" rule is
@@ -40,21 +41,18 @@ const createdAccountIds: number[] = [];
 const createdTotalIds: number[] = [];
 
 afterEach(async () => {
+  // Taken first, so a cleanup that fails isn't repeated after the next test.
+  const categoryIds = createdCategoryIds.splice(0);
   if (createdTotalIds.length > 0) {
     await db.delete(budgetTotals).where(inArray(budgetTotals.budgetTotalId, createdTotalIds));
     createdTotalIds.length = 0;
   }
   // Transactions first: their category foreign key is ON DELETE RESTRICT.
-  if (createdAccountIds.length > 0) {
-    await db.delete(transactions).where(inArray(transactions.accountId, createdAccountIds));
-    await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
-    createdAccountIds.length = 0;
-  }
-  if (createdCategoryIds.length === 0) return;
+  await deleteTestAccounts(createdAccountIds);
+  if (categoryIds.length === 0) return;
   await db
     .delete(transactionCategories)
-    .where(inArray(transactionCategories.transactionCategoryId, createdCategoryIds));
-  createdCategoryIds.length = 0;
+    .where(inArray(transactionCategories.transactionCategoryId, categoryIds));
 });
 
 async function createCategory(name = "Budget Caps Test"): Promise<number> {

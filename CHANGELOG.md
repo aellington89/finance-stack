@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+
+- **Integration tests no longer fail when another process uses `Finances_Test` at the same time.** ([Issue #539](https://github.com/aellington89/finance-stack/issues/539)) A Playwright run or a dev server gives every open account a balance row for today, and a test's cleanup then couldn't delete its own account, which failed every later test in the file. The cleanups now share one helper that locks the account and deletes its balance history first.
+
 ## [1.10.0] - 2026-12-24
 
 **Migration:** none
