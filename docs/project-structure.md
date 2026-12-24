@@ -47,8 +47,8 @@ finance-stack/
 │   │       ├── error.tsx                 #   Error boundary — retry UI; reports with route + digest (#129)
 │   │       ├── dashboard/                #   Tabbed dashboard — 5 sections, each with drill-down sub-tabs:
 │   │       │   ├── layout.tsx            #     Layout: top-level section tabs + ensureTodayBalances()
-│   │       │   ├── dashboard-tabs.tsx    #     Top-level tabs (Summary / Accounting / Transactions / Accounts / Work Expenses)
-│   │       │   ├── page.tsx              #     Summary overview (/) — page-level date filter, date-aware KPI snapshot + trends
+│   │       │   ├── dashboard-tabs.tsx    #     Top-level tabs (Summary / Personal Accounting / Transactions / Accounts / Work Expenses)
+│   │       │   ├── page.tsx              #     Summary overview (/dashboard) — page-level date filter, date-aware KPI snapshot + trends
 │   │       │   ├── net-worth/            #     Summary › Net Worth drill-down (allocation, drivers, decomposition, waterfall)
 │   │       │   ├── assets/               #     Summary › Assets drill-down (allocation, performance, liquidity, trend)
 │   │       │   ├── liabilities/          #     Summary › Liabilities drill-down (debt cost, credit utilization, allocation, debt-mix, waterfall, debt service, performance)
@@ -72,7 +72,7 @@ finance-stack/
 │   │       │       ├── page.tsx              #       Overview — KPIs + charts
 │   │       │       └── reimbursements/page.tsx #     Reimbursements drill-down (stub)
 │   │       ├── accounts/                 #   /accounts, /accounts/new, /accounts/[id]/edit
-│   │       ├── settings/categories/      #   /settings/categories — CRUD for all reference-data tables
+│   │       ├── settings/categories/      #   /settings/categories — transaction categories and account types
 │   │       ├── settings/admin/           #   /settings/admin — transaction types and account type categories, admins only (notFound() otherwise; #87)
 │   │       ├── settings/about/           #   /settings/about — "What's New": the running version and CHANGELOG.md (lib/changelog.ts)
 │   │       └── test-ui/                  #   /test-ui — UI component verification page
@@ -82,8 +82,15 @@ finance-stack/
 │   │   ├── relations.ts                  # Table relations for type-safe joins
 │   │   └── migrations/                   # Authored migrations (versioned, applied by drizzle-kit migrate)
 │   │       ├── 0000_baseline.sql         # Baseline matching current prod schema
+│   │       ├── 0001_add_indexes_related_account_and_abh.sql # Indexes on balance history and transactions' related account (#127)
+│   │       ├── 0002_tighten_non_empty_description_name.sql # No empty account names or transaction descriptions (#147)
 │   │       ├── 0003_add_users_table.sql  # users table for authentication (#120)
 │   │       ├── 0004_add_audit_log.sql    # audit_log + the audit_row_change() trigger, hand-appended (#180)
+│   │       ├── 0005_add_transaction_category_reporting_role.sql # transaction_categories.reporting_role, backfilled (#111)
+│   │       ├── 0006_add_users_role_check.sql # users.role is admin or user (#87)
+│   │       ├── 0007_add_import_log.sql   # import_log, one row per file the importer attempts (#124)
+│   │       ├── 0008_add_transaction_duplicated_from.sql # transactions.duplicated_from_transaction_id, no FK on purpose (#241)
+│   │       ├── 0009_latest_balance_view_lateral.sql # v_account_balances_current reads each latest balance by a LATERAL probe (#126)
 │   │       ├── 0010_add_balance_transfers.sql # balance_transfers + its audit trigger, hand-appended (#417)
 │   │       ├── 0011_add_recurring_transactions.sql # recurring_transactions + the transactions link pair and its UNIQUE; audit trigger hand-appended (#135)
 │   │       ├── 0012_add_budget_caps.sql      # budget_caps, dated changes to each category's cap; audit trigger hand-appended (#542)
@@ -107,7 +114,8 @@ finance-stack/
 │   │   ├── use-mobile.ts                 # Mobile breakpoint detection hook (used by sidebar)
 │   │   └── use-text-input.ts             # State for a server-rendered text field, keeping text typed before hydration (#614)
 │   ├── components/
-│   │   ├── app-sidebar.tsx               # Global sidebar navigation (Dashboard, Accounts, Settings) + sign-out
+│   │   ├── app-sidebar.tsx               # Global sidebar navigation (Dashboard, Accounts, Settings, Admin for an admin, About) + sign-out
+│   │   ├── version-badge.tsx             # The running version, at the bottom of the sidebar
 │   │   ├── auth/login-form.tsx           # Sign-in form (useActionState → authenticate action)
 │   │   ├── ui/                           # shadcn/ui primitives + custom wrappers
 │   │   │   ├── combobox.tsx              # Searchable select dropdown (custom)
@@ -129,6 +137,11 @@ finance-stack/
 │   │   │   ├── liability-allocation-chart.tsx # Treemap of liabilities by category → account type (Recharts)
 │   │   │   ├── liabilities-timeseries-chart.tsx # Stacked area chart of liability balances by category (Recharts)
 │   │   │   ├── debt-waterfall-chart.tsx  # Debt waterfall (Start → Payments → Interest → Other → End) (Recharts)
+│   │   │   ├── accounting-axis.ts        # The accounting chart's axis and tooltip formatters, by time grouping, unit-tested (#296)
+│   │   │   ├── timeseries-pivot.ts       # Turns query rows into one object per date for the over-time charts, unit-tested (#296)
+│   │   │   ├── waterfall-bars.ts         # The net worth waterfall's bars, unit-tested
+│   │   │   ├── debt-waterfall-bars.ts    # The debt waterfall's bars, unit-tested
+│   │   │   ├── waterfall-axis.ts         # The y-axis both waterfall charts share (#251)
 │   │   │   ├── gauge-badge.tsx           # Custom SVG semicircular gauge with range segments; long titles truncate (#543)
 │   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab (#543)
 │   │   ├── accounting/                   # Personal Accounting components
@@ -168,11 +181,13 @@ finance-stack/
 │   │   │   ├── net-worth-drivers-table.tsx # Expandable net worth drivers table (category → account type → account)
 │   │   │   ├── asset-performance-table.tsx # Expandable assets performance table (category → account type → account)
 │   │   │   ├── liquidity-breakdown.tsx   # Liquidity classification tiles + stacked bar
+│   │   │   ├── liquidity-tiles.ts        # Builds those tiles from the query's result, unit-tested
 │   │   │   ├── liability-performance-table.tsx # Expandable liability performance table (category → account type → account), with each account's stated and effective APR (#598)
 │   │   │   ├── debt-cost-cards.tsx       # Second Liabilities KPI row: weighted APR with the debt it covers, estimated monthly interest, and credit utilization (#598)
 │   │   │   ├── credit-lines-card.tsx     # "Cards and lines": a credit utilization gauge per account with a limit, long-term ones in their own list (#598)
 │   │   │   ├── credit-left.tsx           # The credit still available, or how far over the limit; under each gauge and the utilization figure (#598)
 │   │   │   ├── debt-mix-breakdown.tsx    # Debt mix tiles per account type; a type with balance left on an active transfer splits into balance transfer / revolving (#417, #427). Also draws the debt by APR band (#598)
+│   │   │   ├── debt-mix-tiles.ts         # Builds the debt mix tiles, splitting a type's balance transfers from its revolving debt, unit-tested
 │   │   │   ├── apr-bands.ts              # Each APR band's label and color (#598)
 │   │   │   ├── balance-transfer-tracker.tsx # Liabilities "Balance Transfers" card: payoff tracker, one row per active transfer (#417, #427)
 │   │   │   ├── debt-service-summary.tsx  # Period payments, interest accrued, estimated principal paid + per-account sub-table
@@ -312,6 +327,7 @@ finance-stack/
 │   └── parsers/                           # One module per import type (gitignored, bind-mounted)
 ├── imports/                               # Drop folders — one per import type (gitignored)
 ├── backups/                               # pg_dump output from the pg-backup service (contents gitignored)
+├── docs/                                 # The guides (docs/README.md indexes them), with decisions/ (ADRs) and design/ (design docs)
 ├── .github/workflows/ci.yml             # CI: schema-drift + seed-reference gates, lint, unit + integration + importer tests, E2E job
 ├── .github/workflows/release.yml        # CI: tag-triggered stamped build, health + security-header smoke test, GitHub Release
 ├── .github/workflows/backup-smoke.yml   # CI: weekly backup + restore round-trip smoke test (#122); also the repo's shellcheck step
@@ -319,6 +335,7 @@ finance-stack/
 ├── .github/workflows/pr-standards.yml   # CI: PR title and description check, synced from the shared dev process with the issue forms and PR template
 ├── .github/workflows/secret-scan.yml   # CI: gitleaks over what's pushed, and over the full history weekly (#181)
 ├── .github/workflows/                  # Also synced from the shared dev process: claude.yml, claude-review.yml, delivery-plan.yml, labels.yml, triage.yml
+├── .github/dependabot.yml              # Weekly dependency updates (docs/PROCESS.md, "Upgrades")
 ├── .dev-process.json                   # Which shared dev process files are synced here, and their version (docs/PROCESS.md)
 ├── .vscode/extensions.json              # Recommended VS Code extensions for this project
 ├── caddy/
@@ -346,5 +363,5 @@ finance-stack/
     ├── test-env-file-get.sh                 # deploy-smoke.yml: deploy.sh reads .env values the way Compose does (#485)
     ├── check-trivy-suppressions.sh          # CI report: .trivyignore entries that no longer match a finding (#291) — never fails the build
     ├── verify-db-roles.sh                   # Grant matrix + behavioral privilege check per role (#130) — baked into finance-migrate
-    └── dev-process/                         # Synced from the shared dev process: check-pr.mjs, check-process.mjs, record-merge.mjs, and release.mjs, the version calculator
+    └── dev-process/                         # Synced from the shared dev process: the scripts its workflows and checks run, and release.mjs, the version calculator
 ```

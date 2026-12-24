@@ -231,8 +231,8 @@ export default defineConfig({
         lines: 84,
 
         // 86.2 / 74.8 / 83.4 / 86.9. Most of this is earned by the integration
-        // project, not the unit one: lib/queries and lib/actions are ~840
-        // statements that sit near 5% on a `--project unit` run. Left at the
+        // project, not the unit one: when #142 measured them, lib/queries and
+        // lib/actions sat near 5% on a `--project unit` run. Left at the
         // #142 numbers rather than re-baselined — nothing in #296 touched
         // lib/'s behaviour, so raising them belongs in its own diff.
         "lib/**/*.ts": { statements: 83, branches: 71, functions: 80, lines: 84 },

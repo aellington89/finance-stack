@@ -39,7 +39,7 @@ import {
  * not the issuer's own figures: issuers send the minimum payment to the
  * lowest-APR balance, they may split payments between equal-APR promos
  * differently, and non-promo debt is projected here at the promo APR, because
- * the card's standard APR isn't recorded yet (#110). Where a statement shows
+ * this doesn't read the card's recorded APR yet (#599). Where a statement shows
  * per-promo balances, those are authoritative.
  */
 

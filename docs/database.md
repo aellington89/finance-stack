@@ -111,7 +111,7 @@ Five places read the split, the first four on the drilldown:
 **Known limitations.**
 
 - The split models how an issuer allocates payments. It isn't the issuer's own figures. Issuers send the minimum payment to the lowest-APR balance, and they may split payments between equal-APR promos differently. Where a statement shows per-promo balances, those are authoritative.
-- Non-promo debt is projected at the promo APR, because the card's standard APR isn't recorded yet (#110).
+- Non-promo debt is projected at the promo APR, because the projection doesn't read the card's recorded APR yet (#599).
 - Above 0%, interest is approximated at the nominal monthly rate (APR ÷ 12). It is not daily compounding, and not the interest postings in the ledger.
 
 ## Recurring transactions

@@ -69,7 +69,7 @@ what lands on `master`.
 
 ## CI gates
 
-CI runs on every push to `master` and on all PRs. Most of the gates below run in
+CI runs on every push to `master`, every `v*` tag, and all PRs. Most of the gates below run in
 the `ci` job, and can fail a build before lint and tests even run. Deploy-bundle
 parity and the image scan run in the parallel `image` job, the end-to-end suite
 in `e2e`, and the deploy smoke in a workflow of its own. All are fast to satisfy
@@ -267,8 +267,8 @@ asserts each guarantee the script advertises
 - edit conflicts, and an interrupted run.
 
 The job runs weekly and on PRs touching the script, its `.env` reader test,
-either compose file input, the pack script, the Caddyfile, or the backup and
-restore scripts it invokes.
+`deploy/compose.yml`, `deploy/.env.example`, the app's Dockerfile, the pack
+script, the Caddyfile, or the backup and restore scripts it invokes.
 
 **The host is a packed bundle, not `deploy/`.** Every step runs in `host/`,
 unpacked from what `scripts/pack-bundle.sh` produces, because that is what an
@@ -610,7 +610,7 @@ below the thresholds in `app/vitest.config.ts`**. Running the projects
 separately would check the thresholds against the wrong denominator —
 `lib/queries` and `lib/actions` are covered by the integration project, and
 since [Issue #296](https://github.com/aellington89/finance-stack/issues/296) the
-41 files under `components/` are covered by the jsdom one.
+`.tsx` files under `components/` are covered by the jsdom one.
 
 `test:e2e` is the money-path gate added by
 [Issue #141](https://github.com/aellington89/finance-stack/issues/141): its main

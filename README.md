@@ -57,7 +57,7 @@ Edit `.env` and replace **every** `changeme` placeholder with your own value —
 openssl rand -base64 33
 ```
 
-> **Upgrading an existing stack?** `FINANCE_APP_DB_PASSWORD`, `FINANCE_IMPORTER_DB_PASSWORD` and `FINANCE_BI_DB_PASSWORD` are new. Copy them from `.env.example` into your `.env`, then `docker compose up` — the migrate service creates the roles and applies their grants to your existing databases. No manual SQL, no data migration. If you use Metabase, re-point its Finances connection at a least-privilege role — and check what it is set to first, since that step is manual and easy to have never done ([docs/database.md](docs/database.md#pointing-metabase-at-a-least-privilege-role)).
+> **Upgrading a stack from before 0.2.0?** `FINANCE_APP_DB_PASSWORD`, `FINANCE_IMPORTER_DB_PASSWORD` and `FINANCE_BI_DB_PASSWORD` are new in it. Copy them from `.env.example` into your `.env`, then `docker compose up` — the migrate service creates the roles and applies their grants to your existing databases. No manual SQL, no data migration. If you use Metabase, re-point its Finances connection at a least-privilege role — and check what it is set to first, since that step is manual and easy to have never done ([docs/database.md](docs/database.md#pointing-metabase-at-a-least-privilege-role)).
 
 ### 2. Start the stack
 
@@ -120,6 +120,7 @@ Both start the same dev server with Turbopack for fast refresh. The stack's `fin
 
 - **Finance App:** http://localhost:3001
 - **Metabase:** http://localhost:3000 (requires the `bi` profile; loopback only)
+- **GlitchTip:** http://localhost:8000 (requires the `errors` profile and the `GLITCHTIP_*` settings, [Observability](docs/observability.md#self-hosting-the-backend); loopback only)
 - **PostgreSQL:** `localhost:5433` (database: `Finances`) — loopback only, so use `localhost`, not the host's LAN address. Connect as `postgres` for admin work; the services use their own restricted roles ([grant matrix](docs/database.md#roles--privileges)).
 
 ## Stopping the stack

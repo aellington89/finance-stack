@@ -325,9 +325,9 @@ goes red:
 any threshold is missed** (Issue [#142](https://github.com/aellington89/finance-stack/issues/142)).
 CI runs exactly this command, as a single `Tests (with coverage)` step — the
 halves are not run separately there, because a threshold over any one alone
-measures the wrong thing: `lib/queries` and `lib/actions` are ~840 statements
-that sit near 5% until the integration project runs, and the 41 component files
-sit near 0% until the jsdom project does.
+measures the wrong thing: `lib/queries` and `lib/actions` are mostly covered by
+the integration project, and the `.tsx` files under `components/` sit near 0%
+until the jsdom project runs.
 
 Thresholds are the measured baseline minus two points, rounded down. Two points
 absorbs ordinary jitter; anything larger absorbs a regression.
@@ -365,7 +365,7 @@ constant rather than a gate, and a constant cannot detect a regression.
 
 In: `lib/**/*.ts`, `app/api/health/**/*.ts`, `components/**/*.ts`,
 `components/**/*.tsx`, `scripts/**/*.ts`, `hooks/**/*.ts`, `instrumentation.ts`
-— **93 files, 2677 statements**.
+— **93 files, 2677 statements** at the 2026-09-23 baseline.
 
 Out, and why:
 
@@ -377,7 +377,6 @@ Out, and why:
 | `lib/db/index.ts` | The `pg` Pool singleton — construction, no branches worth gating. |
 | The five `scripts/` entrypoints | argv-parsing and stdout shells. The logic each wraps lives in a sibling module (`audit-allowlist-core.ts`, `check-changelog-core.ts`, `docs-index-check.ts`, `seed-reference-check.ts`) which stays in and sits near 100%. |
 | `**/*.test.ts`, `**/*.test.tsx` | Belt-and-braces rather than load-bearing, and worth saying so: `tests/` is not in `include` and anchored globs cannot reach it. Verified by removing them and re-measuring — 2677 statements either way. Kept because vitest 4's substring matching *did* pull them in (see [trap 2](#three-glob-traps)). |
-
 | `components/charts/*-chart.tsx` | **The eleven recharts wrappers, because a test of one cannot assert anything about their logic.** They render through `ChartContainer` → `ResponsiveContainer`, which has no layout under jsdom: a mounted chart produces `{svg: 0, rect: 0, text: 0}` — the container element and nothing inside it. Measured, not assumed. A render test therefore buys 41% of the file's statements, 2 of its 8 functions and **0% of its branches** while asserting only the card title. The `-chart.tsx` suffix is load-bearing: it keeps `gauge-badge.tsx`, the one hand-rolled SVG here, *in* the denominator, where it renders fully and is tested. The one test that draws them, [#144](https://github.com/aellington89/finance-stack/issues/144)'s accessible-name check, asserts only the name. It runs their axis formatters on the way without asserting on them, so it does not change the case. |
 
 **What Issue [#296](https://github.com/aellington89/finance-stack/issues/296)
@@ -442,8 +441,7 @@ silent misconfiguration, and the comments there restate them. In short:
    components. And the global block is not "everything the globs did not
    match": vitest evaluates it over every file in the map, glob-matched ones
    included, so those four numbers are additional assertions rather than a
-   partition — which is why the global sits far below every per-glob figure now
-   that 41 low-coverage component files are in there.
+   partition.
 
 A fourth, now fixed: parentheses are extglob syntax, so the old
 `exclude: ["app/(app)/test-ui/**"]` matched **nothing** and the dev playground
