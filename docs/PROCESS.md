@@ -202,6 +202,14 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   `release.mjs verify`, then builds, boots, and verifies the four published images and the deploy
   bundle (`scripts/pack-bundle.sh`) before it pushes them, and then publishes the GitHub Release
   itself, not as a draft (see Differences).
+- **Docs audit:** the steps of `/write-docs audit` don't name most of the guides, so also check each
+  one docs/README.md lists against its source: docs/project-structure.md's tree against
+  `git ls-files`, what's audited and granted against the migrations and
+  `init-db/roles/02-grants.sql`, what runs a workflow against its `on:` block, and an issue called
+  open against its state. All but one of the lines PR #652 corrected were already there when
+  PR #635's audit ran two days earlier. When one figure in a sentence is stale, check the others
+  in it, and search for each: PR #652 dropped a stale count of 41 files and left two more beside
+  it, which review found.
 - **Installing it:** docs/deployment.md and deploy/README.md.
 
 ## Upgrades
@@ -218,6 +226,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   Dependabot edits only the first. Make the same edit in `deploy/compose.yml` on its branch and run
   `./scripts/check-deploy-parity.sh`, or the `image` job fails (#413, #456; the note in
   `.github/dependabot.yml`).
+- **Stale red checks:** a Dependabot PR that failed on an advisory in something else stays red after
+  the fix reaches `master`, since nothing reruns it. When an advisory fix merges, comment
+  `@dependabot rebase` on each open PR that failed on it, and before a release, on any that fixes
+  an open Dependabot alert. PR #586's `semver` fix failed only on `vite` and `shadow`, which PR #588
+  fixed the same day, and still missed v1.9.0 and v1.10.0.
 - **dev_process:** after `/upgrade dev-process`, run
   `cmp app/scripts/docs-lint.mjs ~/.claude/dev_process/lib/docs-lint.mjs`, and copy the file
   again if they differ. The docs gate runs that copy, since CI has no dev_process checkout, and
