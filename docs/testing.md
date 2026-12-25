@@ -196,6 +196,13 @@ the toast, "clears the description after a successful save"
 failed 6 of 12 runs under CPU load
 ([PR #622](https://github.com/aellington89/finance-stack/pull/622)).
 
+**A dialog takes the focus just after it opens.** A test that types into one straight
+away can lose characters to that move. Wait until the focus is on a control inside the
+dialog, not on the dialog itself, as
+[`amount-fields.test.tsx`](../app/tests/unit/components/amount-fields.test.tsx) does.
+Without that wait, one or two of its four dialog cases failed in each of 6 runs
+([PR #660](https://github.com/aellington89/finance-stack/pull/660)).
+
 **Accessibility contracts are queried the way assistive tech finds them**
 ([Issue #144](https://github.com/aellington89/finance-stack/issues/144)). An
 expandable row's toggle is `getByRole("button", { name: "Current Asset",

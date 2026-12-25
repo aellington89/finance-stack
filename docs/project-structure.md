@@ -119,7 +119,7 @@ finance-stack/
 │   │   ├── auth/login-form.tsx           # Sign-in form (useActionState → authenticate action)
 │   │   ├── ui/                           # shadcn/ui primitives + custom wrappers
 │   │   │   ├── combobox.tsx              # Searchable select dropdown (custom)
-│   │   │   ├── currency-input.tsx        # Numeric currency entry with symbol prefix (custom)
+│   │   │   ├── currency-input.tsx        # Dollar amount field: rewrites what it can read with two decimals, leaves the rest as typed (custom, #624)
 │   │   │   ├── date-picker.tsx           # Single-date calendar popover (custom)
 │   │   │   ├── date-range-picker.tsx     # Date range with quick-select presets + manual input (custom)
 │   │   │   ├── date-range-macros.ts      # Saved Quick Select macros: types, built-in defaults, localStorage helpers
@@ -264,6 +264,7 @@ finance-stack/
 │   │   ├── queries/categories.ts         # Queries for all four reference-data tables
 │   │   ├── format/financial.ts           # Shared signed-currency, change-color, percent helpers (used by asset + liability tables)
 │   │   ├── format/dates.ts               # Reads YYYY-MM-DD values as local dates, and formats them
+│   │   ├── forms/amount.ts               # readAmount() — the strict reader of a typed dollar amount (#624)
 │   │   ├── forms/transaction.ts          # Post-submit state helper (persists Date, Account, Type across submits)
 │   │   ├── validations/account.ts        # Zod schema for account form validation
 │   │   ├── validations/transaction.ts    # Zod schema for transaction form validation
@@ -281,13 +282,13 @@ finance-stack/
 │   │   ├── unit/                         # Unit tests (no DB required)
 │   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction)
 │   │   │   ├── actions/                  #   Action utility tests (buildFieldErrors)
-│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view)
+│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields)
 │   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff)
 │   │   │   ├── next-config-headers.test.ts  #   Security-header + CSP contract — the CI gate for #182
 │   │   │   └── lib/                      #   Library utility tests
 │   │   │       ├── utils.test.ts         #     cn() class-merge helper
 │   │   │       ├── security/             #     Rate limiter (window, eviction) and sign-in key normalization (#182)
-│   │   │       ├── forms/                #     Form helpers (transaction post-submit state)
+│   │   │       ├── forms/                #     Form helpers (transaction post-submit state, amount reader)
 │   │   │       ├── format/               #     Formatters (signed-currency, change-color, percent helpers)
 │   │   │       ├── db/                   #     auditedTransaction() actor plumbing
 │   │   │       ├── recurring/            #     Recurring-date math (anchor clamping, due walks, labels, time-zone independence) and the scheduler's timer (#135)

@@ -43,34 +43,34 @@ with the shared dev process (Dev process, below).
 - Interest and weighted rates are summed in whole cents and thousandths of a percent, then rounded
   once, and a worked-out rate is shown through `Intl.NumberFormat`: a float product or `toFixed(2)`
   can round an exact half down (`summarizeDebtCost()` and `formatAprRate()`, PR #640, PR #647).
-- A guard against deleting a parent with `ON DELETE CASCADE` children runs inside the delete's
-  transaction, after `FOR UPDATE` on the parent; a save of a child locks the parent `FOR NO KEY
-  UPDATE`, since `FOR UPDATE` blocks the `FOR KEY SHARE` every other child's FK write takes
-  (`categories.ts` and `lib/actions/budget.ts`, Issue #542). Deleting one child takes the save's
-  lock too, or an edit that waits on it updates nothing and reports success.
+- A guard against deleting a parent with `ON DELETE CASCADE` children runs in the delete's
+  transaction, after `FOR UPDATE` on the parent. Saving or deleting a child locks the parent `FOR
+  NO KEY UPDATE` (`FOR UPDATE` blocks every other child's FK write), or an edit that waits on a
+  delete updates nothing and reports success (`categories.ts`, `lib/actions/budget.ts`, #542).
 - A guard reads what its lock protects from the locked row, and other rows in a statement after the
   lock, or it misses what committed during the wait; an account is locked before its type
   (`checkRatesAndLimits()`, #607). A race test runs both orders (`whileHeld()`, docs/testing.md).
 - The audit trigger logs an `UPDATE` that changes nothing: a save that may be a no-op compares in
   SQL (`IS NOT DISTINCT FROM`, cast to `numeric`, so `600` equals `600.00`) and returns before
   writing (`runChange()` in `lib/actions/budget.ts`).
-- "Today" for anything a save counts from is Postgres's `CURRENT_DATE`, read by the page, never
-  the browser's date; a client that must notice the day turning uses the instant it ends
-  (`getRecurringToday()` and `todayAsOf()`, Issue #135). A month's first day is
-  `date_trunc('month', CURRENT_DATE::timestamp)::date`: on a bare `date` it takes the
-  `timestamptz` overload and the session TimeZone. An `sql` helper casts an interpolated
-  fragment as `(${date})::date`, or `… - 1` binds to the cast (`capsInForceOn()`, PR #545).
-  A page reads the day once and passes it to every query and card that counts from it, or two
-  reads can fall either side of midnight UTC (`getLiabilitySections()`, PR #558, PR #634).
+- "Today" for anything a save counts from is Postgres's `CURRENT_DATE`, never the browser's date.
+  The page reads it once and passes it to every query and card that counts from it, or two reads
+  can fall either side of midnight UTC (`getLiabilitySections()`, PR #558, PR #634). A client that
+  must notice the day turning uses the instant it ends (`getRecurringToday()` and `todayAsOf()`,
+  Issue #135). A month's first day is `date_trunc('month', CURRENT_DATE::timestamp)::date`: on a
+  bare `date` it takes the `timestamptz` overload and the session TimeZone. An `sql` helper casts an
+  interpolated fragment as `(${date})::date`, or `… - 1` binds to the cast (`capsInForceOn()`, #545).
 - An edit form for a row a background job also writes posts the value it loaded, so a form left
   open isn't read as an edit (`loadedNextRunDate` in `app/lib/actions/recurring-transaction.ts`).
 - Every field in a form with an `action` is state: React resets uncontrolled ones when the action
   ends, refused or not, and the next save posts the old value. A text field the server renders
   takes `useTextInput()`, since React never hears of text typed before it hydrates. A native
   `<select>` or checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
-- Where an empty field means "not set", a typo mustn't post as empty, or the save clears the value
-  and reports success: `type="number"` reads what it can't parse as `""`, and stripping `$` and
-  commas empties a stray `$` (`postedLimit` in `rates-and-limits-dialog.tsx`, PR #621).
+- A typed dollar amount is read only by `readAmount()`, and what it can't read in full posts as
+  typed, for the action to refuse. Stripping characters or `parseFloat` saves another number (`10k`
+  as 10.00, Issue #624). Where empty means "not set", a typo that posts as empty clears the value
+  and reports success: `type="number"` reads what it can't parse as `""`, and stripping empties a
+  stray `$` (`postedLimit` in `rates-and-limits-dialog.tsx`, PR #621).
 - Whether the user typed in a field is its own state, set from `onInput`: comparing with the
   prefill misses a value typed back to it, and React fires no `onChange` when the same text is
   pasted over it (`markTyped` in `rates-and-limits-dialog.tsx`, PR #628).
@@ -83,10 +83,9 @@ with the shared dev process (Dev process, below).
   shifts; one that shows only after an interaction is localStorage (`date-range-macros.ts`, #118).
 - Content moved off-screen, not unmounted, is `inert`, or Tab reaches it (`ui/sidebar.tsx`, #118).
 - A control whose success removes or replaces it sends focus to one that stays, or it falls to
-  `<body>`: a row's delete through `focusAfterDelete` (`delete-entity-dialog.tsx`; its other
-  callers don't pass it yet, #553), and a pager's link that lands on its bound or on **This
-  month** through a module-level press record, since the next state may mount a fresh nav; it
-  acts only when the pressed control is gone (`budget-month-nav.tsx`, PR #566).
+  `<body>`: a row's delete through `focusAfterDelete` (`delete-entity-dialog.tsx`; its other callers
+  don't pass it yet, #553), and a pager's link through a module-level press record, since the next
+  state may mount a fresh nav, only once the pressed control is gone (`budget-month-nav.tsx`, #566).
 - A refused save revalidates the page (`runChange()`), which can remove the opener under its open
   dialog, so a row dialog's `finalFocus` returns the opener itself while it `isConnected`, else one
   that stays (`focusOnClose` in `rates-and-limits-card.tsx`, PR #572). Base UI's default, what had
@@ -110,11 +109,10 @@ with the shared dev process (Dev process, below).
   through the one `buildWhereClause(filters, source)`. It matches the view only while every inner
   join there follows a `NOT NULL` foreign key (`queries/transactions.test.ts` checks, Issue #146).
 - `Finances_Test` keeps what a `dev:verify` walk-through writes. A suite for a table nothing seeds
-  empties it in `beforeEach`, ahead of any `maxAuditId()` watermark (`actions/budget.test.ts`, PR
-  #571). One that sums the whole database also deletes the rows a killed run left
-  (`clearLeftovers()` in `queries/budgets.test.ts`, PR #573). One that compares whole tables needs
-  any `next dev` on it stopped, or run with `RECURRING_SCHEDULER=off`, and no Playwright run beside
-  it. Any suite that creates accounts deletes them through `deleteTestAccounts()` (#539).
+  empties it in `beforeEach`, before any `maxAuditId()` watermark (`actions/budget.test.ts`, #571).
+  One that sums the whole database also deletes a killed run's rows (`clearLeftovers()`, PR #573).
+  One that compares whole tables needs `next dev` stopped, or `RECURRING_SCHEDULER=off`, and no
+  Playwright run. One that creates accounts deletes them with `deleteTestAccounts()` (#539).
 - Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
   out of 3001 (`finance-app`). Check in a private window or a Playwright context, never the user's
   own signed-in browser (Issue #501), and at `localhost`: at `127.0.0.1` the page never hydrates.

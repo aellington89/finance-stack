@@ -119,7 +119,9 @@ describe("RatesAndLimitsDialog", () => {
   });
 
   it.each([
-    ["an amount without its $ and commas", "$7,500", "7500"],
+    ["an amount without its $ and commas", "$7,500", "7500.00"],
+    // Dropping the comma would save 750050 (Issue #624).
+    ["an amount it can't read as typed", "7500,50", "7500,50"],
     // Posted as "", it would save as not set.
     ["a $ with no digit as typed", "$", "$"],
     ["spaces alone as not set", "  ", ""],

@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { changeInForceOn, isCompleteDate } from "@/components/accounts/liability-terms-view";
+import { readAmount } from "@/lib/forms/amount";
 import type { ActionState } from "@/lib/actions/utils";
 import type { LiabilityTermsChange, TermValues } from "@/lib/queries/liability-terms";
 
@@ -70,11 +71,12 @@ function FieldError({ id, errors }: { id: string; errors?: string[] }) {
 const describedBy = (id: string, errors?: string[]) => (errors?.length ? id : undefined);
 
 /**
- * The limit as typed, less the "$", commas, and spaces an Enter posts before
- * CurrencyInput's blur rewrite. With no digit it's only trimmed, so the action
- * refuses a stray "$" instead of taking "" as not set and clearing the limit.
+ * The limit an Enter posts, before CurrencyInput's blur rewrites it: the same
+ * amount the blur would leave. What can't be read is only trimmed, so the
+ * action refuses "7500,50", and a stray "$" too, instead of taking "" as not
+ * set and clearing the limit. Spaces alone are not set.
  */
-const postedLimit = (value: string) => (/\d/.test(value) ? value.replace(/[$,\s]/g, "") : value.trim());
+const postedLimit = (value: string) => readAmount(value) ?? value.trim();
 
 /** Values as their fields hold them, the limit as CurrencyInput rewrites it on blur. */
 const asTyped = (values: TermValues | null) => ({

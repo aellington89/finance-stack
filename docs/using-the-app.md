@@ -118,6 +118,10 @@ Record money coming in or going out of an account, when it isn't imported from a
 **Good to know**
 
 - Balances update as soon as you save.
+- **Amount** takes a dollar amount with up to two decimals, and a sign, `$`, or commas between
+  thousands if you like: `$1,234.56` becomes 1234.56 when you leave the field. Anything else,
+  such as `10k` or `(50.00)`, stays as you typed it, and the save is refused.
+- Pressing Enter in **Amount** saves only a plain amount, such as 1234.56 or -50.00.
 - Transactions the importer adds reach your balances as soon as it imports their file
   ([Importer](importer.md)).
 - What "today" means for a date is the database server's date, which can turn over in the

@@ -89,6 +89,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       had the same sentence (PR #659). The app's own hints state rules too: #598's list
       missed the **Reporting role** hint in `entity-dialog.tsx` and the guide's step about it, which
       both say what a role feeds (PR #651).
+- [ ] A change that sends users to a state the app already has, such as a refusal, checks that
+      state against the Code review additions below, and what falls short gets its own issue.
+      #624 made a refusal the normal result of a typo, and its spec kept the forms' messages as
+      they were. Review found that six of the eight amount fields don't link theirs to the field
+      (#661), so PR #660's refusal test couldn't assert the accessible description.
 
 ## Definition of Done additions
 
