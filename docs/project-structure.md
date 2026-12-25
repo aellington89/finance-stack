@@ -190,7 +190,7 @@ finance-stack/
 │   │   │   ├── debt-mix-tiles.ts         # Builds the debt mix tiles, splitting a type's balance transfers from its revolving debt, unit-tested
 │   │   │   ├── apr-bands.ts              # Each APR band's label and color (#598)
 │   │   │   ├── utilization-bands.ts      # The credit utilization bands and their colors, for the gauges and the figure (#657)
-│   │   │   ├── balance-transfer-tracker.tsx # Liabilities "Balance Transfers" card: payoff tracker, one row per active transfer (#417, #427)
+│   │   │   ├── balance-transfer-tracker.tsx # Liabilities "Balance Transfers" card: payoff tracker, one row per active transfer, with the APR its card's non-promo debt is projected at and the interest added to the pace (#417, #427, #599)
 │   │   │   ├── debt-service-summary.tsx  # Period payments, interest accrued, estimated principal paid + per-account sub-table
 │   │   │   ├── expand-toggle.tsx         # Disclosure button for an expandable table row: aria-expanded, Tab/Enter/Space (#144)
 │   │   │   └── signed-change.tsx         # SignedChange: a gain/loss in green/red with a trend icon, so direction is not color-only; TrendIcon: the icon alone (#144)
