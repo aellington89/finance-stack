@@ -65,7 +65,8 @@ export function TransactionForm({
     const dd = String(now.getDate()).padStart(2, "0");
     return `${yyyy}-${mm}-${dd}`;
   });
-  const [amount, setAmount] = useState("");
+  const { inputProps: amountProps, setValue: setAmount } = useTextInput("");
+  const amount = amountProps.value;
   const [accountId, setAccountId] = useState("");
   const [relatedAccountId, setRelatedAccountId] = useState("");
   const [transactionTypeId, setTransactionTypeId] = useState("");
@@ -85,9 +86,9 @@ export function TransactionForm({
           transactionTypeId,
           transactionCategoryId,
         });
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: resets controlled inputs after successful form submission
         setAmount(next.amount);
         setDescription("");
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: resets controlled inputs after successful form submission
         setRelatedAccountId(next.relatedAccountId);
         setTransactionCategoryId(next.transactionCategoryId);
         // Date, Account, and Transaction Type intentionally retained.
@@ -95,7 +96,7 @@ export function TransactionForm({
         toast.error(state.message);
       }
     }
-  }, [state, transactionDate, amount, accountId, relatedAccountId, transactionTypeId, transactionCategoryId, setDescription]);
+  }, [state, transactionDate, amount, accountId, relatedAccountId, transactionTypeId, transactionCategoryId, setAmount, setDescription]);
 
   // The two-up rows below switch on the form's own width, not the viewport's
   // (Issue #145). From lg the Transactions page docks this form in a 380px
@@ -141,10 +142,10 @@ export function TransactionForm({
 
         <div className="space-y-2">
           <Label htmlFor="amount">Amount *</Label>
-          <input type="hidden" name="amount" value={amount} />
           <CurrencyInput
             id="amount"
-            value={amount}
+            name="amount"
+            {...amountProps}
             onChange={setAmount}
             autoComplete="off"
             aria-invalid={state.errors.amount ? true : undefined}

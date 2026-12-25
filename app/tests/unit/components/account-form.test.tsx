@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AccountForm } from "@/components/accounts/account-form";
 import { createAccount, updateAccount } from "@/lib/actions/account";
-import { hydrateAfterTyping } from "../../jsdom/hydrate-after-typing";
+import { hydrateAfterTyping, typeBeforeHydration } from "../../jsdom/hydrate-after-typing";
 
 // Both actions reach next-auth through lib/auth/guard, which does not resolve
 // under jsdom; the form's own contract is which action it picks and what it
@@ -284,16 +284,52 @@ describe("AccountForm typed in before it hydrates", () => {
 
   it("keeps and posts them when creating an account", async () => {
     const user = userEvent.setup();
-    hydrateAfterTyping(<AccountForm accountTypes={accountTypes} defaultTypeId={1} />, early);
+    hydrateAfterTyping(<AccountForm accountTypes={accountTypes} defaultTypeId={1} />, {
+      ...early,
+      "#initialBalance": "250",
+    });
 
-    await user.type(screen.getByLabelText("Initial Balance"), "250.5");
+    await user.click(screen.getByLabelText("Liquidity"));
+    await user.click(await screen.findByRole("option", { name: "Restricted" }));
     expect(screen.getByLabelText(/Account Name/)).toHaveValue("Household");
     expect(screen.getByLabelText(/Account Identifier/)).toHaveValue("5678");
+    expect(screen.getByLabelText("Initial Balance")).toHaveValue("250");
 
     await user.click(screen.getByRole("button", { name: "Create Account" }));
     await vi.waitFor(() => expect(createAccount).toHaveBeenCalledTimes(1));
     const fd = vi.mocked(createAccount).mock.calls[0][1] as FormData;
-    expect(fd.get("accountName")).toBe("Household");
-    expect(fd.get("accountIdentifier")).toBe("5678");
+    expect(Object.fromEntries(fd.entries())).toEqual({
+      accountName: "Household",
+      accountTypeId: "1",
+      liquidityClass: "restricted",
+      accountIdentifier: "5678",
+      openedDate: "",
+      initialBalance: "250",
+    });
+  });
+
+  // Issue #625. Dropped, it created the account with no balance and no message.
+  it("posts an initial balance it can't read as typed, for the action to refuse", async () => {
+    const user = userEvent.setup();
+    hydrateAfterTyping(<AccountForm accountTypes={accountTypes} defaultTypeId={1} />, {
+      ...early,
+      "#initialBalance": "10k",
+    });
+
+    await user.click(screen.getByRole("button", { name: "Create Account" }));
+    await vi.waitFor(() => expect(createAccount).toHaveBeenCalledTimes(1));
+    const fd = vi.mocked(createAccount).mock.calls[0][1] as FormData;
+    expect(fd.getAll("initialBalance")).toEqual(["10k"]);
+  });
+
+  // The server's form works without JavaScript, so it can be submitted before
+  // it hydrates, when a hidden copy of the field would still be empty.
+  it("posts the initial balance when submitted before it hydrates", () => {
+    const container = typeBeforeHydration(
+      <AccountForm accountTypes={accountTypes} defaultTypeId={1} />,
+      { ...early, "#initialBalance": "250" }
+    );
+    const fd = new FormData(container.querySelector("form")!);
+    expect(fd.getAll("initialBalance")).toEqual(["250"]);
   });
 });

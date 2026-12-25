@@ -10,7 +10,10 @@ import { useCallback, useState, type ChangeEvent } from "react";
  * attaches to the field, before any re-render, and takes what's there. On a
  * client-only mount that's the initial value, so it changes nothing.
  *
- * Spread `inputProps` onto the `<Input>`.
+ * Spread `inputProps` onto the `<Input>`, and give it the `name`: a hidden copy
+ * of the value posts empty if the form is submitted before it hydrates (Issue
+ * #625). A `CurrencyInput` also takes `setValue` as its `onChange`, after the
+ * spread.
  */
 export function useTextInput(initialValue: string) {
   const [value, setValue] = useState(initialValue);

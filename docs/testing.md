@@ -187,6 +187,20 @@ the server, puts the text in, and then hydrates. Change another field before
 asserting: the text stays on screen until the first re-render, so a check made
 straight after hydration passes with the bug in place.
 
+The form can also be submitted before it hydrates, so the visible field carries
+the `name`: a hidden copy of its value would still be empty
+([Issue #625](https://github.com/aellington89/finance-stack/issues/625)).
+`typeBeforeHydration()`, in the same file, returns the page at that point. Assert
+`new FormData(form).getAll(name)`, which also catches a hidden copy left beside
+the field.
+
+`hydrateAfterTyping()` fails on a hydration mismatch, but both of its renders
+read the same clock, so it can't see one caused by the server's date differing
+from the browser's ([Issue #662](https://github.com/aellington89/finance-stack/issues/662)).
+To test that, fake `Date` alone (`vi.useFakeTimers({ toFake: ["Date"], now })`),
+call `typeBeforeHydration()`, move the date with `vi.setSystemTime()`, and
+hydrate the container yourself.
+
 **A toast doesn't mean the form has re-rendered.** A form's effect calls the
 toast and its state setters together, so a test that waits for the toast mock can
 read a field before the re-render that clears it. Wait for the field itself:
@@ -658,7 +672,9 @@ The combobox and currency fields were built as a *hidden* input carrying the
 pointed at the hidden input's `name` — which is not an `id`, so those fields had
 no accessible label at all. #141 fixed that (`id` on the visible control) rather
 than working around it with structural locators, so the spec addresses them the
-way a screen reader does: `getByLabel("Account Type *")`.
+way a screen reader does: `getByLabel("Account Type *")`. **Initial Balance** and
+New Transaction's **Amount** no longer have a hidden input: the visible field
+carries the `name` (#625).
 
 Two things follow for anyone editing those forms. The combobox list is rendered
 through a **portal**, so an option locator is page-level and not scoped inside

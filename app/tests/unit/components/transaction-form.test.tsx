@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TransactionForm } from "@/components/transactions/transaction-form";
-import { hydrateAfterTyping } from "../../jsdom/hydrate-after-typing";
+import { hydrateAfterTyping, typeBeforeHydration } from "../../jsdom/hydrate-after-typing";
 import { submitTransaction } from "@/lib/actions/transaction";
 
 vi.mock("@/lib/actions/transaction", () => ({
@@ -62,7 +62,7 @@ describe("TransactionForm", () => {
     expect(fd.get("transactionDescription")).toBe("Groceries");
   });
 
-  it("carries a hidden field for every custom control the action needs", () => {
+  it("has a field to post for every custom control the action needs", () => {
     const { container } = render(<TransactionForm {...props} />);
     for (const name of [
       "transactionDate",
@@ -186,7 +186,7 @@ describe("TransactionForm after a save", () => {
     });
   });
 
-  it("clears the description after a successful save", async () => {
+  it("clears the description and amount after a successful save", async () => {
     vi.mocked(submitTransaction).mockResolvedValueOnce({
       success: true,
       errors: {},
@@ -196,34 +196,56 @@ describe("TransactionForm after a save", () => {
     render(<TransactionForm {...props} />);
 
     await user.type(screen.getByLabelText(/Description/), "Groceries");
+    await user.type(screen.getByLabelText(/Amount/), "-90.5");
     await user.click(screen.getByRole("button", { name: "Submit" }));
 
     await vi.waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith("Transaction created successfully")
     );
-    // The toast fires in the effect that clears it, before the re-render.
-    await vi.waitFor(() =>
-      expect(screen.getByLabelText(/Description/)).toHaveValue("")
-    );
+    // The toast fires in the effect that clears them, before the re-render.
+    await vi.waitFor(() => {
+      expect(screen.getByLabelText(/Description/)).toHaveValue("");
+      expect(screen.getByLabelText(/Amount/)).toHaveValue("");
+    });
   });
 });
 
 // The other half of Issue #614: see the same block in account-form.test.tsx.
 describe("TransactionForm typed in before it hydrates", () => {
-  it("keeps and posts the description", async () => {
+  it("keeps and posts the description and amount", async () => {
     vi.mocked(submitTransaction).mockClear();
     const user = userEvent.setup();
     hydrateAfterTyping(<TransactionForm {...props} />, {
       "#transactionDescription": "Groceries",
+      "#amount": "-90.5",
     });
 
-    await user.type(screen.getByLabelText(/Amount/), "-90.5");
+    // Changing another field re-renders the form.
+    await user.click(screen.getByLabelText("Account *"));
+    await user.click(await screen.findByRole("option", { name: "Savings" }));
     expect(screen.getByLabelText(/Description/)).toHaveValue("Groceries");
+    expect(screen.getByLabelText(/Amount/)).toHaveValue("-90.5");
 
     await user.click(screen.getByRole("button", { name: "Submit" }));
     await vi.waitFor(() => expect(submitTransaction).toHaveBeenCalledTimes(1));
     const fd = vi.mocked(submitTransaction).mock.calls[0][1] as FormData;
     expect(fd.get("transactionDescription")).toBe("Groceries");
-    expect(fd.get("amount")).toBe("-90.50");
+    expect(fd.getAll("amount")).toEqual(["-90.5"]);
+  });
+
+  it("rewrites an amount the user is still in, when they leave it", async () => {
+    const user = userEvent.setup();
+    hydrateAfterTyping(<TransactionForm {...props} />, { "#amount": "$1,234.5" });
+
+    await user.click(screen.getByLabelText(/Amount/));
+    await user.tab();
+    expect(screen.getByLabelText(/Amount/)).toHaveValue("1234.50");
+  });
+
+  // See the same case in account-form.test.tsx (Issue #625).
+  it("posts the amount when submitted before it hydrates", () => {
+    const container = typeBeforeHydration(<TransactionForm {...props} />, { "#amount": "-90.5" });
+    const fd = new FormData(container.querySelector("form")!);
+    expect(fd.getAll("amount")).toEqual(["-90.5"]);
   });
 });

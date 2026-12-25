@@ -130,8 +130,11 @@ describe("an amount that can't be read", () => {
     }
 
     if (required) await user.type(screen.getByLabelText(required), "Groceries");
-    // The hidden input's visible neighbor: the edit row's has no accessible name yet (Issue #661).
-    const field = document.querySelector<HTMLInputElement>(`input[name="${name}"] ~ * input[inputmode="decimal"]`)!;
+    // The field that posts, or the hidden input's visible neighbor. Not by label: the edit row's has no
+    // accessible name yet (Issue #661).
+    const field = document.querySelector<HTMLInputElement>(
+      `input[name="${name}"][inputmode="decimal"], input[name="${name}"] ~ * input[inputmode="decimal"]`
+    )!;
     await user.clear(field);
     await user.type(field, "10k");
     await user.click(screen.getByRole("button", { name: save }));

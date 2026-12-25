@@ -295,7 +295,7 @@ finance-stack/
 │   │   │       ├── log.test.ts           #     Structured logger (single-line output, LOG_LEVEL gate, hostile payloads)
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
 │   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing, balance transfer payoff, debt cost)
-│   │   ├── jsdom/                        # The jsdom project's setup file, and a helper that types before hydration (#296, #614)
+│   │   ├── jsdom/                        # The jsdom project's setup file, and helpers that type before hydration (#296, #614, #625)
 │   │   ├── support/                      # Helpers shared across test files
 │   │   │   ├── assert-test-database.ts   #   The "never run this against Finances" guard, for the integration suite and e2e/ (#141)
 │   │   │   └── color-contrast.ts         #   Theme tokens read from globals.css and their WCAG contrast ratio, for the unit tests (#362, #657)
