@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { readAmount } from "@/lib/forms/amount"
 import { cn } from "@/lib/utils"
 import {
   InputGroup,
@@ -23,13 +24,11 @@ function CurrencyInput({
   disabled,
   ...props
 }: CurrencyInputProps) {
+  // Text it can't read in full stays as typed, for the action to refuse: a
+  // guess would save an amount nobody typed (Issue #624).
   function handleBlur() {
-    if (!value) return
-    const cleaned = value.replace(/[^0-9.\-]/g, "")
-    const num = parseFloat(cleaned)
-    if (!isNaN(num)) {
-      onChange(num.toFixed(2))
-    }
+    const amount = readAmount(value)
+    if (amount !== null) onChange(amount)
   }
 
   return (
