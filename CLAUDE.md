@@ -64,8 +64,9 @@ with the shared dev process (Dev process, below).
   open isn't read as an edit (`loadedNextRunDate` in `app/lib/actions/recurring-transaction.ts`).
 - Every field in a form with an `action` is state: React resets uncontrolled ones when the action
   ends, refused or not, and the next save posts the old value. A text field the server renders
-  takes `useTextInput()`, since React never hears of text typed before it hydrates. A native
-  `<select>` or checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
+  takes `useTextInput()`, since React never hears of text typed before it hydrates, and carries the
+  `name` itself, since a hidden copy posts empty before then (#625). A native `<select>` or
+  checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
 - A typed dollar amount is read only by `readAmount()`, and what it can't read in full posts as
   typed, for the action to refuse. Stripping characters or `parseFloat` saves another number (`10k`
   as 10.00, Issue #624). Where empty means "not set", a typo that posts as empty clears the value
