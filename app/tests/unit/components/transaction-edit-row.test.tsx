@@ -111,7 +111,7 @@ describe.each([
 
     await user.click(screen.getByRole("button", { name: "April 19th, 2026" }));
     await user.click(await screen.findByRole("button", { name: /April 21st, 2026/ }));
-    // The row's amount and pickers have no accessible name yet (Issue #449).
+    // The row's amount and pickers have no accessible name yet (Issue #661).
     const amount = document.querySelector('input[inputmode="decimal"]')!;
     await user.clear(amount);
     await user.type(amount, "-90.5");
