@@ -319,7 +319,9 @@ const rateInMonth = (debt: CardDebt, statedApr: number, month: number): number =
 
 /**
  * What is left on `debts[index]` after `months` payments of `payment`. `debts`
- * is the card's non-promo debt, then every active transfer in payoff order.
+ * is the card's non-promo debt, even when that is 0, then every active transfer
+ * in payoff order. `months` is a whole number, at least 1, as
+ * monthsRemaining() gives. The same goes for paymentToClear().
  *
  * Each month, every balance's interest joins the non-promo debt, then the
  * payment comes off the debts in order: the rules splitCardBalance() follows.
