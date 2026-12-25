@@ -183,7 +183,7 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
   );
   const [openedDate, setOpenedDate] = useState(account?.openedDate ?? "");
   const [closedDate, setClosedDate] = useState(account?.closedDate ?? "");
-  const [initialBalance, setInitialBalance] = useState("");
+  const initialBalance = useTextInput("");
   const [liquidityClass, setLiquidityClass] = useState<string>(
     account?.liquidityClass ?? INHERIT_SENTINEL
   );
@@ -329,11 +329,11 @@ export function AccountForm({ accountTypes, account, defaultTypeId }: AccountFor
       {!isEdit && (
         <div className="space-y-2">
           <Label htmlFor="initialBalance">Initial Balance</Label>
-          <input type="hidden" name="initialBalance" value={initialBalance} />
           <CurrencyInput
             id="initialBalance"
-            value={initialBalance}
-            onChange={setInitialBalance}
+            name="initialBalance"
+            {...initialBalance.inputProps}
+            onChange={initialBalance.setValue}
             autoComplete="off"
             aria-invalid={state.errors.initialBalance ? true : undefined}
           />
