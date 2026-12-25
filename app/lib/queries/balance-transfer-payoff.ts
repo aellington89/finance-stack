@@ -95,6 +95,17 @@ export interface LinkedPosting {
   amount: number;
 }
 
+/**
+ * A card's stated APR on `asOf`, and the interest recorded on it (Issue #599).
+ * Only a card with an APR has one. Charges keep the ledger's sign, and may
+ * include days outside the 3-month window, or a transfer's own fee: the
+ * builder leaves both out.
+ */
+export interface CardInterest {
+  statedApr: number;
+  charges: readonly (LinkedPosting & { transactionId: number })[];
+}
+
 // ── Outputs ────────────────────────────────────────────────────────────
 
 export type TrackerStatus =
@@ -130,6 +141,11 @@ export interface BalanceTransferTrackerRow {
   owed: number;
   /** Paid ahead of it: non-promo debt and earlier-ending transfers. */
   aheadOfIt: number;
+  /**
+   * The card's non-promo debt and the stated APR it is projected at. `null`
+   * when the card has no such debt, or no APR.
+   */
+  otherDebt: { owed: number; apr: number } | null;
   /** Until this transfer's own end date. */
   monthsRemaining: number;
   daysLeft: number;
@@ -137,17 +153,26 @@ export interface BalanceTransferTrackerRow {
   monthlyInterest: number | null;
   /**
    * What the card must pay each month to clear this transfer by its end date,
-   * counting `aheadOfIt`. `null` (shown as "—") once it is paid off. The
-   * card's actual requirement is the largest of its rows.
+   * counting `aheadOfIt`. For a card with a stated APR, each balance is charged
+   * its own rate; otherwise all of it is charged this promo's. `null` (shown as
+   * "—") once it is paid off. The card's actual requirement is the largest of
+   * its rows.
    */
   requiredPerMonth: number | null;
   /** The card's net paydown per month over the trailing 3 months. `null` = "—". */
   threeMonthPace: number | null;
+  /**
+   * The interest recorded on the card in the same 3 months, per month. The pace
+   * is net of it, so what the card pays is the two together. `null` with no
+   * stated APR, no pace, or no interest to add, or when paid off.
+   */
+  interestPaid: number | null;
   /** The card's net paydown per month over the selected range. `null` = "—". */
   rangePace: number | null;
   /**
-   * What of this transfer would revert at expiry, at the 3-month pace, once
-   * what is ahead of it is paid. `null` when that pace is, or when paid off.
+   * What of this transfer would revert at expiry, at the 3-month pace plus the
+   * interest paid on top of it, once what is ahead of it is paid. `null` when
+   * that pace is, or when paid off.
    */
   projectedAtExpiry: number | null;
   status: TrackerStatus;
@@ -387,30 +412,30 @@ export function paymentToClear(
  * 2. 90 days or fewer left: "Expires in N days", whatever the pace. The
  *    projection column still shows what would be left.
  * 3. No 3-month pace yet: too new to project.
- * 4. The implied gross payment falls short of the required one by at least a
- *    cent: behind, short by that much a month.
+ * 4. The gross payment falls short of the required one by at least a cent:
+ *    behind, short by that much a month.
  * 5. Otherwise on track.
  *
- * `debt` is what must be paid by this transfer's end date: what is left on it
- * plus what is paid ahead of it. The gross payment is the pace plus a month's
- * interest on that, not on the whole card. Interest on the card's later
- * transfers is a new charge, which lands in non-promo debt ahead of this one,
- * so it uses up exactly that share of the payment.
+ * The gross payment is the pace plus `interestPerMonth`, the interest the pace
+ * is net of. With a stated APR, that is the interest recorded on the card
+ * (Issue #599). Without one, it is a month's interest at the promo APR on what
+ * must be paid by this transfer's end date: what is left on it plus what is
+ * paid ahead of it, not the whole card. Interest on the card's later transfers
+ * is a new charge, which lands in non-promo debt ahead of this one, so it uses
+ * up exactly that share of the payment.
  */
 export function trackerStatus(input: {
   owed: number;
-  debt: number;
   daysLeft: number;
-  apr: number;
+  interestPerMonth: number;
   requiredPerMonth: number;
   threeMonthPace: number | null;
 }): TrackerStatus {
-  const { owed, debt, daysLeft, apr, requiredPerMonth, threeMonthPace } = input;
+  const { owed, daysLeft, interestPerMonth, requiredPerMonth, threeMonthPace } = input;
   if (owed < CENT_EPSILON) return { kind: "paid_off" };
   if (daysLeft <= EXPIRY_WARNING_DAYS) return { kind: "expiring", daysLeft };
   if (threeMonthPace === null) return { kind: "too_new" };
-  const gross = threeMonthPace + debt * monthlyRate(apr);
-  const short = requiredPerMonth - gross;
+  const short = requiredPerMonth - (threeMonthPace + interestPerMonth);
   if (short >= CENT_EPSILON) return { kind: "behind", shortPerMonth: short };
   return { kind: "on_track" };
 }
@@ -648,27 +673,51 @@ const linkedPostings = (card: readonly ActiveTransferRow[]): LinkedPosting[] =>
     return linked;
   });
 
+/** What a card with a stated APR is projected from (Issue #599). */
+interface OwnRates {
+  statedApr: number;
+  /** The card's non-promo debt, then its transfers in payoff order. */
+  debts: readonly CardDebt[];
+  interestPaid: number | null;
+}
+
 /**
- * One transfer's row. Everything that has to be paid by its end date is
- * `cumulative`: what is left on it plus what is paid ahead of it. Needed / mo,
- * the projection and the status are the single-balance functions above,
- * applied to that. Left at expiry is this transfer's part of what the
- * projection leaves, and payments reach it last, so that part comes first.
+ * One transfer's row, the `index`th of its card's.
  *
- * For a card with one transfer and no other debt, `cumulative` is the card's
- * debt, so every figure is what it was when the card was the unit.
+ * With `own`, each of the card's balances is charged its own rate, by
+ * debtLeftAfter() and paymentToClear() (Issue #599).
+ *
+ * Without it, the card's APR isn't known, so everything that has to be paid by
+ * the transfer's end date is charged its promo APR. That is `cumulative`: what
+ * is left on it plus what is paid ahead of it. Left at expiry is this
+ * transfer's part of what the projection leaves, and payments reach it last, so
+ * that part comes first. For a card with one transfer and no other debt,
+ * `cumulative` is the card's debt, so every figure is what it was when the card
+ * was the unit.
  */
 function trackerRow(
   t: ActiveTransfer,
-  pace: { threeMonth: number | null; range: number | null }
+  index: number,
+  pace: { threeMonth: number | null; range: number | null },
+  own: OwnRates | null
 ): BalanceTransferTrackerRow {
   const months = monthsRemaining(t.asOf, t.promoEndDate);
   const daysLeft = daysRemaining(t.asOf, t.promoEndDate);
   const apr = t.promoApr;
   const paidOff = t.owed < CENT_EPSILON;
   const cumulative = t.aheadOfIt + t.owed;
-  const requiredPerMonth = paidOff ? null : requiredPayment(cumulative, apr, months);
   const threeMonthPace = paidOff ? null : pace.threeMonth;
+  const interestPaid = paidOff || !own ? null : own.interestPaid;
+
+  const required = () =>
+    own
+      ? paymentToClear(own.debts, index + 1, own.statedApr, months)
+      : requiredPayment(cumulative, apr, months);
+  const leftAt = (netPace: number) =>
+    own
+      ? debtLeftAfter(own.debts, index + 1, own.statedApr, months, netPace + (interestPaid ?? 0))
+      : Math.min(t.owed, projectedDebt(cumulative, apr, months, netPace));
+  const requiredPerMonth = paidOff ? null : required();
 
   return {
     accountId: t.accountId,
@@ -678,21 +727,20 @@ function trackerRow(
     transfer: termsOf(t),
     owed: t.owed,
     aheadOfIt: t.aheadOfIt,
+    otherDebt:
+      own && own.debts[0].owed > 0 ? { owed: own.debts[0].owed, apr: own.statedApr } : null,
     monthsRemaining: months,
     daysLeft,
     monthlyInterest: apr > 0 && !paidOff ? t.owed * monthlyRate(apr) : null,
     requiredPerMonth,
     threeMonthPace,
+    interestPaid,
     rangePace: paidOff ? null : pace.range,
-    projectedAtExpiry:
-      threeMonthPace === null
-        ? null
-        : Math.min(t.owed, projectedDebt(cumulative, apr, months, threeMonthPace)),
+    projectedAtExpiry: threeMonthPace === null ? null : leftAt(threeMonthPace),
     status: trackerStatus({
       owed: t.owed,
-      debt: cumulative,
       daysLeft,
-      apr,
+      interestPerMonth: own ? (interestPaid ?? 0) : cumulative * monthlyRate(apr),
       requiredPerMonth: requiredPerMonth ?? 0,
       threeMonthPace,
     }),
@@ -709,6 +757,13 @@ function trackerRow(
  * reads from that same posting, so it holds every window start. A start date
  * with no balance row makes that pace `null`.
  *
+ * `interest` is keyed by account id, and a card in it is projected with each
+ * balance at its own rate (Issue #599). The interest it paid is the 3-month
+ * pace worked out again with the recorded charges taken out too, less that
+ * pace, so both come from the same window. A charge that is one of the card's
+ * active postings or fees is already out. Charges that net to a credit, or to
+ * half a cent a month or less, add nothing.
+ *
  * Cards are ordered by the soonest end date among their transfers that still
  * have a balance. A card whose transfers are all paid off goes last, since
  * nothing on it is due. Ties go by account id.
@@ -716,7 +771,8 @@ function trackerRow(
 export function buildBalanceTransferTracker(
   transfers: readonly ActiveTransfer[],
   history: ReadonlyMap<number, readonly BalancePoint[]>,
-  dateFrom: string
+  dateFrom: string,
+  interest: ReadonlyMap<number, CardInterest> = new Map()
 ): BalanceTransferTrackerRow[] {
   const cards = groupByCard(transfers).map((card) => {
     const { accountId, asOf, balance } = card[0];
@@ -725,19 +781,40 @@ export function buildBalanceTransferTracker(
     const balanceOn = new Map(
       (history.get(accountId) ?? []).map((p) => [p.date, p.balance])
     );
-    const paceFrom = (start: string) =>
+    const paceFrom = (start: string, taken: readonly LinkedPosting[] = linked) =>
       monthlyPace({
         startBalance: balanceOn.get(start) ?? null,
         endBalance: balance,
         start,
         end: asOf,
-        linked,
+        linked: taken,
       });
     const pace = {
       threeMonth: paceFrom(starts.threeMonth),
       range: paceFrom(starts.range),
     };
-    return card.map((t) => trackerRow(t, pace));
+
+    const ownRates = ({ statedApr, charges }: CardInterest): OwnRates => {
+      const linkedIds = new Set(card.flatMap((t) => [t.postingTransactionId, t.feeTransactionId]));
+      const recorded = charges.filter((c) => !linkedIds.has(c.transactionId));
+      const gross = paceFrom(starts.threeMonth, [...linked, ...recorded]);
+      const paid = gross === null || pace.threeMonth === null ? 0 : gross - pace.threeMonth;
+      return {
+        statedApr,
+        debts: [
+          { owed: card[0].aheadOfIt, apr: statedApr, months: 0 },
+          ...card.map((t) => ({
+            owed: t.owed,
+            apr: t.promoApr,
+            months: monthsRemaining(asOf, t.promoEndDate),
+          })),
+        ],
+        interestPaid: paid > CENT_EPSILON ? paid : null,
+      };
+    };
+    const cardInterest = interest.get(accountId);
+    const own = cardInterest ? ownRates(cardInterest) : null;
+    return card.map((t, index) => trackerRow(t, index, pace, own));
   });
 
   const nextDue = (card: BalanceTransferTrackerRow[]) =>
