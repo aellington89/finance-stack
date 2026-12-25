@@ -19,7 +19,9 @@ import {
   trackerStatus,
   type ActiveTransfer,
   type ActiveTransferRow,
+  type BalanceTransferTrackerRow,
   type CardDebt,
+  type CardInterest,
   type SplitTransfer,
 } from "@/lib/queries/balance-transfer-payoff";
 
@@ -357,8 +359,7 @@ describe("paymentToClear", () => {
 describe("trackerStatus", () => {
   const behind = {
     owed: 4200,
-    debt: 4200,
-    apr: 0,
+    interestPerMonth: 0,
     requiredPerMonth: 350,
     threeMonthPace: 300,
   };
@@ -388,8 +389,8 @@ describe("trackerStatus", () => {
     expect(trackerStatus({ ...behind, owed: 0, daysLeft: 10 })).toEqual({
       kind: "paid_off",
     });
-    // Even with debt paid ahead of it: that debt is not this transfer's.
-    expect(trackerStatus({ ...behind, owed: 0.004, debt: 900, daysLeft: 365 })).toEqual({
+    // Less than half a cent left shows as $0.00.
+    expect(trackerStatus({ ...behind, owed: 0.004, daysLeft: 365 })).toEqual({
       kind: "paid_off",
     });
   });
@@ -413,8 +414,7 @@ describe("trackerStatus", () => {
   it("measures the shortfall against the gross payment above 0%", () => {
     const status = trackerStatus({
       owed: 4200,
-      debt: 4200,
-      apr: 3.99,
+      interestPerMonth: 4200 * monthlyRate(3.99),
       requiredPerMonth: requiredPayment(4200, 3.99, 12),
       threeMonthPace: 300,
       daysLeft: 365,
@@ -744,6 +744,9 @@ describe("buildBalanceTransferTracker", () => {
       ],
     ]);
 
+  const shortfall = ({ status }: BalanceTransferTrackerRow) =>
+    status.kind === "behind" ? status.shortPerMonth : null;
+
   it("reproduces #417's worked example at 0%", () => {
     const [tracked] = buildBalanceTransferTracker([transfer()], history(300, 500), rangeStart);
 
@@ -785,6 +788,8 @@ describe("buildBalanceTransferTracker", () => {
     expect(tracked.monthlyInterest).toBeCloseTo(4200 * (0.0399 / 12), 10);
     expect(tracked.requiredPerMonth).toBeCloseTo(357.61, 2);
     expect(tracked.projectedAtExpiry).toBeCloseTo(533.4, 0);
+    // The pace is net of a month's interest at the promo rate.
+    expect(shortfall(tracked)).toBeCloseTo(43.65, 2);
   });
 
   it("leaves the transfer's own posting and fee out of both paces", () => {
@@ -877,6 +882,8 @@ describe("buildBalanceTransferTracker", () => {
     );
     expect(tracked.requiredPerMonth).toBeCloseTo(requiredPayment(4200, 3.99, 12), 10);
     expect(tracked.monthlyInterest).toBeCloseTo(3000 * (0.0399 / 12), 10);
+    // Status adds the interest on all $4,200, not only on what's left of it.
+    expect(shortfall(tracked)).toBeCloseTo(43.65, 2);
   });
 
   // Issue #427's worked example. A card with no other balance took $4,000 +
@@ -960,6 +967,153 @@ describe("buildBalanceTransferTracker", () => {
       // Pace is the card's, on each of its rows.
       expect(tracker[0].threeMonthPace).toBeCloseTo(3000, 8);
       expect(tracker[1].threeMonthPace).toBeCloseTo(3000, 8);
+    });
+  });
+
+  // Issue #599. The card's APR is known, so each of its balances is charged its
+  // own rate, and the interest recorded on it counts as paid.
+  describe("with the card's APR", () => {
+    const charge = (amount: number, date = "2026-10-05", transactionId = 300) => ({
+      transactionId,
+      date,
+      amount,
+    });
+    const stated = (statedApr: number, ...charges: CardInterest["charges"]) =>
+      new Map([[9, { statedApr, charges }]]);
+
+    /** The issue's example: $1,200 of other debt, then $3,000 at 0%. */
+    const example = [transfer({ owed: 3000, aheadOfIt: 1200 })];
+    const track = (
+      interest?: ReadonlyMap<number, CardInterest>,
+      transfers: ActiveTransfer[] = example,
+      past = history(300, 500)
+    ) => buildBalanceTransferTracker(transfers, past, rangeStart, interest);
+
+    it.each([
+      { apr: 24.99, charges: [charge(-75)], needed: 354.85, left: 364.19, short: 30.03, paid: 24.82 },
+      { apr: 24.99, charges: [], needed: 354.85, left: 666.47, short: 54.85, paid: null },
+      { apr: 0, charges: [], needed: 350, left: 600, short: 50, paid: null },
+    ])("projects the example at $apr% with $charges.length charges", (expected) => {
+      const [tracked] = track(stated(expected.apr, ...expected.charges));
+      expect(tracked.requiredPerMonth).toBeCloseTo(expected.needed, 2);
+      expect(tracked.projectedAtExpiry).toBeCloseTo(expected.left, 2);
+      expect(shortfall(tracked)).toBeCloseTo(expected.short, 2);
+      expect(tracked.otherDebt).toEqual({ owed: 1200, apr: expected.apr });
+      if (expected.paid === null) expect(tracked.interestPaid).toBeNull();
+      else expect(tracked.interestPaid).toBeCloseTo(expected.paid, 2);
+      // The pace shown is still the net paydown, so the row adds up.
+      expect(tracked.threeMonthPace).toBeCloseTo(300, 8);
+      expect(
+        tracked.requiredPerMonth! - tracked.threeMonthPace! - (tracked.interestPaid ?? 0)
+      ).toBeCloseTo(shortfall(tracked)!, 8);
+    });
+
+    it("charges an earlier transfer its own promo APR, then the card's", () => {
+      const onCard = { balance: -11000 };
+      const [first, second] = track(
+        stated(24),
+        [
+          transfer({ ...onCard, owed: 4000, aheadOfIt: 1000, promoApr: 4.99, promoEndDate: "2027-02-10" }),
+          transfer({ ...onCard, balanceTransferId: 2, owed: 6000, aheadOfIt: 5000 }),
+        ],
+        history(900, 900, -11000)
+      );
+      expect(first.requiredPerMonth).toBeCloseTo(1685.85, 2);
+      expect(second.requiredPerMonth).toBeCloseTo(929.35, 2);
+      expect(first.projectedAtExpiry).toBeCloseTo(2369.54, 2);
+      expect(second.projectedAtExpiry).toBeCloseTo(360.21, 2);
+      // Only the non-promo debt is at the card's APR, on both rows.
+      expect(first.otherDebt).toEqual({ owed: 1000, apr: 24 });
+      expect(second.otherDebt).toEqual({ owed: 1000, apr: 24 });
+    });
+
+    it("doesn't count a transfer's posting or fee again, whatever its category", () => {
+      const transfers = [
+        transfer({ owed: 2140, aheadOfIt: 0 }),
+        transfer({
+          balanceTransferId: 2,
+          postingTransactionId: 200,
+          postingDate: "2026-09-01",
+          postingAmount: -2000,
+          feeTransactionId: 201,
+          feeDate: "2026-09-04",
+          feeAmount: -60,
+          promoEndDate: "2028-01-10",
+          owed: 2060,
+          aheadOfIt: 2140,
+        }),
+      ];
+      const interestOnly = track(stated(24.99, charge(-75)), transfers);
+      expect(interestOnly[0].interestPaid).toBeCloseTo(24.82, 2);
+
+      const posting = charge(-2000, "2026-09-01", 200);
+      const fee = charge(-60, "2026-09-04", 201);
+      expect(track(stated(24.99, posting, fee, charge(-75)), transfers)).toEqual(interestOnly);
+    });
+
+    it("leaves Needed / mo alone for one transfer and no other debt", () => {
+      const only = [transfer({ promoApr: 3.99 })];
+      const [tracked] = track(stated(24.99, charge(-75)), only);
+      expect(tracked.requiredPerMonth).toBeCloseTo(track(undefined, only)[0].requiredPerMonth!, 8);
+      expect(tracked.requiredPerMonth).toBeCloseTo(357.61, 2);
+      // No debt at the card's APR, though interest was still recorded.
+      expect(tracked.otherDebt).toBeNull();
+      expect(tracked.interestPaid).toBeCloseTo(24.82, 2);
+    });
+
+    it("counts interest dated after the window's first day, through its last", () => {
+      const [outside] = track(
+        stated(24.99, charge(-40, "2026-08-09"), charge(-40, threeMonthStart), charge(-40, "2026-11-11"))
+      );
+      expect(outside.interestPaid).toBeNull();
+      const [inside] = track(
+        stated(24.99, charge(-40, "2026-08-11"), charge(-35, "2026-11-10"))
+      );
+      expect(inside.interestPaid).toBeCloseTo(24.82, 2);
+    });
+
+    it("adds nothing for interest that nets to a credit", () => {
+      const tracked = track(stated(24.99, charge(-20), charge(50, "2026-10-20")));
+      expect(tracked[0].interestPaid).toBeNull();
+      expect(tracked).toEqual(track(stated(24.99)));
+    });
+
+    it("caps Left at expiry at what is left on the transfer when the debt is growing", () => {
+      const [tracked] = track(stated(24.99), example, history(-100, -100));
+      expect(tracked.projectedAtExpiry).toBe(3000);
+      expect(shortfall(tracked)).toBeCloseTo(454.85, 2);
+    });
+
+    it("is still too new to project under 30 days", () => {
+      const postingDate = "2026-10-25";
+      const [tracked] = track(
+        stated(24.99, charge(-75, "2026-11-01")),
+        [transfer({ postingDate, owed: 3000, aheadOfIt: 1200 })],
+        new Map([[9, [{ date: postingDate, balance: -4200 }]]])
+      );
+      expect(tracked.requiredPerMonth).toBeCloseTo(354.85, 2);
+      expect(tracked).toMatchObject({
+        threeMonthPace: null,
+        interestPaid: null,
+        projectedAtExpiry: null,
+        status: { kind: "too_new" },
+      });
+    });
+
+    it("has no interest to show on a paid-off transfer", () => {
+      const [tracked] = track(stated(24.99, charge(-75)), [transfer({ owed: 0, aheadOfIt: 1200 })]);
+      expect(tracked).toMatchObject({
+        requiredPerMonth: null,
+        interestPaid: null,
+        projectedAtExpiry: null,
+        status: { kind: "paid_off" },
+      });
+    });
+
+    it("changes nothing for a card without one", () => {
+      const other = new Map([[12, { statedApr: 24.99, charges: [charge(-75)] }]]);
+      expect(track(other)).toEqual(track());
+      expect(track()[0]).toMatchObject({ requiredPerMonth: 350, otherDebt: null, interestPaid: null });
     });
   });
 
