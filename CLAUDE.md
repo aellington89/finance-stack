@@ -70,7 +70,8 @@ with the shared dev process (Dev process, below).
   `<select>` or checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
 - Where an empty field means "not set", a typo mustn't post as empty, or the save clears the value
   and reports success: `type="number"` reads what it can't parse as `""`, and stripping `$` and
-  commas empties a stray `$` (`postedLimit` in `rates-and-limits-dialog.tsx`, PR #621).
+  commas empties a stray `$`. Post it as typed: `readAmount(value) ?? value.trim()` (`postedLimit`
+  in `rates-and-limits-dialog.tsx`, PR #621, #624).
 - Whether the user typed in a field is its own state, set from `onInput`: comparing with the
   prefill misses a value typed back to it, and React fires no `onChange` when the same text is
   pasted over it (`markTyped` in `rates-and-limits-dialog.tsx`, PR #628).
