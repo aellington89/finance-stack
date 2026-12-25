@@ -302,6 +302,83 @@ export function projectedDebt(
 }
 
 /**
+ * One of a card's balances, for projecting a card whose balances have different
+ * rates (Issue #599). `apr` applies for the first `months` months, then the
+ * card's stated APR does. Non-promo debt has `months: 0`, so its `apr` is never
+ * read: the stated APR is its rate from the start.
+ */
+export interface CardDebt {
+  owed: number;
+  apr: number;
+  months: number;
+}
+
+/** A balance's monthly rate in one month of a projection, counted from 0. */
+const rateInMonth = (debt: CardDebt, statedApr: number, month: number): number =>
+  monthlyRate(month < debt.months ? debt.apr : statedApr);
+
+/**
+ * What is left on `debts[index]` after `months` payments of `payment`. `debts`
+ * is the card's non-promo debt, then every active transfer in payoff order.
+ *
+ * Each month, every balance's interest joins the non-promo debt, then the
+ * payment comes off the debts in order: the rules splitCardBalance() follows.
+ * So a transfer never grows. A negative payment, from a card whose debt is
+ * growing, adds to the non-promo debt.
+ */
+export function debtLeftAfter(
+  debts: readonly CardDebt[],
+  index: number,
+  statedApr: number,
+  months: number,
+  payment: number
+): number {
+  const left = debts.map((d) => d.owed);
+  for (let month = 0; month < months; month++) {
+    left[0] += debts.reduce(
+      (interest, d, i) => interest + left[i] * rateInMonth(d, statedApr, month),
+      0
+    );
+    let unspent = payment;
+    for (let i = 0; i < left.length; i++) {
+      const paid = Math.min(left[i], unspent);
+      left[i] -= paid;
+      unspent -= paid;
+    }
+  }
+  return left[index];
+}
+
+/**
+ * The smallest monthly payment for which debtLeftAfter() is 0. When every rate
+ * is the same and `debts[index]` is the last, it is requiredPayment() of the
+ * whole debt.
+ *
+ * Found by halving, since what is left never rises as the payment does. The
+ * search starts just above the whole debt plus a month at its highest rate,
+ * which clears everything in the first month: exactly that much can round to a
+ * hair too little. A closed form would need a case for each balance that is
+ * cleared, or whose promo ends, part-way through.
+ */
+export function paymentToClear(
+  debts: readonly CardDebt[],
+  index: number,
+  statedApr: number,
+  months: number
+): number {
+  const total = debts.reduce((sum, d) => sum + d.owed, 0);
+  const highestRate = Math.max(...debts.map((d) => rateInMonth(d, statedApr, 0)));
+  let tooLittle = 0;
+  let enough = 1.01 * total * (1 + highestRate);
+  for (let i = 0; i < 60; i++) {
+    const payment = (tooLittle + enough) / 2;
+    if (debtLeftAfter(debts, index, statedApr, months, payment) > 0) tooLittle = payment;
+    else enough = payment;
+  }
+  return enough;
+}
+
+/**
  * The status shown in a row's last column, first match wins:
  *
  * 1. Nothing left on this transfer: paid off (Issue #427).

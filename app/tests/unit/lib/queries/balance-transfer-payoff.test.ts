@@ -3,10 +3,13 @@ import {
   DAYS_PER_MONTH,
   buildBalanceTransferTracker,
   daysRemaining,
+  debtLeftAfter,
   historyStarts,
   monthlyPace,
+  monthlyRate,
   monthsRemaining,
   paceWindowStarts,
+  paymentToClear,
   projectedDebt,
   promoBadgeByAccount,
   promoBalanceByType,
@@ -16,6 +19,7 @@ import {
   trackerStatus,
   type ActiveTransfer,
   type ActiveTransferRow,
+  type CardDebt,
   type SplitTransfer,
 } from "@/lib/queries/balance-transfer-payoff";
 
@@ -239,6 +243,114 @@ describe("projectedDebt", () => {
     const gross = 300 + 4200 * r;
     const short = requiredPayment(4200, 3.99, 12) - gross;
     expect(projected).toBeCloseTo((short * (Math.pow(1 + r, 12) - 1)) / r, 6);
+  });
+});
+
+// Issue #599. A card whose balances each have their own rate: its non-promo
+// debt, then its transfers in payoff order.
+const nonPromo = (owed: number): CardDebt => ({ owed, apr: 0, months: 0 });
+const promo = (owed: number, apr: number, months: number): CardDebt => ({ owed, apr, months });
+
+/** The issue's example: $1,200 of other debt, and $3,000 at 0% for 12 months. */
+const example = [nonPromo(1200), promo(3000, 0, 12)];
+
+describe("debtLeftAfter", () => {
+  it("matches projectedDebt() when every rate is the same", () => {
+    const debts = [nonPromo(1200), promo(3000, 3.99, 12)];
+    const gross = 300 + 4200 * monthlyRate(3.99);
+    expect(debtLeftAfter(debts, 1, 3.99, 12, gross)).toBeCloseTo(
+      projectedDebt(4200, 3.99, 12, 300),
+      8
+    );
+  });
+
+  it("charges non-promo debt the card's APR", () => {
+    expect(debtLeftAfter(example, 1, 24.99, 12, 300)).toBeCloseTo(666.47, 2);
+    // The 3-month pace plus $75.00 of interest recorded in its 92 days.
+    const paid = 300 + (75 / 92) * DAYS_PER_MONTH;
+    expect(debtLeftAfter(example, 1, 24.99, 12, paid)).toBeCloseTo(364.19, 2);
+  });
+
+  it("charges a transfer the card's APR once its promo ends, and adds the interest before the payment", () => {
+    // 12% is 1% a month. Month 1: $1,000 + $10, less $500, leaves $510. Month 2:
+    // 1% of $510 and of the $2,000 whose promo has ended is $25.10, so $535.10,
+    // less $500, leaves $35.10.
+    const debts = [nonPromo(1000), promo(2000, 0, 1)];
+    expect(debtLeftAfter(debts, 0, 12, 2, 500)).toBeCloseTo(35.1, 10);
+    expect(debtLeftAfter(debts, 1, 12, 2, 500)).toBe(2000);
+    // At $1,500 the first payment clears the $1,010 and takes $490 off the
+    // transfer. The second pays its $15.10 of interest, then $1,484.90 of it.
+    expect(debtLeftAfter(debts, 0, 12, 2, 1500)).toBe(0);
+    expect(debtLeftAfter(debts, 1, 12, 2, 1500)).toBeCloseTo(25.1, 10);
+  });
+
+  it("adds a negative payment to non-promo debt, never to a transfer", () => {
+    expect(debtLeftAfter(example, 1, 0, 12, -100)).toBe(3000);
+    expect(debtLeftAfter(example, 0, 0, 12, -100)).toBe(2400);
+  });
+});
+
+describe("paymentToClear", () => {
+  it("matches requiredPayment() when every rate is the same", () => {
+    const debts = [nonPromo(1200), promo(3000, 3.99, 12)];
+    expect(paymentToClear(debts, 1, 3.99, 12)).toBeCloseTo(requiredPayment(4200, 3.99, 12), 8);
+  });
+
+  it("covers the interest on non-promo debt at the card's APR", () => {
+    expect(paymentToClear(example, 1, 24.99, 12)).toBeCloseTo(354.85, 2);
+  });
+
+  it("takes an APR of 0% as a rate", () => {
+    expect(paymentToClear(example, 1, 0, 12)).toBeCloseTo(350, 8);
+  });
+
+  it("is the smallest payment that clears the transfer", () => {
+    const payment = paymentToClear(example, 1, 24.99, 12);
+    expect(debtLeftAfter(example, 1, 24.99, 12, payment)).toBe(0);
+    expect(debtLeftAfter(example, 1, 24.99, 12, payment - 0.01)).toBeGreaterThan(0);
+  });
+
+  it("is not changed by the card's APR for one transfer and no other debt", () => {
+    const debts = [nonPromo(0), promo(4200, 3.99, 12)];
+    expect(paymentToClear(debts, 1, 24.99, 12)).toBeCloseTo(requiredPayment(4200, 3.99, 12), 8);
+  });
+
+  it("charges an earlier transfer its own promo APR, then the card's once its promo ends", () => {
+    const debts = (earlierMonths: number) => [
+      nonPromo(1000),
+      promo(4000, 4.99, earlierMonths),
+      promo(6000, 0, 12),
+    ];
+    expect(paymentToClear(debts(3), 2, 24, 12)).toBeCloseTo(929.35, 2);
+    // If the earlier promo ran as long as the later one.
+    expect(paymentToClear(debts(12), 2, 24, 12)).toBeCloseTo(923.84, 2);
+  });
+
+  it("covers the interest on a later transfer, which is paid first", () => {
+    const debts = (laterApr: number) => [
+      nonPromo(0),
+      promo(4000, 0, 3),
+      promo(6000, laterApr, 12),
+    ];
+    expect(paymentToClear(debts(0), 1, 24, 3)).toBeCloseTo(4000 / 3, 8);
+    // Paid in full each month, so it is the same every month.
+    expect(paymentToClear(debts(5.99), 1, 24, 3)).toBeCloseTo(
+      4000 / 3 + 6000 * monthlyRate(5.99),
+      8
+    );
+  });
+
+  it("is everything owed plus a month's interest over a single month", () => {
+    // 100% APR is $100 on the $1,200.
+    expect(paymentToClear([nonPromo(1200), promo(0, 0, 1)], 0, 100, 1)).toBeCloseTo(1300, 8);
+    expect(paymentToClear([nonPromo(1200), promo(3000, 0, 1)], 1, 100, 1)).toBeCloseTo(4300, 8);
+    // Rounding must not leave it a hair short: this one was, by 5e-13.
+    const debts = [nonPromo(100), promo(4000, 3.99, 1)];
+    expect(debtLeftAfter(debts, 1, 3.99, 1, paymentToClear(debts, 1, 3.99, 1))).toBe(0);
+  });
+
+  it("is zero when nothing is owed", () => {
+    expect(paymentToClear([nonPromo(0), promo(0, 0, 12)], 1, 24.99, 12)).toBe(0);
   });
 });
 
