@@ -1078,6 +1078,12 @@ describe("buildBalanceTransferTracker", () => {
       expect(tracked).toEqual(track(stated(24.99)));
     });
 
+    it("adds interest only above half a cent a month", () => {
+      // Over the 92-day window, a cent is 0.0033 a month and two are 0.0066.
+      expect(track(stated(24.99, charge(-0.01)))).toEqual(track(stated(24.99)));
+      expect(track(stated(24.99, charge(-0.02)))[0].interestPaid).toBeCloseTo(0.0066, 4);
+    });
+
     it("caps Left at expiry at what is left on the transfer when the debt is growing", () => {
       const [tracked] = track(stated(24.99), example, history(-100, -100));
       expect(tracked.projectedAtExpiry).toBe(3000);
