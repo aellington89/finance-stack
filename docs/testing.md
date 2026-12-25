@@ -194,6 +194,13 @@ the `name`: a hidden copy of its value would still be empty
 `new FormData(form).getAll(name)`, which also catches a hidden copy left beside
 the field.
 
+`hydrateAfterTyping()` fails on a hydration mismatch, but both of its renders
+read the same clock, so it can't see one caused by the server's date differing
+from the browser's ([Issue #662](https://github.com/aellington89/finance-stack/issues/662)).
+To test that, fake `Date` alone (`vi.useFakeTimers({ toFake: ["Date"], now })`),
+call `typeBeforeHydration()`, move the date with `vi.setSystemTime()`, and
+hydrate the container yourself.
+
 **A toast doesn't mean the form has re-rendered.** A form's effect calls the
 toast and its state setters together, so a test that waits for the toast mock can
 read a field before the re-render that clears it. Wait for the field itself:

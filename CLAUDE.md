@@ -32,14 +32,13 @@ with the shared dev process (Dev process, below).
   mawk 1.3.4 both accept classes, so only review catches this (PR #507).
 - A Dockerfile layer that takes a fixed package over the base asserts the version with `>` or `=`,
   never `<`: `apk version -t` prints nothing for what it can't read (`app/Dockerfile`, PR #520).
-- The verify command lints no shell: run `shellcheck` on a changed script before pushing (the
-  `koalaman/shellcheck:stable` image works). CI runs it only over `backup-smoke.yml`'s list.
+- Run `shellcheck` on a changed script before pushing (the `koalaman/shellcheck:stable` image
+  works): the verify command doesn't, and CI covers only `backup-smoke.yml`'s list.
 - Every balance rebuild runs the definer function `rebuild_account_balance()` (ADR 0010: a
   change to it changes the importer's privileges). Several accounts go through
   `rebuildAccountBalances`, in ascending id order, or a hand-rolled loop can deadlock (#463).
-- A read of `account_balance_history` that wants open accounts filters on `closed_date` itself, with
-  or without an end date: saving a closed date doesn't rebuild the balances, so rows can run past it
-  (`getDebtPositions()`, PR #642; the reads that don't yet, #643).
+- A read of `account_balance_history` for open accounts filters on `closed_date`, end date or not:
+  saving one rebuilds no balances, so rows can run past it (`getDebtPositions()`; not all do, #643).
 - Interest and weighted rates are summed in whole cents and thousandths of a percent, then rounded
   once, and a worked-out rate is shown through `Intl.NumberFormat`: a float product or `toFixed(2)`
   can round an exact half down (`summarizeDebtCost()` and `formatAprRate()`, PR #640, PR #647).
@@ -50,9 +49,8 @@ with the shared dev process (Dev process, below).
 - A guard reads what its lock protects from the locked row, and other rows in a statement after the
   lock, or it misses what committed during the wait; an account is locked before its type
   (`checkRatesAndLimits()`, #607). A race test runs both orders (`whileHeld()`, docs/testing.md).
-- The audit trigger logs an `UPDATE` that changes nothing: a save that may be a no-op compares in
-  SQL (`IS NOT DISTINCT FROM`, cast to `numeric`, so `600` equals `600.00`) and returns before
-  writing (`runChange()` in `lib/actions/budget.ts`).
+- The audit trigger logs no-op `UPDATE`s: a save that may be one compares in SQL (`IS NOT DISTINCT
+  FROM`, as `numeric`, so `600` equals `600.00`) and returns first (`runChange()` in `budget.ts`).
 - "Today" for anything a save counts from is Postgres's `CURRENT_DATE`, never the browser's date.
   The page reads it once and passes it to every query and card that counts from it, or two reads
   can fall either side of midnight UTC (`getLiabilitySections()`, PR #558, PR #634). A client that
@@ -65,8 +63,9 @@ with the shared dev process (Dev process, below).
 - Every field in a form with an `action` is state: React resets uncontrolled ones when the action
   ends, refused or not, and the next save posts the old value. A text field the server renders
   takes `useTextInput()`, since React never hears of text typed before it hydrates, and carries the
-  `name` itself, since a hidden copy posts empty before then (#625). A native `<select>` or
-  checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
+  `name` itself, since a hidden copy posts empty before then (#625). The form's first render reads
+  no browser date or time zone: a mismatch rebuilds it and loses that text (#662). A native
+  `<select>` or checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
 - A typed dollar amount is read only by `readAmount()`, and what it can't read in full posts as
   typed, for the action to refuse. Stripping characters or `parseFloat` saves another number (`10k`
   as 10.00, Issue #624). Where empty means "not set", a typo that posts as empty clears the value

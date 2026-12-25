@@ -74,6 +74,12 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       fields used `defaultValue`, and a search for that misses New Transaction's description, which
       its plan caught, and a native `<select>`, a checkbox, and the sign-in form, which PR #622's
       reviews found (#623).
+- [ ] A change to a form the server renders covers both sides of hydration: what a submit before it
+      posts, since the form works without JavaScript, and what the first render reads that can
+      differ in the browser, such as the date. #625's spec covered only a submit after it, and
+      design review created an account with no balance by pressing Enter early. The date was found
+      only by the code review: where it differs, React rebuilds the form and what was typed is
+      lost (#662).
 - [ ] A change to when something shows, or what it says, lists every sentence of its guide topic
       that states the old rule, found by searching the topic for the thing's name, not only the
       lines the spec happened to cite. #555's plan named two lines, and both reviews of its Part
