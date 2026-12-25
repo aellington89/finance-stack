@@ -36,6 +36,23 @@ function transferLine(t: TransferTerms): string {
   return `${formatCurrency(t.transferredAmount)} from ${t.sourceAccountName ?? "External"}, ${fee}`;
 }
 
+/**
+ * "incl. $3,400.00 paid first, $400.00 of it at 24.99% APR": what is paid ahead
+ * of a transfer, and how much of that is non-promo debt, charged the card's own
+ * APR from the start. An earlier transfer moves to that APR only once its promo
+ * ends, so it isn't in the second figure.
+ */
+function paidFirstLine({
+  aheadOfIt,
+  otherDebt,
+}: Pick<BalanceTransferTrackerRow, "aheadOfIt" | "otherDebt">): string {
+  const line = `incl. ${formatCurrency(aheadOfIt)} paid first`;
+  if (otherDebt === null) return line;
+  // Both are whole cents over 100, so equal amounts compare equal.
+  const part = otherDebt.owed < aheadOfIt ? `${formatCurrency(otherDebt.owed)} of it ` : "";
+  return `${line}, ${part}at ${formatApr(otherDebt.apr)} APR`;
+}
+
 /** The status as words. The icon beside it repeats the meaning and is hidden. */
 export function statusText(status: TrackerStatus): string {
   switch (status.kind) {
@@ -66,6 +83,11 @@ const STATUS_ICON = {
  * is left on it will be cleared before its promo ends. A card's transfers are
  * adjacent rows, soonest-ending first. A paid-off transfer keeps its row until
  * its promo ends, with "—" for everything it has nothing left to measure.
+ *
+ * When the card's APR is known (Issue #599), Needed / mo names the one its
+ * non-promo debt is charged, if it has any. Recorded interest that is added to
+ * the pace is shown under it, so on a Behind row, Needed less the 3-month pace
+ * less that interest is the shortfall, to within a cent of rounding.
  *
  * A card containing a table rather than KPI figures: the text-5xl row above
  * already clips six-figure values (#356). Status is text with an icon beside
@@ -145,7 +167,7 @@ export function BalanceTransferTracker({ rows }: BalanceTransferTrackerProps) {
                           push the table past the card at 1280px. */}
                       {row.requiredPerMonth !== null && row.aheadOfIt > 0 && (
                         <div className="whitespace-normal text-xs text-muted-foreground">
-                          incl. {formatCurrency(row.aheadOfIt)} paid first
+                          {paidFirstLine(row)}
                         </div>
                       )}
                     </TableCell>
@@ -154,6 +176,11 @@ export function BalanceTransferTracker({ rows }: BalanceTransferTrackerProps) {
                         <span className="text-xs text-muted-foreground">3 mo </span>
                         {money(row.threeMonthPace)}
                       </div>
+                      {row.interestPaid !== null && (
+                        <div className="whitespace-normal text-xs text-muted-foreground">
+                          + {formatCurrency(row.interestPaid)} interest paid
+                        </div>
+                      )}
                       <div>
                         <span className="text-xs text-muted-foreground">range </span>
                         {money(row.rangePace)}
