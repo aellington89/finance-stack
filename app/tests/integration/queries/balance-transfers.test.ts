@@ -3,11 +3,12 @@ import { db } from "@/lib/db";
 import {
   accounts,
   accountBalanceHistory,
+  accountTerms,
   balanceTransfers,
   transactionCategories,
   transactions,
 } from "@/drizzle/schema";
-import { eq, inArray, or } from "drizzle-orm";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
 import {
   getActiveBalanceTransfers,
@@ -23,6 +24,7 @@ import {
 import { getAccountingPeriodTotals } from "@/lib/queries/accounting";
 import { DAYS_PER_MONTH } from "@/lib/queries/balance-transfer-payoff";
 import { buildDebtMixTiles } from "@/components/dashboard/debt-mix-tiles";
+import { deleteTestAccounts } from "../account-cleanup";
 
 // Issues #417 and #427. Dated in 2020, outside the mock-data window, so every
 // query here sees only the rows this file inserts. Balances come from real
@@ -34,6 +36,10 @@ const TYPE_CHECKING = 2; // Current Asset
 const TYPE_CREDIT_CARD = 15; // Current Liability
 const INTERNAL_TRANSFER = 1;
 const EXPENSE = 2;
+// Guaranteed by vitest-setup.ts, with the "Debt — interest paid" and
+// "Debt — interest accrued" roles.
+const INTEREST_PAID = 13;
+const INTEREST_ACCRUED = 14;
 
 const POSTING_DATE = "2020-03-01";
 const FEE_DATE = "2020-03-04";
@@ -202,11 +208,7 @@ afterEach(async () => {
     await db.delete(transactions).where(inArray(transactions.transactionId, createdTxIds));
     createdTxIds.length = 0;
   }
-  if (createdAccountIds.length > 0) {
-    await db.delete(accountBalanceHistory).where(inArray(accountBalanceHistory.accountId, createdAccountIds));
-    await db.delete(accounts).where(inArray(accounts.accountId, createdAccountIds));
-    createdAccountIds.length = 0;
-  }
+  await deleteTestAccounts(createdAccountIds);
   if (createdCategoryIds.length > 0) {
     await db
       .delete(transactionCategories)
@@ -370,6 +372,169 @@ describe("getActiveBalanceTransfers", () => {
     expect(rows[1].monthsRemaining).toBe(9);
     expect(rows[1].requiredPerMonth).toBeCloseTo(1940 / 9, 10);
     expect(rows[1].status.kind).not.toBe("expiring");
+  });
+});
+
+// Issue #599. The projection itself is unit-tested; these cover what is read.
+describe("getActiveBalanceTransfers with the card's APR", () => {
+  /** Changes to an account's terms, `[from, APR]`. */
+  const setTerms = (accountId: number, ...changes: [effectiveOn: string, apr: string | null][]) =>
+    db.insert(accountTerms).values(
+      // A limit too, so that a cleared APR is still a change in force.
+      changes.map(([effectiveOn, apr]) => ({ accountId, effectiveOn, apr, creditLimit: "9000.00" }))
+    );
+
+  /** Adds `[date, amount, category]` charges to an account. */
+  async function addCharges(
+    accountId: number,
+    ...charges: [date: string, amount: string, categoryId: number][]
+  ) {
+    for (const [date, amount, categoryId] of charges) {
+      await insertTx({ accountId, date, amount, categoryId });
+    }
+    await rebuild(accountId);
+  }
+
+  /** The scenario with $300 of purchases, which are paid ahead of the transfer. */
+  async function withPurchases() {
+    const s = await buildScenario();
+    await addCharges(s.card, ["2020-12-20", "-300.00", s.category]);
+    return s;
+  }
+
+  it("charges non-promo debt the card's APR", async () => {
+    const s = await withPurchases();
+    // $1,340 at 0% and $300, over 9 months.
+    const [without] = await onCard(s.card, RANGE_FROM, AS_OF);
+    expect(without.requiredPerMonth).toBeCloseTo(182.22, 2);
+
+    await setTerms(s.card, ["2020-01-10", "24.990"]);
+    const [row] = await onCard(s.card, RANGE_FROM, AS_OF);
+    expect(row.requiredPerMonth).toBeCloseTo(183.2, 2);
+    expect(row.otherDebt).toEqual({ owed: 300, apr: 24.99 });
+    // No interest was recorded, so none is added to the pace.
+    expect(row.interestPaid).toBeNull();
+    expect(row.threeMonthPace).toBe(without.threeMonthPace);
+  });
+
+  it("reads an APR of 0% as a rate", async () => {
+    const s = await withPurchases();
+    await setTerms(s.card, ["2020-01-10", "0"]);
+    const [row] = await onCard(s.card, RANGE_FROM, AS_OF);
+    expect(row.otherDebt).toEqual({ owed: 300, apr: 0 });
+    expect(row.requiredPerMonth).toBeCloseTo(182.22, 2);
+  });
+
+  it.each<{ name: string; changes: [string, string | null][] }>([
+    { name: "is first dated after the range", changes: [["2021-01-01", "24.990"]] },
+    { name: "was cleared", changes: [["2020-01-10", "24.990"], ["2020-12-31", null]] },
+  ])("changes nothing when the APR $name", async ({ changes }) => {
+    const s = await withPurchases();
+    await addCharges(s.card, ["2020-12-20", "-75.00", INTEREST_ACCRUED]);
+    const before = await onCard(s.card, RANGE_FROM, AS_OF);
+    expect(before).toMatchObject([{ otherDebt: null, interestPaid: null }]);
+
+    await setTerms(s.card, ...changes);
+    expect(await onCard(s.card, RANGE_FROM, AS_OF)).toEqual(before);
+  });
+
+  it("uses the APR in force on the range's last day", async () => {
+    const s = await buildScenario();
+    // Enough that some is still owed on both days.
+    await addCharges(s.card, ["2020-06-15", "-5000.00", s.category]);
+    await setTerms(
+      s.card,
+      ["2020-02-01", "19.990"],
+      ["2020-10-01", "24.990"],
+      ["2021-01-01", "29.990"]
+    );
+    const aprOn = async (dateTo: string) =>
+      (await onCard(s.card, RANGE_FROM, dateTo))[0].otherDebt?.apr;
+    expect(await aprOn("2020-09-30")).toBe(19.99);
+    expect(await aprOn("2020-10-01")).toBe(24.99);
+    expect(await aprOn(AS_OF)).toBe(24.99);
+  });
+
+  // The query reads CURRENT_DATE again, so a run across midnight UTC can differ.
+  it("uses today's APR and interest with no end date", { retry: 1 }, async () => {
+    const { rows } = await db.execute<{ today: string; yesterday: string }>(
+      sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE - 1)::text AS yesterday`
+    );
+    const [{ today, yesterday }] = rows;
+    const s = await buildScenario(false);
+    await linkTransfer(s.posting, s.fee, "2099-01-01");
+    await addCharges(s.card, [today, "-75.00", INTEREST_ACCRUED]);
+    await setTerms(s.card, [yesterday, "19.990"], [today, "24.990"]);
+
+    const [row] = await onCard(s.card, RANGE_FROM);
+    expect(row.asOf).toBe(today);
+    expect(row.otherDebt).toEqual({ owed: 75, apr: 24.99 });
+    // $75 over the 3-month window, 89 to 92 days.
+    expect(row.interestPaid).toBeGreaterThan(24.8);
+    expect(row.interestPaid).toBeLessThan(25.7);
+  });
+
+  it("adds the interest recorded on each card to its own pace, and no other charge", async () => {
+    const s = await withPurchases();
+    await addCharges(
+      s.card,
+      ["2020-12-20", "-75.00", INTEREST_ACCRUED],
+      // Another debt role, and a payment that cancels it, so the balance stays put.
+      ["2020-12-20", "-40.00", INTEREST_PAID],
+      ["2020-12-20", "40.00", s.category]
+    );
+    await setTerms(s.card, ["2020-01-10", "24.990"]);
+    // A second promo card: $1,000 on Oct 15, on top of the $700 it owed.
+    const second = await insertTx({
+      accountId: s.revolving, date: "2020-10-15", amount: "-1000.00", categoryId: s.category,
+      typeId: INTERNAL_TRANSFER, relatedAccountId: s.source,
+    });
+    await linkTransfer(second, null);
+    await addCharges(s.revolving, ["2020-12-20", "-50.00", INTEREST_ACCRUED]);
+    await setTerms(s.revolving, ["2020-01-10", "19.990"]);
+
+    const [row] = await onCard(s.card, RANGE_FROM, AS_OF);
+    expect(row.otherDebt).toEqual({ owed: 375, apr: 24.99 });
+    expect(row.interestPaid).toBeCloseTo(24.82, 2);
+    expect(row.requiredPerMonth).toBeCloseTo(191.87, 2);
+    expect(row.projectedAtExpiry).toBeCloseTo(389.53, 2);
+    // 191.87 needed, less the 124.08 pace, less the 24.82 of interest.
+    expect(row.threeMonthPace).toBeCloseTo(124.08, 2);
+    expect(row.status).toEqual({ kind: "behind", shortPerMonth: expect.closeTo(42.98, 2) });
+
+    const [other] = await onCard(s.revolving, RANGE_FROM, AS_OF);
+    expect(other.otherDebt).toEqual({ owed: 750, apr: 19.99 });
+    // Its window starts on its posting, 77 days earlier.
+    expect(other.interestPaid).toBeCloseTo((50 / 77) * DAYS_PER_MONTH, 6);
+  });
+
+  it("counts interest from the day after the window starts through its last day", async () => {
+    const s = await buildScenario();
+    await setTerms(s.card, ["2020-01-10", "24.990"]);
+    await addCharges(
+      s.card,
+      ["2020-09-30", "-10.00", INTEREST_ACCRUED],
+      ["2020-10-01", "-20.00", INTEREST_ACCRUED],
+      [AS_OF, "-40.00", INTEREST_ACCRUED],
+      ["2021-01-01", "-80.00", INTEREST_ACCRUED]
+    );
+    const [row] = await onCard(s.card, RANGE_FROM, AS_OF);
+    expect(row.interestPaid).toBeCloseTo((60 / 92) * DAYS_PER_MONTH, 6);
+  });
+
+  it("doesn't count the transfer's own fee as interest", async () => {
+    const s = await buildScenario();
+    await setTerms(s.card, ["2020-01-10", "24.990"]);
+    await db
+      .update(transactions)
+      .set({ transactionCategoryId: INTEREST_ACCRUED })
+      .where(eq(transactions.transactionId, s.fee));
+    await addCharges(s.card, ["2020-05-10", "-75.00", INTEREST_ACCRUED]);
+
+    // The window runs from the posting on Mar 1, 75 days, so it holds the $90
+    // fee of Mar 4 too. Only the $75 counts.
+    const [row] = await onCard(s.card, RANGE_FROM, "2020-05-15");
+    expect(row.interestPaid).toBeCloseTo((75 / 75) * DAYS_PER_MONTH, 6);
   });
 });
 

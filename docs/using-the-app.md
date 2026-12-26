@@ -391,10 +391,21 @@ Follow a card's promotional balance to see whether it'll be paid off before the 
 
 - Each transfer shows what's left to pay, or **Paid off**. The **Liabilities** tab on the
   dashboard tracks every card's transfers together.
+- Record the card's own APR too
+  ([Record a card's or loan's rates and limits](#record-a-cards-or-loans-rates-and-limits)).
+  **Needed / mo** on the **Liabilities** tab then covers the interest on the rest of the card's
+  debt, and the line under it names the APR.
 
 **Good to know**
 
 - Only liability accounts have **Balance transfers**.
+- Once a card has an APR, the interest you were charged in the last 3 months, or since the
+  transfer if that's later, counts toward what you're paying. It's the "+ … interest paid"
+  line under **Pace / mo**, and it's why recording an APR can improve the status. Only interest
+  in a category whose **Reporting role** is **Debt — interest accrued** counts
+  ([Manage categories and account types](#manage-categories-and-account-types)).
+- **Needed / mo** can come out a little high for a card that charges no interest on purchases
+  because of its grace period.
 - Correcting the posting corrects the transfer, since its amount and dates come from the
   transaction.
 
@@ -416,7 +427,9 @@ alongside today's terms.
 - Add older changes from old statements, in any order.
 - A new change starts with the values in force on its date, so change only what's different.
 - Once these are in, the **Liabilities** tab shows
-  [what your debt costs and how much credit you use](#see-what-your-debt-costs-and-how-much-credit-you-use).
+  [what your debt costs and how much credit you use](#see-what-your-debt-costs-and-how-much-credit-you-use),
+  and an APR also changes the figures for that card's
+  [balance transfers](#track-a-balance-transfer).
 
 **Good to know**
 
@@ -489,8 +502,8 @@ grouped the way you think about them.
    remove one, point at its row and select the edit or delete button that appears.
 3. Fill in **Name**, and for an account type its **Category**.
 4. For a transaction category, choose a **Reporting role** only if it should count toward the
-   debt totals or the effective APRs on the **Liabilities** tab. Leave it as **None — not used
-   by any report** otherwise.
+   debt totals, the effective APRs, or the balance transfer projections on the **Liabilities**
+   tab. Leave it as **None — not used by any report** otherwise.
 5. Select **Add**, or **Save Changes** when editing.
 
 **Tips**

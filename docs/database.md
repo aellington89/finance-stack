@@ -95,24 +95,25 @@ Five places read the split, the first four on the drilldown:
 **The payoff math** lives in [`balance-transfer-payoff.ts`](../app/lib/queries/balance-transfer-payoff.ts), with every boundary unit-tested:
 
 - **Owed** is what's left on the transfer.
-- **Needed / mo** is the payment that clears the transfer by its own end date, counting everything paid ahead of it: the card's non-promo debt and its earlier-ending transfers. At 0% that total is divided by the months left. At a promo APR above 0 it is the amortized payment. A card's actual requirement is the largest of its rows. For a card with one transfer and no other debt, this is the balance ÷ months, as it was before #427.
+- **Needed / mo** is the payment that clears the transfer by its own end date, counting everything paid ahead of it: the card's non-promo debt and its earlier-ending transfers. For a card with no APR in force on the as-of date ([Liability terms](#liability-terms)), all of that is charged this promo's APR: at 0% the total is divided by the months left, and above 0 it is the amortized payment. For a card with one, each balance is charged its own rate (Issue #599): non-promo debt at the card's APR, and each transfer at its promo APR until that promo ends, then at the card's. `paymentToClear()` finds the payment by running the card forward month by month, with each month's interest joining the non-promo debt. That includes interest on the card's later transfers, which is paid first too. A card's actual requirement is the largest of its rows. For a card with one transfer and no other debt, this is the balance ÷ months at 0%, as it was before #427, with or without an APR.
 - **Pace** is the card's net balance change per month (window days ÷ 30.44), shown on each of its rows. It is measured over two windows:
   - the trailing 3 months;
   - the selected range.
 
   Both are taken from balance history, so new purchases count against them. Both leave out the card's transfer postings and fees, and both show "—" for a window under 30 days.
-- **Left at expiry** is the part of this transfer that would revert at the 3-month pace, once what's ahead of it is paid. It is never more than what's owed on the transfer: when the card's debt is growing, the excess is new non-promo debt, not promo balance.
+- **What the card pays now** is the 3-month pace plus interest, since the pace is net of it. With an APR in force, that is the interest recorded on the card in the same window, per month: the rows in a category with the `debt_interest_accrued` role, less any that is a transfer's own posting or fee. The card shows it under the pace, as "+ $24.82 interest paid". Interest that nets to zero or a credit adds nothing. With no APR, it is a month's interest at the promo APR on what has to be paid by the transfer's end date.
+- **Left at expiry** is the part of this transfer that would revert if the card keeps paying what it pays now, once what's ahead of it is paid. It is never more than what's owed on the transfer: when the card's debt is growing, the excess is new non-promo debt, not promo balance.
 - **Status**, first match wins:
   1. "Paid off": nothing is left on the transfer. It keeps its row until its promo ends, with "—" for Needed, pace and projection.
   2. "Expires in N days": within 90 days of its end date.
   3. "Too new to project".
-  4. "Behind" or "On track", from the 3-month pace.
+  4. "Behind" or "On track", from whether what the card pays now covers Needed / mo.
 
 **Known limitations.**
 
 - The split models how an issuer allocates payments. It isn't the issuer's own figures. Issuers send the minimum payment to the lowest-APR balance, and they may split payments between equal-APR promos differently. Where a statement shows per-promo balances, those are authoritative.
-- Non-promo debt is projected at the promo APR, because the projection doesn't read the card's recorded APR yet (#599).
-- Above 0%, interest is approximated at the nominal monthly rate (APR ÷ 12). It is not daily compounding, and not the interest postings in the ledger.
+- Non-promo debt is projected at the promo APR when the card's own APR isn't recorded. When it is, all of that debt is charged it, so Needed / mo is a little high for a card whose purchases carry no interest in their grace period. Status isn't flattered, since only recorded interest is added to the pace (Issue #599).
+- Above 0%, interest is approximated at the nominal monthly rate (APR ÷ 12). It is not daily compounding. The interest postings in the ledger count only in what the card pays now, and only with an APR in force.
 
 ## Recurring transactions
 
