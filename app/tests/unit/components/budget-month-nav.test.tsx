@@ -1,7 +1,8 @@
-import { afterEach, describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { BudgetMonthNav } from "@/components/accounting/budget-month-nav";
+import { useSearchParams } from "next/navigation";
+import { BudgetMonthNav, ThisMonthLink } from "@/components/accounting/budget-month-nav";
 
 // Issue #544 (AC1, AC7). The bounds: budgets go back to March 2026, and it's December.
 
@@ -78,6 +79,52 @@ describe("BudgetMonthNav", () => {
       "href",
       `${PATH}?month=2026-02`
     );
+  });
+
+  // Issue #560: the chart's range and category share the address.
+  describe("keeps the chart's parameters (#560 AC7)", () => {
+    const CHART = "dateFrom=2026-03-01&dateTo=2026-08-31&category=12";
+    const withParams = (qs: string) =>
+      vi.mocked(useSearchParams).mockReturnValue(
+        new URLSearchParams(qs) as unknown as ReturnType<typeof useSearchParams>
+      );
+    const link = (name: string) => screen.getByRole("link", { name });
+
+    it("changes only the month with ‹ and ›", () => {
+      withParams(`month=2026-10&${CHART}`);
+      renderNav("2026-10");
+
+      expect(link("Previous month: September 2026")).toHaveAttribute(
+        "href",
+        `${PATH}?month=2026-09&${CHART}`
+      );
+      expect(link("Next month: November 2026")).toHaveAttribute(
+        "href",
+        `${PATH}?month=2026-11&${CHART}`
+      );
+    });
+
+    it("adds the month with ‹ from the current one, which has none", () => {
+      withParams(CHART);
+      renderNav("2026-12");
+      expect(link("Previous month: November 2026")).toHaveAttribute(
+        "href",
+        `${PATH}?${CHART}&month=2026-11`
+      );
+    });
+
+    it("drops only the month with › to the current one, and This month", () => {
+      withParams(`month=2026-11&${CHART}`);
+      renderNav("2026-11");
+      expect(link("Next month: December 2026")).toHaveAttribute("href", `${PATH}?${CHART}`);
+      expect(link("This month")).toHaveAttribute("href", `${PATH}?${CHART}`);
+    });
+
+    it("drops only the month with This month from one that can't be shown", () => {
+      withParams(`month=banana&${CHART}`);
+      render(<ThisMonthLink />);
+      expect(link("This month")).toHaveAttribute("href", `${PATH}?${CHART}`);
+    });
   });
 
   it("reaches ‹, › and This month by Tab in that order (AC7)", async () => {

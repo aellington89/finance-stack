@@ -4,6 +4,7 @@ import {
   BUDGET_GAUGE_SEGMENTS,
   PERIOD_LABELS,
   budgetHistoryBounds,
+  budgetHref,
   budgetStatus,
   monthHasTurned,
   readBudgetFigures,
@@ -135,6 +136,40 @@ describe("BUDGET_GAUGE_SEGMENTS", () => {
       { max: 100, color: RANGE_COLORS.yellow },
       { max: BUDGET_GAUGE_MAX, color: RANGE_COLORS.red },
     ]);
+  });
+});
+
+// Issue #560: each of the tab's controls keeps the others' parameters.
+describe("budgetHref (#560 AC7)", () => {
+  const PATH = "/dashboard/accounting/budget";
+  const href = (qs: string, changes: Record<string, string | null>) =>
+    budgetHref(new URLSearchParams(qs), changes);
+
+  it("sets a parameter and keeps the others", () => {
+    expect(href("dateFrom=2026-03-01&category=12", { month: "2026-10" })).toBe(
+      `${PATH}?dateFrom=2026-03-01&category=12&month=2026-10`
+    );
+  });
+
+  it("replaces one already there, however many times it's given", () => {
+    expect(href("month=2026-10&category=12&month=x", { month: "2026-09" })).toBe(
+      `${PATH}?month=2026-09&category=12`
+    );
+  });
+
+  it("deletes one, however many times it's given, and keeps the others", () => {
+    expect(href("month=2026-10&category=12&month=x", { month: null })).toBe(`${PATH}?category=12`);
+  });
+
+  it("gives the bare path when none are left", () => {
+    expect(href("month=2026-10", { month: null })).toBe(PATH);
+    expect(href("", { month: null })).toBe(PATH);
+  });
+
+  it("leaves the parameters it's given as they were", () => {
+    const params = new URLSearchParams("month=2026-10&category=12");
+    budgetHref(params, { month: null, category: "7" });
+    expect(params.toString()).toBe("month=2026-10&category=12");
   });
 });
 
