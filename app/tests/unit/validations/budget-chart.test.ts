@@ -93,6 +93,7 @@ describe("budgetChartSpan with a range that can't be shown", () => {
     expect(budgetChartSpan(params, bounds)).toEqual(refused(MONTHS));
   });
 
+  // The inside of the limits the cases above are just outside.
   it("shows the last day of the current month, and the first of the earliest", () => {
     expect(budgetChartSpan({ dateFrom: "2026-12-31" }, bounds)).toEqual(span("2026-12", "2026-12"));
     expect(budgetChartSpan({ dateTo: "2025-02-01" }, bounds)).toEqual(span("2025-02", "2025-02"));

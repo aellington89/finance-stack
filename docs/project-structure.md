@@ -146,14 +146,14 @@ finance-stack/
 │   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab (#543)
 │   │   ├── accounting/                   # Personal Accounting components
 │   │   │   ├── budget-progress-card.tsx  # Spending vs. budget: the monthly total's gauge first, then a gauge per budget, most used first, for the current or an earlier month (#543, #544, #555)
-│   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links, keeping focus across a month change (#544)
+│   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links, keeping the address's other parameters, and focus, across a month change (#544, #560)
 │   │   │   ├── budget-total-card.tsx     # Current monthly total: total, allocated, available + set/edit/stop dialogs, focus kept on its first button (#554)
 │   │   │   ├── budget-total-dialog.tsx   # Set/edit dialog for the monthly total: amount, what budgets add up to, the month it applies from (#554)
 │   │   │   ├── stop-budget-total-dialog.tsx # Stop confirmation: budgets can be any amount from this month on (#554)
 │   │   │   ├── budgets-card.tsx          # Current budgets: the budgets in force + add/edit/stop dialogs, a yearly row's monthly share while a total is set (#542, #544, #554)
 │   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
 │   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
-│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555)
+│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), budgetHref(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555, #560)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
 │   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets (2x2) + Liabilities, with per-type + icon
@@ -176,7 +176,7 @@ finance-stack/
 │   │   │   ├── coming-soon.tsx           # Placeholder body for scaffolded drill-down pages not yet built out
 │   │   │   ├── accounting-filters.tsx    # Label-less multi-select combobox filter bar for accounting page
 │   │   │   ├── accounting-kpi-card.tsx   # KPI card with change indicator for accounting metrics
-│   │   │   ├── date-range-filter.tsx     # URL-param-driven date range filter wrapper
+│   │   │   ├── date-range-filter.tsx     # URL-param-driven date range filter wrapper; its default's label, scrolling, and extra parameters are props (#560)
 │   │   │   ├── date-range-error.tsx       # Inline "Invalid date range" error state (rendered when validateDateRange rejects params)
 │   │   │   ├── net-worth-drivers-table.tsx # Expandable net worth drivers table (category → account type → account)
 │   │   │   ├── asset-performance-table.tsx # Expandable assets performance table (category → account type → account)

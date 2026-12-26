@@ -2,6 +2,9 @@ import { RANGE_COLORS } from "@/components/charts/range-colors";
 import type { BudgetPeriod } from "@/lib/validations/budget";
 import type { BudgetMonthValidation } from "@/lib/validations/budget-month";
 
+/** The Budget tab; with no `month`, it shows the current month. */
+export const BUDGET_PATH = "/dashboard/accounting/budget";
+
 /** How the Budget tab names each period (Issue #542). */
 export const PERIOD_LABELS: Record<BudgetPeriod, string> = {
   month: "Monthly",
@@ -80,6 +83,26 @@ export function sortByUrgency<T extends { category: string; actual: number; cap:
  */
 export function monthHasTurned(endsAt: number, now: number = Date.now()): boolean {
   return now >= endsAt;
+}
+
+/**
+ * The Budget tab's address with `changes` made to its current parameters
+ * (Issue #560): a string sets one, `null` removes it, and the rest are kept, so
+ * one card's control keeps what another's set. `params` isn't changed, since
+ * `useSearchParams()` gives a read-only one. It gives the address of the page
+ * shown, so a change that's still loading isn't in it.
+ */
+export function budgetHref(
+  params: URLSearchParams,
+  changes: Record<string, string | null>
+): string {
+  const next = new URLSearchParams(params.toString());
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === null) next.delete(name);
+    else next.set(name, value);
+  }
+  const qs = next.toString();
+  return qs ? `${BUDGET_PATH}?${qs}` : BUDGET_PATH;
 }
 
 /**
