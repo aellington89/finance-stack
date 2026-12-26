@@ -205,6 +205,8 @@ describe("chartSummary (#560 AC11)", () => {
     ["passed in January", "YYY", "2026-01", "January–March 2026: passed its yearly cap in January 2026."],
     ["already over in the first month shown", "YYY", "2026-10", "October–December 2026: already over its yearly cap in October 2026."],
     ["already over in its first month, after a gap", "---YY", "2026-01", "January–May 2026: already over its yearly cap in April 2026."],
+    ["already over when it starts again", "yy---Y", "2026-01", "January–June 2026: already over its yearly cap in June 2026."],
+    ["passed after it starts again", "yy--yY", "2026-01", "January–June 2026: passed its yearly cap in June 2026."],
     ["never over", "yyy", "2026-01", "January–March 2026: never over its yearly cap."],
     ["over again after a dip", "yYyY", "2026-01", "January–April 2026: passed its yearly cap in February 2026."],
   ])("says when a yearly budget passed its cap: %s", (_, pattern, from, expected) => {
@@ -262,6 +264,11 @@ describe("chartSummary (#560 AC11)", () => {
       "yearly from a month it's already over in",
       "mmmmmYY",
       "January–July 2026: over its cap in 0 of 5 months with a monthly budget; already over its yearly cap in June 2026.",
+    ],
+    [
+      "yearly again, from a month it's already over in",
+      "yymmmY",
+      "January–June 2026: over its cap in 0 of 3 months with a monthly budget; already over its yearly cap in June 2026.",
     ],
   ])("gives a budget that switched both parts, the monthly one first: %s", (_, pattern, expected) => {
     expect(chartSummary("Dining", months(pattern))).toBe(`Dining, ${expected}`);
