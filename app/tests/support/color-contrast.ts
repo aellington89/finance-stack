@@ -38,6 +38,13 @@ export function oklchToRgb([l, c, h]: Oklch): Rgb {
   return [r, g, bl];
 }
 
+/** `#rrggbb` → 8-bit sRGB. */
+export function hexToRgb(hex: string): Rgb {
+  const digits = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!digits) throw new Error(`\`${hex}\` isn't a six-digit hex color`);
+  return [parseInt(digits[1], 16), parseInt(digits[2], 16), parseInt(digits[3], 16)];
+}
+
 export function luminance(rgb: Rgb): number {
   const [r, g, b] = rgb.map((v) => {
     const s = v / 255;
