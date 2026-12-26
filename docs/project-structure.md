@@ -250,7 +250,7 @@ finance-stack/
 │   │   ├── queries/assets-drilldown.ts   # Assets drill-down queries (allocation, performance, liquidity, decomposition)
 │   │   ├── queries/asset-performance.ts  # Pure builder for the asset performance tree, unit-tested
 │   │   ├── queries/liabilities-drilldown.ts # Liabilities drill-down queries (allocation, performance, decomposition, debt service, waterfall)
-│   │   ├── queries/balance-transfers.ts  # Active balance transfers and what's left on each (request-cached); the edit page's list and picker candidates (#417, #427)
+│   │   ├── queries/balance-transfers.ts  # Active balance transfers and what's left on each (request-cached); the tracker's rows, with each card's APR and recorded interest; the edit page's list and picker candidates (#417, #427, #599)
 │   │   ├── queries/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status, and a projection that charges each of a card's balances its own rate; unit-tested (#417, #427, #599)
 │   │   ├── queries/debt-cost.ts          # getDebtPositions(): each open liability's balance, APR and credit limit on the as-of date (request-cached); getDebtCost(): what the debt costs, with each account's stated and effective APR; getCreditUtilization(): how much credit is in use (#598)
 │   │   ├── queries/debt-metrics.ts       # Pure debt cost and utilization math: debt by APR under the promo rule, weighted APR, monthly interest, APR bands, effective APR, credit in use and available; unit-tested (#598)

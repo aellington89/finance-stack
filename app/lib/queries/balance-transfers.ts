@@ -6,8 +6,10 @@ import {
   EXTERNAL_TRANSFER_TYPE,
   INTERNAL_TRANSFER_TYPE,
 } from "@/lib/constants/reference-ids";
+import { DEBT_ACCRUAL_ROLES } from "@/lib/constants/reporting-roles";
 import {
   balanceRowPerAccount,
+  categoryIdsWithRoles,
   promoActiveOn,
   valueList,
 } from "@/lib/queries/_aggregates";
@@ -19,7 +21,9 @@ import {
   type ActiveTransferRow,
   type BalancePoint,
   type BalanceTransferTrackerRow,
+  type CardInterest,
 } from "@/lib/queries/balance-transfer-payoff";
+import { termsInForceOn } from "@/lib/queries/liability-terms";
 
 // Balance transfers (Issue #417). A balance_transfers row holds only the
 // offer's end date and APR. Everything else is read from the posting it links,
@@ -196,16 +200,73 @@ export const getActiveTransferBalances = cache(
 // ── The drilldown's Balance transfers card ─────────────────────────────
 
 /**
+ * The stated APR of each card with an active transfer, and the interest
+ * recorded on it, by account id (Issue #599). A card with no APR in force has
+ * no entry; 0% is an APR. Interest is the rows whose category has an accrual
+ * role, as for the effective APR (getEffectiveAprs() in debt-cost.ts).
+ *
+ * Both are read as of the day the transfers were, not CURRENT_DATE again, so
+ * they match across midnight. The charges go back 3 months, the longest the
+ * pace window gets, and the builder applies its exact start. Nothing is read
+ * when no transfer is active.
+ */
+async function getCardInterest(
+  transfers: readonly ActiveTransfer[]
+): Promise<Map<number, CardInterest>> {
+  const cards = new Map<
+    number,
+    CardInterest & { charges: CardInterest["charges"][number][] }
+  >();
+  if (transfers.length === 0) return cards;
+
+  const asOf = sql`${transfers[0].asOf}::date`;
+  const accountIds = Array.from(new Set(transfers.map((t) => t.accountId)));
+  // The left join keeps a card with an APR and no interest, as one row of nulls.
+  const result = await db.execute<{
+    account_id: number;
+    apr: string;
+    transaction_id: number | null;
+    transaction_date: string;
+    amount: string;
+  }>(sql`
+    SELECT terms.account_id, terms.apr, t.transaction_id, t.transaction_date, t.amount
+    FROM ${termsInForceOn(asOf)} terms
+    LEFT JOIN transactions t
+      ON t.account_id = terms.account_id
+     AND t.transaction_date BETWEEN (${asOf} - INTERVAL '3 months')::date AND ${asOf}
+     AND t.transaction_category_id IN (${categoryIdsWithRoles(DEBT_ACCRUAL_ROLES)})
+    WHERE terms.account_id IN (${valueList(accountIds)})
+      AND terms.apr IS NOT NULL
+  `);
+
+  for (const row of result.rows) {
+    const card = cards.get(row.account_id) ?? { statedApr: parseFloat(row.apr), charges: [] };
+    cards.set(row.account_id, card);
+    if (row.transaction_id !== null) {
+      card.charges.push({
+        transactionId: row.transaction_id,
+        date: row.transaction_date,
+        amount: parseFloat(row.amount),
+      });
+    }
+  }
+  return cards;
+}
+
+/**
  * One tracker row per balance transfer active on the range's end date
  * (`dateTo`, or today), the as-of date the allocation tiles use. A card's rows
- * are together, in payoff order. The math lives in balance-transfer-payoff.ts.
+ * are together, in payoff order. A card with an APR in force that day is
+ * projected with it and the interest recorded on the card (Issue #599). The
+ * math lives in balance-transfer-payoff.ts.
  */
 export async function getActiveBalanceTransfers(
   dateFrom: string,
   dateTo?: string
 ): Promise<BalanceTransferTrackerRow[]> {
   const { transfers, history } = await getActiveTransferBalances(dateTo);
-  return buildBalanceTransferTracker(transfers, history, dateFrom);
+  const interest = await getCardInterest(transfers);
+  return buildBalanceTransferTracker(transfers, history, dateFrom, interest);
 }
 
 // ── The account edit page's Balance transfers section ──────────────────

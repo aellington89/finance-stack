@@ -162,6 +162,24 @@ describe("EntityCard", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
+  // Issue #599: the hint is where someone choosing a role learns what it feeds.
+  it("says what a reporting role feeds, before one is chosen", async () => {
+    const user = userEvent.setup();
+    render(
+      <EntityCard
+        {...base}
+        items={items}
+        createAction={action()}
+        roleOptions={[{ key: "debt", label: "Debt", description: "Adds to the debt." }]}
+      />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add category" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Categories with a role feed the matching totals, the effective APRs, and the balance transfer projections on the Liabilities tab."
+    );
+  });
+
   it("opens the delete dialog for the row whose bin was clicked", async () => {
     const user = userEvent.setup();
     render(<EntityCard {...base} items={items} createAction={action()} />);
