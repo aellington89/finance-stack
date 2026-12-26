@@ -125,6 +125,61 @@ export function spanPhrase(from: string, to: string): string {
   return from === to ? `in ${end}` : `from ${start} to ${end}`;
 }
 
+const isOver = (entry: BudgetChartMonth) => entry.period !== null && entry.overBy > 0;
+
+/** "over its cap in 3 of 12 months with a monthly budget", from those months. */
+function monthlySummary(monthly: readonly BudgetChartMonth[]): string {
+  const over = monthly.filter(isOver).length;
+  if (monthly.length === 1) {
+    return `${over === 1 ? "" : "not "}over its cap in its one month with a monthly budget`;
+  }
+  return `over its cap in ${over} of ${monthly.length} months with a monthly budget`;
+}
+
+const LIST = new Intl.ListFormat("en-US");
+
+/**
+ * When a yearly budget passed its cap, from its months: the first one over in
+ * each calendar year, and nothing of a year that stayed under. Its bars add up,
+ * so a count of months would count one overrun again each month. Where a year's
+ * first month here is over and isn't January, the chart can't say when it
+ * passed, only that it already had.
+ */
+function yearlySummary(yearly: readonly BudgetChartMonth[]): string {
+  const years = new Set(yearly.map(({ month }) => month.slice(0, 4)));
+  const passed = [...years].flatMap((year) => {
+    const inYear = yearly.filter(({ month }) => month.startsWith(year));
+    const first = inYear.find(isOver);
+    if (first === undefined) return [];
+    const already = first === inYear[0] && !first.month.endsWith("-01");
+    return [{ verb: already ? "already over" : "passed", month: first.month }];
+  });
+  if (passed.length === 0) return "never over its yearly cap";
+  return LIST.format(
+    passed.map(({ verb, month }, i) => {
+      const cap = i === 0 ? "its yearly cap" : "it";
+      return `${verb} ${cap} in ${formatMonthYear(`${month}-01`)}`;
+    })
+  );
+}
+
+/**
+ * The chart in one line, the monthly part first when the budget switched
+ * period: "Dining, January–December 2026: over its cap in 3 of 12 months with a
+ * monthly budget." It names the category and the span so its text changes
+ * whenever they do, since a live region announces only a change. `months` is
+ * the whole span and has at least one with a budget, as every chart does.
+ */
+export function chartSummary(category: string, months: readonly BudgetChartMonth[]): string {
+  const monthly = months.filter(({ period }) => period === "month");
+  const yearly = months.filter(({ period }) => period === "year");
+  const parts: string[] = [];
+  if (monthly.length > 0) parts.push(monthlySummary(monthly));
+  if (yearly.length > 0) parts.push(yearlySummary(yearly));
+  const span = spanLabel(months[0].month, months[months.length - 1].month);
+  return `${category}, ${span}: ${parts.join("; ")}.`;
+}
+
 /** A category as the picker lists it. */
 export interface BudgetChartOption {
   id: number;
