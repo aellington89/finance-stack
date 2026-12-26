@@ -32,3 +32,10 @@ export const formatLongDate = (dateStr: string): string =>
  */
 export const formatMonthYear = (dateStr: string): string =>
   format(parseChartDate(dateStr), "MMMM yyyy");
+
+/**
+ * The month alone — "January" — where the year is said once for a span, as in
+ * "January–December 2026" (Issue #560).
+ */
+export const formatMonthName = (dateStr: string): string =>
+  format(parseChartDate(dateStr), "MMMM");
