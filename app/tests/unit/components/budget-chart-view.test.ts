@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   budgetChartMonths,
   describeBars,
   describeMonth,
   periodSwitches,
+  readBudgetChart,
   spanLabel,
   spanPhrase,
   type BudgetChartMonth,
@@ -178,5 +179,184 @@ describe("spanLabel and spanPhrase (#560 AC9)", () => {
   ])("names %s", (_, from, to, label, phrase) => {
     expect(spanLabel(from, to)).toBe(label);
     expect(spanPhrase(from, to)).toBe(phrase);
+  });
+});
+
+describe("readBudgetChart (#560)", () => {
+  const GROCERIES = 3;
+  const HOBBIES = 20;
+  /** The form options: every category, Hobbies too, which never has a row here. */
+  const categories = [
+    { id: DINING, name: "Dining" },
+    { id: GROCERIES, name: "Groceries" },
+    { id: HOBBIES, name: "Hobbies" },
+    { id: TRAVEL, name: "Travel" },
+  ];
+  const bounds = { current: "2026-12", earliest: "2025-02" as string | null, categories };
+  const travel = (month: string, over: Partial<BudgetMonthFigures> = {}) =>
+    row(month, { transactionCategoryId: TRAVEL, category: "Travel", ...over });
+  const groceries = (month: string, over: Partial<BudgetMonthFigures> = {}) =>
+    row(month, { transactionCategoryId: GROCERIES, category: "Groceries", ...over });
+
+  const reading = (rows: BudgetMonthFigures[]) => vi.fn(async () => rows);
+  const chart = (
+    rows: BudgetMonthFigures[],
+    params: Parameters<typeof readBudgetChart>[0] = {},
+  ) => readBudgetChart(params, bounds, reading(rows));
+
+  describe("with nothing to show (AC8, AC14)", () => {
+    it("is hidden with no category budget ever set, whatever the dates", async () => {
+      const read = reading([]);
+      const none = { ...bounds, earliest: null };
+      expect(await readBudgetChart({}, none, read)).toEqual({ kind: "hidden" });
+      expect(await readBudgetChart({ dateFrom: "nope" }, none, read)).toEqual({ kind: "hidden" });
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    const RANGE = "Choose dates from February 2025 to December 2026.";
+    it.each([
+      ["a bad date", "2026-02-30", undefined, "Date must be a valid date in YYYY-MM-DD format"],
+      ["a start after its end", "2026-06-10", "2026-06-01", "Start date must be on or before the end date"],
+      ["a range in the future", "2027-01-01", "2027-02-01", RANGE],
+      ["a range before the earliest change", "2024-01-01", "2025-01-31", RANGE],
+    ])("gives the error for %s, and reads nothing", async (_, dateFrom, dateTo, message) => {
+      const read = reading([row("2026-12")]);
+      expect(await readBudgetChart({ dateFrom, dateTo }, bounds, read)).toEqual({
+        kind: "error",
+        message,
+      });
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it("names the one month it can show when there's only one", async () => {
+      const first = { ...bounds, earliest: "2026-12" };
+      expect(await readBudgetChart({ dateTo: "2026-11-30" }, first, reading([]))).toEqual({
+        kind: "error",
+        message: "Choose dates in December 2026.",
+      });
+    });
+
+    it.each([
+      ["no category", undefined],
+      ["a category", String(DINING)],
+      ["one that isn't an id", "1.5"],
+    ])("says no budget was in force in the span, with %s in the address", async (_, category) => {
+      const params = { dateFrom: "2026-04-10", dateTo: "2026-05-10", category };
+      expect(await chart([], params)).toEqual({ kind: "none", from: "2026-04", to: "2026-05" });
+    });
+  });
+
+  it.each([
+    ["the last 12 months with no range", {}, "2026-01", "2026-12"],
+    ["a range's whole months", { dateFrom: "2025-11-20", dateTo: "2026-03-02" }, "2025-11", "2026-03"],
+  ])("reads %s, once", async (_, params, from, to) => {
+    const read = reading([row(from)]);
+    expect(await readBudgetChart(params, bounds, read)).toMatchObject({ kind: "figures", from, to });
+    expect(read.mock.calls).toEqual([[from, to]]);
+  });
+
+  it("lists every category with a budget in any month of the span, once, by name (AC1)", async () => {
+    const rows = [travel("2026-01"), groceries("2026-11"), row("2026-11"), row("2026-12")];
+    expect(await chart(rows)).toMatchObject({
+      options: [
+        { id: DINING, name: "Dining" },
+        { id: GROCERIES, name: "Groceries" },
+        { id: TRAVEL, name: "Travel" },
+      ],
+    });
+  });
+
+  describe("with no category chosen (AC1)", () => {
+    it.each([
+      [
+        "the most of its cap used, not the most spent",
+        [row("2026-12", { actual: 300 }), travel("2026-12", { cap: 5000, actual: 900 })],
+        DINING,
+      ],
+      [
+        "the first by name in a tie",
+        [travel("2026-12", { actual: 300 }), row("2026-12", { actual: 300 })],
+        DINING,
+      ],
+      [
+        "the most used in the latest month, not in an earlier one",
+        [row("2026-11", { actual: 900 }), row("2026-12"), travel("2026-12", { actual: 10 })],
+        TRAVEL,
+      ],
+      [
+        "the most used in the latest month with a budget, when the last has none",
+        [row("2026-08", { actual: 900 }), row("2026-09"), travel("2026-09", { actual: 10 })],
+        TRAVEL,
+      ],
+    ])("starts on %s", async (_, rows, selected) => {
+      expect(await chart(rows)).toMatchObject({ kind: "figures", selected });
+    });
+  });
+
+  describe("with a category in the address (AC9)", () => {
+    const span = { dateFrom: "2026-10-01", dateTo: "2026-12-31" };
+    // Dining is the default: it's the only one with spending in November, the
+    // latest month with a budget.
+    const rows = [
+      row("2026-10"),
+      travel("2026-10", { actual: 672.4 }),
+      row("2026-11", { actual: 10 }),
+      travel("2026-11"),
+    ];
+    const options = [
+      { id: DINING, name: "Dining" },
+      { id: TRAVEL, name: "Travel" },
+    ];
+
+    it.each([
+      ["a listed one", String(TRAVEL)],
+      ["the first of several", [String(TRAVEL), String(DINING)]],
+    ])("charts %s through the span's end, gaps included", async (_, category) => {
+      expect(await chart(rows, { ...span, category })).toEqual({
+        kind: "figures",
+        from: "2026-10",
+        to: "2026-12",
+        options,
+        selected: TRAVEL,
+        months: [
+          { month: "2026-10", period: "month", spent: 672.4, cap: 600, overBy: 72.4 },
+          { month: "2026-11", period: "month", spent: 0, cap: 600, overBy: 0 },
+          gap("2026-12"),
+        ],
+      });
+    });
+
+    it.each([
+      ["an empty one", ""],
+      ["an empty first one", ["", String(TRAVEL)]],
+    ])("reads %s as none chosen", async (_, category) => {
+      expect(await chart(rows, { ...span, category })).toMatchObject({
+        kind: "figures",
+        selected: DINING,
+      });
+    });
+
+    it.each([
+      ["one with no budget in the span, by name", String(HOBBIES), "Hobbies"],
+      ["a deleted one, with no name", "999", null],
+      ["a number that isn't an id", "1.5", null],
+      ["text", "dining", null],
+    ])("never charts another category for %s", async (_, category, name) => {
+      expect(await chart(rows, { ...span, category })).toEqual({
+        kind: "unlisted",
+        from: "2026-10",
+        to: "2026-12",
+        options,
+        name,
+      });
+    });
+  });
+
+  it("doesn't change with the month the gauges show (AC13)", async () => {
+    const rows = [row("2026-09", { actual: 900 }), row("2026-12"), travel("2026-12", { actual: 10 })];
+    const state = await chart(rows);
+    expect(state).toMatchObject({ kind: "figures", selected: TRAVEL });
+    expect(await chart(rows, { month: "2026-09" })).toEqual(state);
+    expect(await chart(rows, { month: "nope" })).toEqual(state);
   });
 });

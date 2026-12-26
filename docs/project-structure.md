@@ -153,7 +153,7 @@ finance-stack/
 │   │   │   ├── budgets-card.tsx          # Current budgets: the budgets in force + add/edit/stop dialogs, a yearly row's monthly share while a total is set (#542, #544, #554)
 │   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
 │   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
-│   │   │   ├── budget-chart-view.ts      # The month-by-month chart's logic: a category's months with gaps, period switches, and the words for a month, the bars and the span; unit-tested (#560)
+│   │   │   ├── budget-chart-view.ts      # The month-by-month chart's logic: readBudgetChart() for what the card shows, a category's months with gaps, period switches, and the words for a month, the bars and the span; unit-tested (#560)
 │   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), budgetHref(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555, #560)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse

@@ -1,9 +1,11 @@
-import { PERIOD_LABELS, budgetStatus } from "@/components/accounting/budget-view";
+import { PERIOD_LABELS, budgetStatus, sortByUrgency } from "@/components/accounting/budget-view";
 import { formatMonthName, formatMonthYear } from "@/lib/format/dates";
 import { formatCurrency } from "@/lib/format/financial";
 import type { BudgetMonthFigures } from "@/lib/queries/budgets";
 import { BUDGET_PERIODS, type BudgetPeriod } from "@/lib/validations/budget";
+import { budgetChartSpan } from "@/lib/validations/budget-chart";
 import { shiftMonth } from "@/lib/validations/budget-month";
+import { parseEntityId } from "@/lib/validations/id";
 
 /**
  * The logic behind the Budget tab's month-by-month chart (Issue #560), with no
@@ -121,4 +123,86 @@ export function spanLabel(from: string, to: string): string {
 export function spanPhrase(from: string, to: string): string {
   const [start, end] = spanEnds(from, to);
   return from === to ? `in ${end}` : `from ${start} to ${end}`;
+}
+
+/** A category as the picker lists it. */
+export interface BudgetChartOption {
+  id: number;
+  name: string;
+}
+
+/** What the **Month by month** card shows. `from` and `to` are the span's ends. */
+export type BudgetChartState =
+  /** No category budget was ever set, so there's no card. */
+  | { kind: "hidden" }
+  /** The date range can't be shown; `message` says why. */
+  | { kind: "error"; message: string }
+  /** No budget was in force in the span. */
+  | { kind: "none"; from: string; to: string }
+  /** The address names a category `options` doesn't; `name` is `null` when it isn't one at all. */
+  | {
+      kind: "unlisted";
+      from: string;
+      to: string;
+      options: BudgetChartOption[];
+      name: string | null;
+    }
+  | {
+      kind: "figures";
+      from: string;
+      to: string;
+      options: BudgetChartOption[];
+      selected: number;
+      months: BudgetChartMonth[];
+    };
+
+/**
+ * What the card shows, from the tab's raw search parameters: `dateFrom` and
+ * `dateTo` give the span (`budgetChartSpan()`), and `category` one of the
+ * categories with a budget in it. With none chosen, or an empty one, it's the
+ * most used budget in the span's latest month that has any. One that isn't
+ * listed gets its own state, never another category's chart.
+ *
+ * `earliest` is `getEarliestBudgetMonths()`'s `categories`, and `categories` is
+ * every category, to name one that isn't listed. `read` is `getBudgetMonths()`,
+ * passed in so this is testable without a database, and isn't called when there
+ * are no months to read. The options come from its rows, so the picker and the
+ * chart can't disagree.
+ */
+export async function readBudgetChart(
+  params: Record<string, string | string[] | undefined>,
+  {
+    current,
+    earliest,
+    categories,
+  }: { current: string; earliest: string | null; categories: readonly BudgetChartOption[] },
+  read: (from: string, to: string) => Promise<BudgetMonthFigures[]>
+): Promise<BudgetChartState> {
+  if (earliest === null) return { kind: "hidden" };
+  const span = budgetChartSpan(params, { current, earliest });
+  if (!span.ok) return { kind: "error", message: span.error };
+  const { from, to } = span;
+
+  const rows = await read(from, to);
+  // The rows come by month, so the last one is in the latest month with a budget.
+  const latest = rows.at(-1)?.month;
+  if (latest === undefined) return { kind: "none", from, to };
+
+  const names = new Map(rows.map((r) => [r.transactionCategoryId, r.category]));
+  const options = [...names]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const { category } = params;
+  const chosen = (Array.isArray(category) ? category[0] : category) || undefined;
+  const selected =
+    chosen === undefined
+      ? sortByUrgency(rows.filter((r) => r.month === latest))[0].transactionCategoryId
+      : parseEntityId(chosen);
+  if (selected === null || !names.has(selected)) {
+    const name = categories.find((c) => c.id === selected)?.name ?? null;
+    return { kind: "unlisted", from, to, options, name };
+  }
+  const months = budgetChartMonths(rows, selected, from, to);
+  return { kind: "figures", from, to, options, selected, months };
 }
