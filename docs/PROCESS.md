@@ -63,12 +63,23 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       no criterion names, such as no end date: #598's spec listed them by criterion and planned
       three parts at 330, 375 and 350, and each shipped as two PRs, at 673, 672 and 521 lines a
       pair. Once each part's cases were listed that way, all nine parts landed within about 75
-      lines of their estimates, the largest at 397.
+      lines of their estimates, the largest at 397. Count a case in the part whose code it calls,
+      not the part that delivers its criterion: #599's first draft didn't, and its two parts, at
+      380 and 360, became four, which shipped 193, 321, 96 and 306.
 - [ ] The definition of a rate, ratio, or average says what it gives when there's little to divide
       by, and takes both sides from the same rows. #598's effective APR read 36,500% for a card
       paid off on the range's first day and then charged $15 of leftover interest, and double when
       some of the interest was dated before the account opened, where it has no balances. Its spec
       had only a minimum number of days, and review found both once the read was built (PR #646).
+- [ ] A figure worked out from others adds up on screen: every amount that goes into it is shown
+      beside it. #599's first spec counted a card's recorded interest in the shortfall and showed
+      only the pace, so a row read $354.85 needed, a $300.00 pace, and $30.03 short. Design review
+      asked for the line that shows the interest.
+- [ ] New text on screen doesn't use the name of something else in the app (a reporting role, a
+      status, a tab): search for its words. #599's spec called its line "interest paid", which is
+      also a debt role, and that role doesn't count toward the line. The wording came from a design
+      review, and code review found the clash only on the last PR, once the card, the guide, and
+      the changelog all said it (PR #667).
 - [ ] A bug caused by how a library behaves lists every place the behavior reaches, found from what
       triggers it (every form with an `action`), not from how the first place is written. #614's
       fields used `defaultValue`, and a search for that misses New Transaction's description, which
@@ -120,7 +131,8 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       upload images, so upload them with Claude in Chrome from the issue's comment box, without
       posting the comment, and put the URLs in the body before `gh pr create`. The session that
       took them uploads them: a later one can't reach its files, and had to retake all eight for
-      PR #659. If Chrome isn't connected, say so when handing over, before the PR opens.
+      PR #659. If Chrome isn't connected, a `claude --chrome` session on the same machine can
+      retake and upload them (PR #667). Otherwise say so when handing over, before the PR opens.
 
 ## Code review additions
 
@@ -155,6 +167,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   yearly cap from March, with January spending. While every fixture starts on the window's
   first day, a window that starts at the row's own date passes too (`budgets.test.ts`, PR #557).
   To check a case like this, change the boundary in the code and see which test fails.
+- A filter or a threshold is tested with what's just outside it, and checked by loosening it, not
+  only by removing it. Both PRs here had broken each rule in turn, and review still found a gap in
+  each: #599's interest read, whose only other charge had no role, passed all 41 tests with all
+  four debt roles counted (`balance-transfers.test.ts`, PR #667), and its half-cent threshold,
+  tested only with a credit, passed all 99 at `> 1` (`balance-transfer-payoff.test.ts`, PR #665).
 - A page's choice among reads (by a search parameter, say) sits in a pure helper with unit
   tests, not inline in `page.tsx`: no test renders a page, so swapping its branches passes
   (`readBudgetFigures()` and `budgetHistoryBounds()` in `budget-view.ts`, PR #566, Issue #555).
