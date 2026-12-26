@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseBudgetMonth } from "@/lib/validations/budget-month";
+import { parseBudgetMonth, shiftMonth } from "@/lib/validations/budget-month";
 
 // Issues #544 and #555: the Budget tab's `month` search parameter. The bounds
 // are the month getBudgetMonth() read and the month of the earliest change to
@@ -73,5 +73,25 @@ describe("parseBudgetMonth (AC5)", () => {
       ok: false,
       error: "Choose a month from January 2025 to January 2026.",
     });
+  });
+});
+
+// Issue #544: the month controls' ‹ and › targets, worked on the string.
+describe("shiftMonth", () => {
+  it("moves a month either way within a year", () => {
+    expect(shiftMonth("2026-05", 1)).toBe("2026-06");
+    expect(shiftMonth("2026-05", -1)).toBe("2026-04");
+    expect(shiftMonth("2026-09", 1)).toBe("2026-10");
+  });
+
+  it("turns the year at both ends", () => {
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+  });
+
+  it("moves a whole year, and nowhere for 0", () => {
+    expect(shiftMonth("2026-03", 12)).toBe("2027-03");
+    expect(shiftMonth("2026-03", -12)).toBe("2025-03");
+    expect(shiftMonth("2026-03", 0)).toBe("2026-03");
   });
 });
