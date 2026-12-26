@@ -7,6 +7,7 @@ import {
 } from "@/components/dashboard/utilization-bands";
 import {
   contrast,
+  hexToRgb,
   oklchToRgb,
   themeBlock,
   token,
@@ -50,10 +51,10 @@ describe("UTILIZATION_BANDS", () => {
 /** A `--utilization-*` token, which `.dark` declares only where it differs. */
 function utilizationToken(selector: string, name: string): Rgb {
   const declared = (block: string) =>
-    new RegExp(`--${name}:\\s*#([0-9a-f]{6});`).exec(block)?.[1];
+    new RegExp(`--${name}:\\s*(#[0-9a-f]{6});`).exec(block)?.[1];
   const hex = declared(themeBlock(selector)) ?? declared(themeBlock(":root"));
   if (!hex) throw new Error(`globals.css has no six-digit hex --${name}`);
-  return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as unknown as Rgb;
+  return hexToRgb(hex);
 }
 
 /** The token a band's color names, so one globals.css doesn't have throws. */

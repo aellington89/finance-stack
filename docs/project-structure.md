@@ -142,8 +142,9 @@ finance-stack/
 │   │   │   ├── waterfall-bars.ts         # The net worth waterfall's bars, unit-tested
 │   │   │   ├── debt-waterfall-bars.ts    # The debt waterfall's bars, unit-tested
 │   │   │   ├── waterfall-axis.ts         # The y-axis both waterfall charts share (#251)
+│   │   │   ├── budget-cap-line.ts        # The month-by-month budget chart's colors, cap line path, and the side a period switch's label goes on; unit-tested (#560)
 │   │   │   ├── gauge-badge.tsx           # Custom SVG semicircular gauge with range segments; long titles truncate (#543)
-│   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab (#543)
+│   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab, and the budget chart's bar color (#543, #560)
 │   │   ├── accounting/                   # Personal Accounting components
 │   │   │   ├── budget-progress-card.tsx  # Spending vs. budget: the monthly total's gauge first, then a gauge per budget, most used first, for the current or an earlier month (#543, #544, #555)
 │   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links, keeping the address's other parameters, and focus, across a month change (#544, #560)
@@ -153,7 +154,7 @@ finance-stack/
 │   │   │   ├── budgets-card.tsx          # Current budgets: the budgets in force + add/edit/stop dialogs, a yearly row's monthly share while a total is set (#542, #544, #554)
 │   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
 │   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
-│   │   │   ├── budget-chart-view.ts      # The month-by-month chart's logic: readBudgetChart() for what the card shows, a category's months with gaps, period switches, and the words for a month, the bars and the span; unit-tested (#560)
+│   │   │   ├── budget-chart-view.ts      # The month-by-month chart's logic: readBudgetChart() for what the card shows, a category's months with gaps, period switches, chartSummary() for the line that sums it up, and the words for a month, the bars and the span; unit-tested (#560)
 │   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), budgetHref(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555, #560)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
@@ -300,7 +301,7 @@ finance-stack/
 │   │   ├── jsdom/                        # The jsdom project's setup file, and helpers that type before hydration (#296, #614, #625)
 │   │   ├── support/                      # Helpers shared across test files
 │   │   │   ├── assert-test-database.ts   #   The "never run this against Finances" guard, for the integration suite and e2e/ (#141)
-│   │   │   └── color-contrast.ts         #   Theme tokens read from globals.css and their WCAG contrast ratio, for the unit tests (#362, #657)
+│   │   │   └── color-contrast.ts         #   Theme tokens read from globals.css and their WCAG contrast ratio, for the unit tests (#362, #657, #560)
 │   │   └── integration/                  # Integration tests (requires Finances_Test DB)
 │   │       ├── setup.ts                  #   Global setup — asserts test DB URL
 │   │       ├── vitest-setup.ts           #   Per-test setup/teardown (mocks @/auth with a signed-in session, resets rate-limit counters)

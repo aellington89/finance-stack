@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   budgetChartMonths,
+  chartSummary,
   describeBars,
   describeMonth,
   periodSwitches,
@@ -11,6 +12,7 @@ import {
 } from "@/components/accounting/budget-chart-view";
 import type { BudgetMonthFigures } from "@/lib/queries/budgets";
 import type { BudgetPeriod } from "@/lib/validations/budget";
+import { shiftMonth } from "@/lib/validations/budget-month";
 
 // Issue #560: the Budget tab's month-by-month chart, before anything is drawn.
 
@@ -40,13 +42,17 @@ const gap = (month: string): BudgetChartMonth => ({
 const monthOf = (actual: number, cap: number) =>
   budgetChartMonths([row("2026-12", { actual, cap })], DINING, "2026-12", "2026-12")[0];
 
-/** Months from January 2026 on: "m" monthly, "y" yearly, "-" no budget. */
-const months = (pattern: string): BudgetChartMonth[] =>
+/**
+ * One month per letter from `from` on: "m" monthly, "y" yearly, "-" no budget,
+ * and a capital for a month over its cap, by a cent: the least that counts.
+ */
+const months = (pattern: string, from = "2026-01"): BudgetChartMonth[] =>
   [...pattern].map((c, i) => {
-    const month = `2026-${String(i + 1).padStart(2, "0")}`;
+    const month = shiftMonth(from, i);
     if (c === "-") return gap(month);
-    const period: BudgetPeriod = c === "m" ? "month" : "year";
-    return { month, period, spent: 0, cap: 600, overBy: 0 };
+    const period: BudgetPeriod = c.toLowerCase() === "m" ? "month" : "year";
+    const overBy = c === c.toUpperCase() ? 0.01 : 0;
+    return { month, period, spent: 600 + overBy, cap: 600, overBy };
   });
 
 describe("budgetChartMonths (#560 AC2, AC3, AC4)", () => {
@@ -179,6 +185,93 @@ describe("spanLabel and spanPhrase (#560 AC9)", () => {
   ])("names %s", (_, from, to, label, phrase) => {
     expect(spanLabel(from, to)).toBe(label);
     expect(spanPhrase(from, to)).toBe(phrase);
+  });
+});
+
+describe("chartSummary (#560 AC11)", () => {
+  // Every case asserts the whole line, which starts with the category and the span.
+  it.each([
+    ["none over", "mmmmmmmmmmmm", "January–December 2026: over its cap in 0 of 12 months with a monthly budget."],
+    ["some over", "mMmmMmmmmmmM", "January–December 2026: over its cap in 3 of 12 months with a monthly budget."],
+    ["gaps, which don't count", "--Mm-m", "January–June 2026: over its cap in 1 of 3 months with a monthly budget."],
+    ["a lone month over", "M", "January 2026: over its cap in its one month with a monthly budget."],
+    ["a lone month not over", "-m-", "January–March 2026: not over its cap in its one month with a monthly budget."],
+  ])("counts a monthly budget's months over: %s", (_, pattern, expected) => {
+    expect(chartSummary("Dining", months(pattern))).toBe(`Dining, ${expected}`);
+  });
+
+  it.each([
+    ["passed mid-year", "yyyyyyyyYYYY", "2026-01", "January–December 2026: passed its yearly cap in September 2026."],
+    ["passed in January", "YYY", "2026-01", "January–March 2026: passed its yearly cap in January 2026."],
+    ["already over in the first month shown", "YYY", "2026-10", "October–December 2026: already over its yearly cap in October 2026."],
+    ["already over in its first month, after a gap", "---YY", "2026-01", "January–May 2026: already over its yearly cap in April 2026."],
+    ["already over when it starts again", "yy---Y", "2026-01", "January–June 2026: already over its yearly cap in June 2026."],
+    ["passed after it starts again", "yy--yY", "2026-01", "January–June 2026: passed its yearly cap in June 2026."],
+    ["never over", "yyy", "2026-01", "January–March 2026: never over its yearly cap."],
+    ["over again after a dip", "yYyY", "2026-01", "January–April 2026: passed its yearly cap in February 2026."],
+  ])("says when a yearly budget passed its cap: %s", (_, pattern, from, expected) => {
+    expect(chartSummary("Travel", months(pattern, from))).toBe(`Travel, ${expected}`);
+  });
+
+  it.each([
+    [
+      "both of two",
+      "YYyyyyyyyyYY",
+      "2025-11",
+      "November 2025–October 2026: already over its yearly cap in November 2025 and passed it in September 2026.",
+    ],
+    [
+      "only the first",
+      "yyyyyYYYYyyy",
+      "2026-04",
+      "April 2026–March 2027: passed its yearly cap in September 2026.",
+    ],
+    [
+      "only the second",
+      "yyyyY",
+      "2025-11",
+      "November 2025–March 2026: passed its yearly cap in March 2026.",
+    ],
+    ["neither", "yyyy", "2025-11", "November 2025–February 2026: never over its yearly cap."],
+    [
+      "a second already over",
+      "yY--YY",
+      "2025-11",
+      "November 2025–April 2026: passed its yearly cap in December 2025 and already over it in March 2026.",
+    ],
+    [
+      "all of three",
+      `yyyy${"Y".repeat(8)}${"y".repeat(7)}${"Y".repeat(5)}${"y".repeat(8)}${"Y".repeat(4)}`,
+      "2024-01",
+      "January 2024–December 2026: passed its yearly cap in May 2024, passed it in August 2025, and passed it in September 2026.",
+    ],
+  ])("names only the years that went over: %s", (_, pattern, from, expected) => {
+    expect(chartSummary("Travel", months(pattern, from))).toBe(`Travel, ${expected}`);
+  });
+
+  it.each([
+    [
+      "monthly first",
+      "mmMmmyyyYYYY",
+      "January–December 2026: over its cap in 1 of 5 months with a monthly budget; passed its yearly cap in September 2026.",
+    ],
+    [
+      "yearly first",
+      "yYmM",
+      "January–April 2026: over its cap in 1 of 2 months with a monthly budget; passed its yearly cap in February 2026.",
+    ],
+    [
+      "yearly from a month it's already over in",
+      "mmmmmYY",
+      "January–July 2026: over its cap in 0 of 5 months with a monthly budget; already over its yearly cap in June 2026.",
+    ],
+    [
+      "yearly again, from a month it's already over in",
+      "yymmmY",
+      "January–June 2026: over its cap in 0 of 3 months with a monthly budget; already over its yearly cap in June 2026.",
+    ],
+  ])("gives a budget that switched both parts, the monthly one first: %s", (_, pattern, expected) => {
+    expect(chartSummary("Dining", months(pattern))).toBe(`Dining, ${expected}`);
   });
 });
 
