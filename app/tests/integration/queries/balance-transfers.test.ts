@@ -36,7 +36,9 @@ const TYPE_CHECKING = 2; // Current Asset
 const TYPE_CREDIT_CARD = 15; // Current Liability
 const INTERNAL_TRANSFER = 1;
 const EXPENSE = 2;
-// Guaranteed by vitest-setup.ts, with the "Debt — interest accrued" role.
+// Guaranteed by vitest-setup.ts, with the "Debt — interest paid" and
+// "Debt — interest accrued" roles.
+const INTEREST_PAID = 13;
 const INTEREST_ACCRUED = 14;
 
 const POSTING_DATE = "2020-03-01";
@@ -474,7 +476,13 @@ describe("getActiveBalanceTransfers with the card's APR", () => {
 
   it("adds the interest recorded on each card to its own pace, and no other charge", async () => {
     const s = await withPurchases();
-    await addCharges(s.card, ["2020-12-20", "-75.00", INTEREST_ACCRUED]);
+    await addCharges(
+      s.card,
+      ["2020-12-20", "-75.00", INTEREST_ACCRUED],
+      // Another debt role, and a payment that cancels it, so the balance stays put.
+      ["2020-12-20", "-40.00", INTEREST_PAID],
+      ["2020-12-20", "40.00", s.category]
+    );
     await setTerms(s.card, ["2020-01-10", "24.990"]);
     // A second promo card: $1,000 on Oct 15, on top of the $700 it owed.
     const second = await insertTx({
