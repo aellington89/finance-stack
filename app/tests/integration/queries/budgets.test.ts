@@ -8,6 +8,7 @@ import {
   budgetTotalProgressOn,
   capsInForceOn,
   getBudgetMonth,
+  getBudgetMonths,
   getBudgetProgress,
   getBudgetProgressThrough,
   getBudgets,
@@ -17,6 +18,7 @@ import {
   lockBudgets,
   monthlyShare,
   totalInForceOn,
+  type BudgetMonthFigures,
   type BudgetProgress,
 } from "@/lib/queries/budgets";
 import {
@@ -692,6 +694,203 @@ describe("getBudgetProgressThrough() (AC2, AC3, AC4)", () => {
     expect(await progressThrough("2020-04", [category])).toEqual([]);
     expect(await progressThrough("2020-06", [category])).toEqual([
       expect.objectContaining({ cap: 450.5, actual: 0 }),
+    ]);
+  });
+});
+
+// Issue #560: the same reading for every month of a span, in one query, for the
+// chart of a budget month by month.
+
+/** getBudgetMonths() for a span, cut to these categories, in the order it gives. */
+async function monthsOf(from: string, to: string, categoryIds: number[]): Promise<BudgetMonthFigures[]> {
+  const rows = await getBudgetMonths(from, to);
+  return rows.filter((r) => categoryIds.includes(r.transactionCategoryId));
+}
+
+/** Each row as "2020-02 month 600: 30", for a case about one category. */
+const figures = (rows: BudgetMonthFigures[]) =>
+  rows.map((r) => `${r.month} ${r.period} ${r.cap}: ${r.actual}`);
+
+describe("getBudgetMonths() (#560 AC2)", () => {
+  it("counts a monthly budget's month and a yearly budget's year to date, to each month's edges", async () => {
+    const account = await createAccount();
+    const monthly = await createCategory("Budget Months Test Monthly");
+    const yearly = await createCategory("Budget Months Test Yearly");
+    await insertCap(monthly, set("2020-01-01", "month", "600.00"));
+    await insertCap(yearly, set("2020-01-01", "year", "7200.00"));
+    for (const category of [monthly, yearly]) {
+      await insertTxn(account, category, "2020-01-31", "-1.00");
+      await insertTxn(account, category, "2020-02-01", "-10.00");
+      await insertTxn(account, category, "2020-02-29", "-20.00");
+      await insertTxn(account, category, "2020-03-01", "-100.00");
+      await insertTxn(account, category, "2020-03-31", "-200.00");
+      await insertTxn(account, category, "2020-04-01", "-1000.00");
+    }
+
+    const row = { transactionCategoryId: monthly, category: "Budget Months Test Monthly", period: "month", cap: 600 };
+    expect(await monthsOf("2020-01", "2020-03", [monthly])).toEqual([
+      { ...row, month: "2020-01", actual: 1 },
+      { ...row, month: "2020-02", actual: 30 },
+      { ...row, month: "2020-03", actual: 300 },
+    ]);
+    expect(figures(await monthsOf("2020-01", "2020-03", [yearly]))).toEqual([
+      "2020-01 year 7200: 1",
+      "2020-02 year 7200: 31",
+      "2020-03 year 7200: 331",
+    ]);
+  });
+
+  it("starts a yearly budget over in January, and leaves out a transaction dated later in the year", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "year", "7200.00"));
+    await insertTxn(account, category, "2020-11-30", "-100.00");
+    await insertTxn(account, category, "2020-12-31", "-200.00");
+    await insertTxn(account, category, "2021-01-01", "-5.00");
+    await insertTxn(account, category, "2021-06-15", "-1000.00");
+
+    expect(figures(await monthsOf("2020-11", "2021-02", [category]))).toEqual([
+      "2020-11 year 7200: 100",
+      "2020-12 year 7200: 300",
+      "2021-01 year 7200: 5",
+      "2021-02 year 7200: 5",
+    ]);
+  });
+
+  it("counts January's spending for a yearly cap that started in March", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-03-01", "year", "7200.00"));
+    await insertTxn(account, category, "2019-12-31", "-1000.00");
+    await insertTxn(account, category, "2020-01-15", "-100.00");
+    await insertTxn(account, category, "2020-03-02", "-200.00");
+
+    // Nor is there a row before the budget existed.
+    expect(figures(await monthsOf("2020-01", "2020-04", [category]))).toEqual([
+      "2020-03 year 7200: 300",
+      "2020-04 year 7200: 300",
+    ]);
+  });
+
+  it("counts Expense minus Refund in the budget's own category, and no other type", async () => {
+    const account = await createAccount();
+    const category = await createCategory("Budget Months Test Budgeted");
+    const other = await createCategory("Budget Months Test Other");
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertTxn(account, category, "2020-03-02", "-100.25");
+    await insertTxn(account, category, "2020-03-10", "30.00", REFUND_TYPE.id);
+    await insertTxn(account, category, "2020-03-12", "-1000.00", WORK_EXPENSE_TYPE.id);
+    await insertTxn(account, category, "2020-03-13", "-1000.00", INTERNAL_TRANSFER_TYPE.id);
+    await insertTxn(account, category, "2020-03-14", "1000.00", INCOME_TYPE.id);
+    await insertTxn(account, other, "2020-03-15", "-1000.00");
+
+    expect(figures(await monthsOf("2020-03", "2020-03", [category, other]))).toEqual([
+      "2020-03 month 600: 70.25",
+    ]);
+  });
+
+  it("goes negative when refunds exceed spending, and gives 0 for a month with nothing spent", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertTxn(account, category, "2020-03-02", "20.00", REFUND_TYPE.id);
+
+    expect(figures(await monthsOf("2020-02", "2020-03", [category]))).toEqual([
+      "2020-02 month 600: 0",
+      "2020-03 month 600: -20",
+    ]);
+  });
+
+  it("takes each month's own cap through a change, a stop and a restart, with no row while stopped", async () => {
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertCap(category, set("2020-03-01", "month", "650.50"));
+    await insertCap(category, stop("2020-04-01"));
+    await insertCap(category, set("2020-06-01", "month", "500.00"));
+
+    expect(figures(await monthsOf("2020-02", "2020-07", [category]))).toEqual([
+      "2020-02 month 600: 0",
+      "2020-03 month 650.5: 0",
+      "2020-06 month 500: 0",
+      "2020-07 month 500: 0",
+    ]);
+  });
+
+  it("keeps each month on its own period's window when a monthly budget turns yearly", async () => {
+    const account = await createAccount();
+    const category = await createCategory();
+    await insertCap(category, set("2020-01-01", "month", "600.00"));
+    await insertCap(category, set("2020-03-01", "year", "7200.00"));
+    await insertTxn(account, category, "2020-01-15", "-100.00");
+    await insertTxn(account, category, "2020-02-15", "-20.00");
+    await insertTxn(account, category, "2020-03-15", "-3.00");
+
+    expect(figures(await monthsOf("2020-01", "2020-03", [category]))).toEqual([
+      "2020-01 month 600: 100",
+      "2020-02 month 600: 20",
+      "2020-03 year 7200: 123",
+    ]);
+  });
+
+  it("agrees with getBudgetProgressThrough() in every month", async () => {
+    const account = await createAccount();
+    const monthly = await createCategory("Budget Months Test Monthly");
+    const yearly = await createCategory("Budget Months Test Yearly");
+    const switched = await createCategory("Budget Months Test Switched");
+    const mine = [monthly, yearly, switched];
+    await insertCap(monthly, set("2019-11-01", "month", "600.00"));
+    await insertCap(monthly, stop("2020-02-01"));
+    await insertCap(yearly, set("2019-12-01", "year", "7200.00"));
+    await insertCap(switched, set("2019-11-01", "year", "900.00"));
+    await insertCap(switched, set("2020-01-01", "month", "75.00"));
+    for (const category of mine) {
+      for (const [i, date] of ["2019-10-31", "2019-11-01", "2019-12-31", "2020-01-01", "2020-02-29"].entries()) {
+        await insertTxn(account, category, date, `-${10 ** i}.00`);
+      }
+    }
+
+    const rows = await monthsOf("2019-11", "2020-02", mine);
+    // monthly has 3 months, yearly 3, switched 4.
+    expect(rows).toHaveLength(10);
+    for (const month of ["2019-11", "2019-12", "2020-01", "2020-02"]) {
+      const inMonth = rows
+        .filter((r) => r.month === month)
+        .sort((a, b) => a.transactionCategoryId - b.transactionCategoryId);
+      expect(inMonth).toEqual((await progressThrough(month, mine)).map((r) => ({ month, ...r })));
+    }
+  });
+
+  it("gives the rows by month, then category name", async () => {
+    const zulu = await createCategory("Budget Months Test Zulu");
+    const alpha = await createCategory("Budget Months Test Alpha");
+    for (const category of [zulu, alpha]) {
+      await insertCap(category, set("2019-12-01", "month", "600.00"));
+    }
+
+    const rows = await monthsOf("2019-12", "2020-01", [zulu, alpha]);
+    expect(rows.map((r) => [r.month, r.transactionCategoryId])).toEqual([
+      ["2019-12", alpha],
+      ["2019-12", zulu],
+      ["2020-01", alpha],
+      ["2020-01", zulu],
+    ]);
+  });
+
+  it("keeps the last month in a time zone whose clocks skip a month's first midnight", async () => {
+    // Paraguay's went from 00:00 to 01:00 on 2017-10-01.
+    const category = await createCategory();
+    await insertCap(category, set("2017-08-01", "month", "600.00"));
+
+    const rows = await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL TIME ZONE 'America/Asuncion'`);
+      return getBudgetMonths("2017-08", "2017-12", tx);
+    });
+    expect(rows.filter((r) => r.transactionCategoryId === category).map((r) => r.month)).toEqual([
+      "2017-08",
+      "2017-09",
+      "2017-10",
+      "2017-11",
+      "2017-12",
     ]);
   });
 });

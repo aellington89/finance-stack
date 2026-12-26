@@ -62,8 +62,9 @@ export function monthlyShare(alias: string): SQL {
  * Spending (Issue #543): Expense transactions minus Refund ones, each taken as
  * a magnitude as the Expenses KPI takes them (`sumAmountByType()`), 0 with
  * none. This is the only place that rule is written: the category gauges
- * (`budgetProgressOn()`) and the monthly total's (`budgetTotalProgressOn()`,
- * Issue #555) both read it, so they count the same transactions.
+ * (`budgetProgressOn()`), the month-by-month chart (`getBudgetMonths()`, Issue
+ * #560) and the monthly total's gauge (`budgetTotalProgressOn()`, Issue #555)
+ * all read it, so they count the same transactions.
  *
  * `alias` names a `transactions` row. Any other type gives `NULL`, which `SUM`
  * skips, so a caller's filter on the two types is only an index aid. An
@@ -74,6 +75,33 @@ export function netSpending(alias: string): SQL {
   return sql`COALESCE(SUM(CASE ${t}.transaction_type_id
                             WHEN ${EXPENSE_TYPE.id} THEN ABS(${t}.amount)
                             WHEN ${REFUND_TYPE.id} THEN -ABS(${t}.amount) END), 0)`;
+}
+
+/**
+ * Whether a transaction is dated in a budget's window (Issues #543, #560): the
+ * period holding `asOf`, the calendar month for a monthly budget and the
+ * calendar year for a yearly one. This is the only place that rule is written:
+ * the gauges (`budgetProgressOn()`) and the month-by-month chart
+ * (`getBudgetMonths()`) both read it.
+ *
+ * `before`, when given, is an exclusive end: a transaction then counts only
+ * when it's also dated before it. Passing the next month's first day gives a
+ * yearly budget its year to date; a monthly one's window ends there anyway.
+ *
+ * `transaction` names a `transactions` row, and `budget` a `capsInForceOn()`
+ * one: its `period` is `month` or `year`, both a `date_trunc` unit and an
+ * interval unit. `asOf` and `before` may be any date expressions, each cast
+ * whole as `capsInForceOn()` casts it. The window truncates a `timestamp`: on a
+ * bare `date`, `date_trunc` takes the `timestamptz` overload and the session
+ * TimeZone.
+ */
+export function inBudgetWindow(transaction: string, budget: string, asOf: SQL, before?: SQL): SQL {
+  const date = sql`${sql.identifier(transaction)}.transaction_date`;
+  const period = sql`${sql.identifier(budget)}.period`;
+  const start = sql`date_trunc(${period}, (${asOf})::date::timestamp)`;
+  const window = sql`${date} >= ${start}::date
+     AND ${date} < (${start} + ('1 ' || ${period})::interval)::date`;
+  return before === undefined ? window : sql`${window} AND ${date} < (${before})::date`;
 }
 
 /**
@@ -315,19 +343,15 @@ interface BudgetProgressRow {
  * (`netSpending()`); no other type counts. It reads `transactions`, since no
  * joined name is needed.
  *
- * `before`, when given, is an exclusive end: a transaction then counts only
- * when it's also dated before it. `getBudgetProgressThrough()` passes the next
- * month's first day, so a yearly budget counts its year to date; a monthly
- * one's window ends there anyway. Without it, the whole period counts (#543).
+ * `before`, when given, ends the period early (`inBudgetWindow()`).
+ * `getBudgetProgressThrough()` passes the next month's first day, so a yearly
+ * budget counts its year to date. Without it, the whole period counts (#543).
  *
- * `asOf` and `before` may be any date expressions, each cast whole as
- * `capsInForceOn()` casts it. `getBudgetProgress()` passes CURRENT_DATE, or the
- * first day of the month it's given; any day of a month gives the same caps
- * and windows, since a cap starts on a month's first day.
- * The windows truncate a `timestamp`: on a bare `date`, `date_trunc` takes the
- * `timestamptz` overload and the session TimeZone. `period` is `month` or
- * `year`, both a `date_trunc` unit and an interval unit. The rows come in no
- * order; the caller orders its own.
+ * `asOf` and `before` may be any date expressions, each cast whole.
+ * `getBudgetProgress()` passes CURRENT_DATE, or the first day of the month it's
+ * given; any day of a month gives the same caps and windows, since a cap
+ * starts on a month's first day. The rows come in no order; the caller orders
+ * its own.
  */
 export async function budgetProgressOn(asOf: SQL, before?: SQL): Promise<BudgetProgress[]> {
   const result = await db.execute<BudgetProgressRow>(sql`
@@ -341,10 +365,7 @@ export async function budgetProgressOn(asOf: SQL, before?: SQL): Promise<BudgetP
     LEFT JOIN transactions t
       ON t.transaction_category_id = b.transaction_category_id
      AND t.transaction_type_id IN (${EXPENSE_TYPE.id}, ${REFUND_TYPE.id})
-     AND t.transaction_date >= date_trunc(b.period, (${asOf})::date::timestamp)::date
-     AND t.transaction_date <  (date_trunc(b.period, (${asOf})::date::timestamp)
-                                + ('1 ' || b.period)::interval)::date
-     ${before === undefined ? sql`` : sql`AND t.transaction_date < (${before})::date`}
+     AND ${inBudgetWindow("t", "b", asOf, before)}
     WHERE b.amount IS NOT NULL
     GROUP BY b.transaction_category_id, tc.transaction_category, b.period, b.amount
   `);
@@ -387,6 +408,71 @@ export function getBudgetProgressThrough(month: string): Promise<BudgetProgress[
     sql`to_date(${month}, 'YYYY-MM')`,
     sql`to_date(${month}, 'YYYY-MM') + interval '1 month'`
   );
+}
+
+/** One budget in one month of a span (Issue #560). */
+export interface BudgetMonthFigures extends BudgetProgress {
+  /** `YYYY-MM`. */
+  month: string;
+}
+
+interface BudgetMonthFiguresRow extends BudgetProgressRow {
+  month: string;
+}
+
+/**
+ * Every budget in every month from `from` to `to` (`YYYY-MM`, both included),
+ * for the chart of a budget month by month (Issue #560): one row per month and
+ * category with a budget in force in it, by month and then category name. Each
+ * month reads as `getBudgetProgressThrough()` gives it, on the cap in force
+ * then: a monthly budget's spending in the month, and a yearly one's from
+ * January 1 through the month's last day. A month in which a category had no
+ * budget has no row for it.
+ *
+ * One query for every category, so what the category picker lists and what the
+ * chart draws can't disagree. The months are a series of `timestamp`s: on bare
+ * `date`s, `generate_series` takes the `timestamptz` overload, and in a session
+ * TimeZone whose clocks skip midnight on the first of a month, the series drops
+ * its last month. The caller checks `from` and `to`; out of order, they give no
+ * rows. `executor` lets a test read it inside a transaction.
+ */
+export async function getBudgetMonths(
+  from: string,
+  to: string,
+  executor: Pick<typeof db, "execute"> = db
+): Promise<BudgetMonthFigures[]> {
+  const first = sql`m.first`;
+  const result = await executor.execute<BudgetMonthFiguresRow>(sql`
+    SELECT to_char(m.first, 'YYYY-MM') AS month,
+           b.transaction_category_id,
+           tc.transaction_category AS category,
+           b.period,
+           b.amount::text AS cap,
+           s.actual::text AS actual
+    FROM generate_series(to_date(${from}, 'YYYY-MM')::timestamp,
+                         to_date(${to}, 'YYYY-MM')::timestamp,
+                         interval '1 month') AS m(first)
+    CROSS JOIN LATERAL ${capsInForceOn(first)} b
+    JOIN transaction_categories tc USING (transaction_category_id)
+    CROSS JOIN LATERAL (
+      SELECT ${netSpending("t")} AS actual
+      FROM transactions t
+      WHERE t.transaction_category_id = b.transaction_category_id
+        AND t.transaction_type_id IN (${EXPENSE_TYPE.id}, ${REFUND_TYPE.id})
+        AND ${inBudgetWindow("t", "b", first, sql`m.first + interval '1 month'`)}
+    ) s
+    WHERE b.amount IS NOT NULL
+    ORDER BY m.first, tc.transaction_category, b.transaction_category_id
+  `);
+
+  return result.rows.map((r) => ({
+    month: r.month,
+    transactionCategoryId: r.transaction_category_id,
+    category: r.category,
+    period: r.period,
+    cap: Number(r.cap),
+    actual: Number(r.actual),
+  }));
 }
 
 /** The monthly total in force and the month's spending against it (Issue #555). */
