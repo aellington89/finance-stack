@@ -44,14 +44,14 @@ const monthOf = (actual: number, cap: number) =>
 
 /**
  * One month per letter from `from` on: "m" monthly, "y" yearly, "-" no budget,
- * and a capital for a month over its cap.
+ * and a capital for a month over its cap, by a cent: the least that counts.
  */
 const months = (pattern: string, from = "2026-01"): BudgetChartMonth[] =>
   [...pattern].map((c, i) => {
     const month = shiftMonth(from, i);
     if (c === "-") return gap(month);
     const period: BudgetPeriod = c.toLowerCase() === "m" ? "month" : "year";
-    const overBy = c === c.toUpperCase() ? 100 : 0;
+    const overBy = c === c.toUpperCase() ? 0.01 : 0;
     return { month, period, spent: 600 + overBy, cap: 600, overBy };
   });
 
