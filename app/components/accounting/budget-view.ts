@@ -83,17 +83,6 @@ export function monthHasTurned(endsAt: number, now: number = Date.now()): boolea
 }
 
 /**
- * The `YYYY-MM` month `by` months from `month` (Issue #544), for the spending
- * card's ‹ and › links. Pure string arithmetic, with no clock or time zone.
- */
-export function shiftMonth(month: string, by: number): string {
-  const [year, m] = month.split("-").map(Number);
-  const index = year * 12 + (m - 1) + by;
-  const shiftedYear = Math.floor(index / 12);
-  return `${shiftedYear}-${String(index - shiftedYear * 12 + 1).padStart(2, "0")}`;
-}
-
-/**
  * The figures for the month the Budget tab shows (Issues #544, #555), from
  * `parseBudgetMonth()`'s verdict: the budgets' spending (the current month's as
  * #543 reads it, an earlier month's as it stood at its end) and the monthly

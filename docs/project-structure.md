@@ -153,7 +153,7 @@ finance-stack/
 │   │   │   ├── budgets-card.tsx          # Current budgets: the budgets in force + add/edit/stop dialogs, a yearly row's monthly share while a total is set (#542, #544, #554)
 │   │   │   ├── budget-dialog.tsx         # Add/edit dialog: category, period, amount, and the month the change applies from (#542)
 │   │   │   ├── stop-budget-dialog.tsx    # Stop confirmation: no budget from this month on, earlier months keep their cap (#542)
-│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), shiftMonth(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555)
+│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
 │   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets (2x2) + Liabilities, with per-type + icon
@@ -272,7 +272,8 @@ finance-stack/
 │   │   ├── validations/balance-transfer.ts # Zod schema + the pure link checker for balance transfers (#417)
 │   │   ├── validations/recurring-transaction.ts # Zod schema + the pure schedule checker for recurring transactions (#135)
 │   │   ├── validations/budget.ts         # Zod schemas for the budget actions, and the periods a cap can cover (#542)
-│   │   ├── validations/budget-month.ts   # parseBudgetMonth() — the Budget tab's month from the URL (#544)
+│   │   ├── validations/budget-month.ts   # parseBudgetMonth() — the Budget tab's month from the URL — and shiftMonth() (#544)
+│   │   ├── validations/budget-chart.ts   # budgetChartSpan() — the months the Budget tab's chart covers, from the URL's date range (#560)
 │   │   ├── validations/liability-terms.ts # Zod schema for a liability terms change: effective date, APR, credit limit (#597)
 │   │   ├── validations/date-range.ts     # Canonical dateFrom/dateTo validator (format + ordering) + isValidIsoDate
 │   │   ├── validations/id.ts             # parseEntityId()/isEntityId() — the one positive-int4 check for every ID (#179)

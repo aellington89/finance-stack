@@ -17,9 +17,9 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { shiftMonth } from "@/components/accounting/budget-view";
 import { formatMonthYear } from "@/lib/format/dates";
 import { cn } from "@/lib/utils";
+import { shiftMonth } from "@/lib/validations/budget-month";
 
 /** The Budget tab; with no `month`, it shows the current month. */
 const BUDGET_PATH = "/dashboard/accounting/budget";

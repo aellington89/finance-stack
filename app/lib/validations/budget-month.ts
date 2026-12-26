@@ -54,3 +54,15 @@ export function parseBudgetMonth(
         : `Choose a month from ${formatMonthYear(`${earliest}-01`)} to ${formatMonthYear(`${current}-01`)}.`,
   };
 }
+
+/**
+ * The `YYYY-MM` month `by` months from `month`, for the spending card's ‹ and ›
+ * links (Issue #544) and the chart's default months (`budgetChartSpan()`, Issue
+ * #560). Pure string arithmetic, with no clock or time zone.
+ */
+export function shiftMonth(month: string, by: number): string {
+  const [year, m] = month.split("-").map(Number);
+  const index = year * 12 + (m - 1) + by;
+  const shiftedYear = Math.floor(index / 12);
+  return `${shiftedYear}-${String(index - shiftedYear * 12 + 1).padStart(2, "0")}`;
+}
