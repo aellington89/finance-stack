@@ -326,6 +326,19 @@ describe("readBudgetChart (#560)", () => {
       });
     });
 
+    it("charts one stopped before the latest month with a budget, from the span's first month", async () => {
+      const stopped = [travel("2026-11", { actual: 672.4 }), row("2026-12")];
+      expect(await chart(stopped, { ...span, category: String(TRAVEL) })).toMatchObject({
+        kind: "figures",
+        selected: TRAVEL,
+        months: [
+          gap("2026-10"),
+          { month: "2026-11", period: "month", spent: 672.4, cap: 600, overBy: 72.4 },
+          gap("2026-12"),
+        ],
+      });
+    });
+
     it.each([
       ["an empty one", ""],
       ["an empty first one", ["", String(TRAVEL)]],
