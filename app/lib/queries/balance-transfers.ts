@@ -222,13 +222,12 @@ async function getCardInterest(
   const asOf = sql`${transfers[0].asOf}::date`;
   const accountIds = Array.from(new Set(transfers.map((t) => t.accountId)));
   // The left join keeps a card with an APR and no interest, as one row of nulls.
-  const result = await db.execute<{
-    account_id: number;
-    apr: string;
-    transaction_id: number | null;
-    transaction_date: string;
-    amount: string;
-  }>(sql`
+  const result = await db.execute<
+    { account_id: number; apr: string } & (
+      | { transaction_id: number; transaction_date: string; amount: string }
+      | { transaction_id: null; transaction_date: null; amount: null }
+    )
+  >(sql`
     SELECT terms.account_id, terms.apr, t.transaction_id, t.transaction_date, t.amount
     FROM ${termsInForceOn(asOf)} terms
     LEFT JOIN transactions t
