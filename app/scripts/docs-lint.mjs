@@ -58,10 +58,32 @@ export const isRecordOrPlan = (file) =>
   /^docs\/decisions\/\d{4}-/.test(file) ||
   (file.startsWith('docs/design/') && file !== 'docs/design/README.md')
 
+// The text without its HTML comments and tags, or with `tags: false`, without its comments. As on
+// GitHub, one pass from left to right, so what a removal joins isn't read again, and a `<` that
+// never closes, or an empty `<>`, stays as text. The closer is searched for from just after the
+// `<`, since `<!-->` is a whole comment.
+function withoutHtml(text, { tags = true } = {}) {
+  let out = ''
+  let from = 0
+  let open = text.indexOf('<')
+  while (open !== -1) {
+    const comment = text.startsWith('<!--', open)
+    const closer = comment ? '-->' : '>'
+    const close = comment || tags ? text.indexOf(closer, open + 1) : -1
+    if (close === -1 || text.startsWith('<>', open)) {
+      open = text.indexOf('<', open + 1)
+    } else {
+      out += text.slice(from, open)
+      from = close + closer.length
+      open = text.indexOf('<', from)
+    }
+  }
+  return out + text.slice(from)
+}
+
 // GitHub's heading anchors: strip formatting, lowercase, drop punctuation, spaces to hyphens.
 export function slugify(heading) {
-  return heading
-    .replace(/<[^>]+>/g, '')
+  return withoutHtml(heading)
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/`/g, '')
     .trim()
@@ -99,11 +121,11 @@ export function createDocsLint({
   const parsed = new Map()
   const nouns = new Set([...BASE_PROPER_NOUNS, ...properNouns])
   const terms = [...BASE_NAMED_TERMS, ...namedTerms]
-  const roots = pathRoots.map((r) => r.replace(/\./g, '\\.')).join('|')
+  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const roots = pathRoots.map(escape).join('|')
   const pathMention = roots
     ? new RegExp(`(?<![\\w./-])((?:${roots})/[\\w./-]*)(?:#([\\w-]+))?`, 'g')
     : null
-  const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const aliasMentions = aliases.map(([prefix, dir]) => ({
     dir,
     pattern: new RegExp(`(?<![\\w./-])${escape(prefix)}([\\w./-]*)(?:#([\\w-]+))?`, 'g'),
@@ -226,12 +248,11 @@ export function createDocsLint({
   }
 
   function headingCaseProblem(heading) {
-    let text = heading
-      .replace(/<!--.*?-->/g, '')
+    let text = withoutHtml(heading, { tags: false })
       .replace(/`[^`]*`/g, '')
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '')
       .replace(/\*\*[^*]+\*\*/g, '')
-      .replace(/<[^>]*>/g, '')
+    text = withoutHtml(text)
       .replace(/^\[[^\]]*\]/, '')
       .replace(/^\d+(\.\d+)*\.?\s+/, '')
     for (const term of terms) text = text.split(term).join(' ')
