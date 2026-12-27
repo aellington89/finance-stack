@@ -387,7 +387,7 @@ regularly or went over just once.
   such as "Travel, January–December 2026: passed its yearly cap in September 2026."
 - This month's yearly bar can be lower than its gauge on **Spending vs. budget**. The gauge counts
   transactions already entered for later months this year, and the bar stops at the end of this
-  month. So the chart can start on another budget than the first gauge.
+  month. So the chart can start on another budget than the first category gauge.
 - A month with no budget in force has no bar and no line, and reads "No budget".
 - Where a budget changed between monthly and yearly, a dashed line marks the first month of the new
   period, such as "Yearly from Jun 2026".
