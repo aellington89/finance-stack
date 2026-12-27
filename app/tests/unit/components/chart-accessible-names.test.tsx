@@ -316,6 +316,12 @@ describe("the month-by-month budget chart (#560)", () => {
     });
   // Under its cap, exactly at it, a gap, a cent over, and well over.
   const year = months([400, 600, 0], [600, 600, 0], null, [600.01, 600, 0.01], [900, 800, 100]);
+  /** January 2026 on, each month over its cap: `m` is monthly, `y` yearly, `-` a gap. */
+  const periods = (pattern: string): BudgetChartMonth[] =>
+    months(...[...pattern].map((p) => (p === "-" ? null : ([800, 600, 200] as [number, number, number])))).map(
+      (entry, i) =>
+        entry.period !== null && pattern[i] === "y" ? { ...entry, period: "year" } : entry
+    );
 
   /**
    * Draws the chart for someone who prefers reduced motion, or not. A bar's
@@ -339,6 +345,21 @@ describe("the month-by-month budget chart (#560)", () => {
     };
   };
   const size = (element: Element, name: string) => Number(element.getAttribute(name));
+  /** The period switches' lines and labels, and the plot they're placed around. */
+  const switchesIn = (svg: Element) => {
+    const grid = [...svg.querySelectorAll(".recharts-cartesian-grid-horizontal line")];
+    const ys = grid.map((line) => size(line, "y1"));
+    return {
+      lines: [...svg.querySelectorAll("line[stroke='var(--muted-foreground)']")],
+      labels: [...svg.querySelectorAll("text[stroke='var(--card)']")],
+      plot: {
+        left: size(grid[0], "x1"),
+        right: size(grid[0], "x2"),
+        top: Math.min(...ys),
+        bottom: Math.max(...ys),
+      },
+    };
+  };
   const RED = "var(--destructive)";
   const BLUE = "#2662d9";
 
@@ -419,6 +440,8 @@ describe("the month-by-month budget chart (#560)", () => {
     const words = () =>
       [...container.querySelectorAll(".recharts-tooltip-wrapper p")].map((p) => p.textContent);
     fireEvent.focus(svg);
+    // As wide as the other charts' tooltips, or "No budget" makes a narrow one.
+    expect(container.querySelector(".recharts-tooltip-wrapper > div")).toHaveClass("min-w-32");
     const seen = [words()];
     for (let i = 1; i < year.length; i++) {
       fireEvent.keyDown(svg, { key: "ArrowRight" });
@@ -452,13 +475,92 @@ describe("the month-by-month budget chart (#560)", () => {
     expect(icons()).toBe(0);
   }, 10_000);
 
-  it("names its three marks", () => {
-    draw(year);
-    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-      "Spent",
-      "Cap",
-      "Over its cap",
+  it.each([
+    ["monthly to yearly", "mmyy", ["Yearly from Mar 2026"]],
+    ["yearly to monthly", "yym", ["Monthly from Mar 2026"]],
+    ["a switch across a gap", "m--y", ["Yearly from Apr 2026"]],
+    ["two in a row", "mym", ["Yearly from Feb 2026", "Monthly from Mar 2026"]],
+    ["one period throughout", "m-m", []],
+  ])("labels each period switch: %s", (_, pattern, expected) => {
+    const { lines, labels } = switchesIn(draw(periods(pattern)).svg);
+    expect(labels.map((label) => label.textContent)).toEqual(expected);
+    expect(lines).toHaveLength(expected.length);
+  });
+
+  // The middle column of five has its center right of the chart's, but not its start.
+  it.each([
+    ["the second column", "myyyyyy", 1, "start"],
+    ["the middle one of five", "mmyyy", 2, "start"],
+    ["the last column", "mmmmmy", 5, "end"],
+  ])("draws a switch in %s at its start, its label on the roomier side", (_, pattern, column, anchor) => {
+    const { lines, labels, plot } = switchesIn(draw(periods(pattern)).svg);
+    const x = plot.left + ((plot.right - plot.left) * column) / pattern.length;
+    expect(size(lines[0], "x1")).toBeCloseTo(x);
+    expect(size(lines[0], "x2")).toBeCloseTo(x);
+    expect(size(lines[0], "y2")).toBeCloseTo(plot.bottom);
+    expect(labels[0]).toHaveAttribute("text-anchor", anchor);
+    expect(size(labels[0], "x")).toBeCloseTo(anchor === "end" ? x - 3 : x + 3);
+  });
+
+  it("gives each switch a row over the icons, with every line under every label", () => {
+    const { svg, icons } = draw(periods("mym"));
+    const { lines, labels, plot } = switchesIn(svg);
+    // A label's `y` is its baseline: 11 px type rises about 10 above it and falls 3 below.
+    const [first, second] = labels.map((label) => size(label, "y"));
+    expect(first - 10).toBeGreaterThanOrEqual(0);
+    expect(second - 10).toBeGreaterThanOrEqual(first + 3);
+    expect(Math.min(...icons.map((icon) => size(icon, "y")))).toBeGreaterThanOrEqual(second + 3);
+    // The bars reach the top tick, so the icons are as high as they go.
+    expect(size(icons[0], "y") + size(icons[0], "height")).toBeLessThan(plot.top);
+    // Each line starts in its own label's row.
+    expect(size(lines[0], "y1")).toBeLessThan(first);
+    expect(size(lines[1], "y1")).toBeGreaterThanOrEqual(first);
+    expect(size(lines[1], "y1")).toBeLessThan(second);
+    for (const line of lines) {
+      const order = line.compareDocumentPosition(labels[0]);
+      expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("grows by each switch's row, so many of them don't squeeze the plot on a phone", () => {
+    const minHeight = (pattern: string) => {
+      const { container } = draw(periods(pattern));
+      const chart = container.querySelector<HTMLElement>("[data-slot='chart']")!;
+      return parseInt(chart.style.minHeight);
+    };
+    expect(minHeight("mmm")).toBe(224);
+    vi.restoreAllMocks();
+    cleanup();
+    expect(minHeight("mymymymymymym")).toBe(224 + 12 * 14);
+  });
+
+  it("keeps its icons when a budget with a switch is redrawn, and drops the switch with its row", async () => {
+    // React logs an attribute that's NaN, as a switch the old scale can't place would be.
+    const logged = vi.spyOn(console, "error");
+    const { rerender, svg } = draw(periods("mmy"), { reducedMotion: false });
+    const icons = () => svg.querySelectorAll(".lucide-circle-alert").length;
+    await waitFor(() => expect(icons()).toBe(3), { timeout: 5000 });
+    const { top } = switchesIn(svg).plot;
+    rerender(<BudgetHistoryChart category="Dining" months={periods("mmy")} />);
+    expect(icons()).toBe(3);
+    // Other months too, which the old scale can't place.
+    rerender(<BudgetHistoryChart category="Travel" months={months([800, 600, 200])} />);
+    const { lines, labels, plot } = switchesIn(svg);
+    expect([...lines, ...labels]).toEqual([]);
+    expect(plot.top).toBeLessThan(top);
+    rerender(<BudgetHistoryChart category="Dining" months={periods("mmy")} />);
+    expect(switchesIn(svg).labels.map((label) => label.textContent)).toEqual([
+      "Yearly from Mar 2026",
     ]);
+    expect(logged).not.toHaveBeenCalled();
+  }, 10_000);
+
+  it("names its three marks, the last with both of its signs", () => {
+    draw(year);
+    const items = screen.getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Spent", "Cap", "Over its cap"]);
+    expect(items[2].querySelector("span")?.style.backgroundColor).toBe(RED);
+    expect(items[2].querySelector(".lucide-circle-alert")).toBeInTheDocument();
   });
 
   it("draws the bars in full at once with reduced motion, and grows them without it", () => {

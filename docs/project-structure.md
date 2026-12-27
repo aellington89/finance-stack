@@ -142,7 +142,7 @@ finance-stack/
 │   │   │   ├── waterfall-bars.ts         # The net worth waterfall's bars, unit-tested
 │   │   │   ├── debt-waterfall-bars.ts    # The debt waterfall's bars, unit-tested
 │   │   │   ├── waterfall-axis.ts         # The y-axis both waterfall charts share (#251)
-│   │   │   ├── budget-history-chart.tsx  # One budget's spending against its cap, a bar per month: the cap line, an icon over a month past it, and gaps (Recharts, #560)
+│   │   │   ├── budget-history-chart.tsx  # One budget's spending against its cap, a bar per month: the cap line, an icon over a month past it, gaps, and a labeled line at a period switch (Recharts, #560)
 │   │   │   ├── budget-cap-line.ts        # The month-by-month budget chart's colors, cap line path, and the side a period switch's label goes on; unit-tested (#560)
 │   │   │   ├── gauge-badge.tsx           # Custom SVG semicircular gauge with range segments; long titles truncate (#543)
 │   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab, and the budget chart's bar color (#543, #560)

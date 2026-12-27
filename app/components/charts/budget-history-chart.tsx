@@ -13,15 +13,23 @@ import {
   XAxis,
   YAxis,
   ZIndexLayer,
+  useChartWidth,
+  usePlotArea,
   useXAxisScale,
   useYAxisScale,
 } from "recharts";
 import {
   describeMonth,
   isOver,
+  periodSwitches,
   type BudgetChartMonth,
 } from "@/components/accounting/budget-chart-view";
-import { BUDGET_CHART_COLORS, capLinePath } from "@/components/charts/budget-cap-line";
+import { PERIOD_LABELS } from "@/components/accounting/budget-view";
+import {
+  BUDGET_CHART_COLORS,
+  capLinePath,
+  switchLabelSide,
+} from "@/components/charts/budget-cap-line";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { formatMonthYear, parseChartDate } from "@/lib/format/dates";
 import { formatCurrencyCompact } from "@/lib/format/financial";
@@ -34,8 +42,19 @@ const chartConfig: ChartConfig = {
 const ICON_SIZE = 16;
 const ICON_GAP = 4;
 
+/**
+ * A period switch's row above the plot and the icons, and its label's distance
+ * from its line. The widest label, "Monthly from May 2030", is 125 px at 11 px,
+ * which just fits half of the narrowest chart (256 px, on a 320 px screen).
+ */
+const SWITCH_ROW = 14;
+const SWITCH_LABEL_GAP = 3;
+
+/** At 5:2 alone, a phone's chart is about 125 px tall, axis included. */
+const MIN_HEIGHT = 224;
+
 const MARGIN = {
-  // Room for the icon over a bar that reaches the top tick.
+  // Room for the icon over a bar that reaches the top tick. Each switch adds a row.
   top: 24,
   // Half of the last month's label, which is centered on a column that can be
   // a few pixels wide.
@@ -62,7 +81,8 @@ interface BudgetHistoryChartProps {
 /**
  * One budget's spending against its cap, a bar per month (Issue #560). A month
  * past its cap has a red bar with the gauges' alert icon over it, and a month
- * with no budget has no bar and no cap line. The figures and their words are
+ * with no budget has no bar and no cap line. A labeled line stands where the
+ * budget turned from monthly to yearly or back. The figures and their words are
  * worked out in `budget-chart-view.ts` and the cap line in `budget-cap-line.ts`,
  * which are tested without drawing a chart. The card around it has the table.
  *
@@ -76,14 +96,19 @@ export function BudgetHistoryChart({ category, months }: BudgetHistoryChartProps
   const [data, setData] = useState(() => toBars(months));
   const next = toBars(months);
   if (JSON.stringify(next) !== JSON.stringify(data)) setData(next);
+  const switches = periodSwitches(months);
+  const switchRows = SWITCH_ROW * switches.length;
 
   return (
     <div>
-      {/* At 5:2 alone, a phone's chart is about 125 px tall, axis included. */}
-      <ChartContainer config={chartConfig} className="aspect-[5/2] min-h-56 w-full">
+      <ChartContainer
+        config={chartConfig}
+        className="aspect-[5/2] w-full"
+        style={{ minHeight: MIN_HEIGHT + switchRows }}
+      >
         <BarChart
           data={data}
-          margin={MARGIN}
+          margin={{ ...MARGIN, top: MARGIN.top + switchRows }}
           title="Month by month"
           desc={`Bar chart of spending on ${category} against its cap, one bar per month. The table after it lists every month.`}
         >
@@ -126,6 +151,7 @@ export function BudgetHistoryChart({ category, months }: BudgetHistoryChartProps
           </Bar>
           {/* Draws nothing: it keeps the cap inside the y-axis (includeHidden). */}
           <Line dataKey="cap" hide />
+          <PeriodSwitches switches={switches} />
           <CapLine months={months} />
         </BarChart>
       </ChartContainer>
@@ -169,12 +195,62 @@ function CapLine({ months }: { months: BudgetChartMonth[] }) {
   );
 }
 
+/**
+ * A dashed line before the first month of each new period, from its label's row
+ * down to the axis. Not a `<ReferenceLine>`, whose label sits inside the plot,
+ * over the icons. The rows keep labels apart, and every line is drawn before any
+ * label, whose outline then clears a neighbor's line behind it.
+ */
+function PeriodSwitches({ switches }: { switches: ReturnType<typeof periodSwitches> }) {
+  const x = useXAxisScale();
+  const plot = usePlotArea();
+  const chartWidth = useChartWidth();
+  if (x === undefined || plot === undefined || chartWidth === undefined) return null;
+  // A redraw with other months uses the old scale once, which can't place them.
+  const marks = switches.flatMap(({ month, period }, row) => {
+    const start = x(month, { position: "start" });
+    if (start === undefined) return [];
+    const label = `${PERIOD_LABELS[period]} from ${formatTick(month)}`;
+    return [{ month, label, start, top: row * SWITCH_ROW, side: switchLabelSide(start, chartWidth) }];
+  });
+  return (
+    <g>
+      {marks.map(({ month, start, top }) => (
+        <line
+          key={month}
+          x1={start}
+          x2={start}
+          y1={top}
+          y2={plot.y + plot.height}
+          stroke={BUDGET_CHART_COLORS.switchLine}
+          strokeDasharray="4 3"
+        />
+      ))}
+      {marks.map(({ month, label, start, top, side }) => (
+        <text
+          key={month}
+          x={side === "left" ? start - SWITCH_LABEL_GAP : start + SWITCH_LABEL_GAP}
+          y={top + SWITCH_ROW - 3}
+          textAnchor={side === "left" ? "end" : "start"}
+          fontSize={11}
+          fill="var(--foreground)"
+          stroke="var(--card)"
+          strokeWidth={4}
+          paintOrder="stroke"
+        >
+          {label}
+        </text>
+      ))}
+    </g>
+  );
+}
+
 /** A month in words, boxed as `ChartTooltipContent` boxes the other charts'. */
 function MonthTooltip({ entry }: { entry: BudgetChartMonth | undefined }) {
   if (entry === undefined) return null;
   const { figures, over } = describeMonth(entry);
   return (
-    <div className="grid gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+    <div className="grid min-w-32 gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
       <p className="font-bold">{formatMonthYear(`${entry.month}-01`)}</p>
       <p className="tabular-nums">{figures}</p>
       {over !== null && <p className="font-medium tabular-nums text-destructive">{over}</p>}
@@ -201,6 +277,11 @@ function Legend() {
         Cap
       </li>
       <li className="flex items-center gap-1.5">
+        {/* The bar's color too: over a long span the icons shrink to a few pixels. */}
+        <span
+          className="size-2 shrink-0 rounded-[2px]"
+          style={{ backgroundColor: BUDGET_CHART_COLORS.over }}
+        />
         <CircleAlert
           className="size-3.5 shrink-0"
           color={BUDGET_CHART_COLORS.over}

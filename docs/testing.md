@@ -135,11 +135,11 @@ Two things are **not** rendered, on purpose:
   the SVG's `<title>`, and `Treemap` proves a prop is no guarantee. Its types
   reject `title`, and forced past them it never reaches the SVG. For
   `budget-history-chart.tsx` it also asserts what the chart draws: its bars,
-  icons, gaps, cap line, and tooltip
+  icons, gaps, cap line, period-switch labels, and tooltip
   ([Issue #560](https://github.com/aellington89/finance-stack/issues/560)). A
   bar's icon appears only once its animation ends, so those cases stub
-  `matchMedia` to match reduced motion, except the one that checks a redraw with
-  the same months keeps the icons, which waits for the animation. The coverage
+  `matchMedia` to match reduced motion, except the two that check a redraw with
+  the same months keeps the icons, which wait for the animation. The coverage
   exclusion stands. Drawing a
   chart runs its axis formatters, but the other eleven are asserted by name only,
   so those statements would count with no assertion behind them, and the budget

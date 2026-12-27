@@ -16,6 +16,7 @@ export const BUDGET_CHART_COLORS = {
   over: "var(--destructive)",
   cap: "var(--foreground)",
   capOutline: "var(--card)",
+  switchLine: "var(--muted-foreground)",
 } as const;
 
 /**
