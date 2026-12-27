@@ -138,7 +138,9 @@ Two things are **not** rendered, on purpose:
   icons, gaps, cap line, and tooltip
   ([Issue #560](https://github.com/aellington89/finance-stack/issues/560)). A
   bar's icon appears only once its animation ends, so those cases stub
-  `matchMedia` to match reduced motion. The coverage exclusion stands. Drawing a
+  `matchMedia` to match reduced motion, except the one that checks a redraw with
+  the same months keeps the icons, which waits for the animation. The coverage
+  exclusion stands. Drawing a
   chart runs its axis formatters, but the other eleven are asserted by name only,
   so those statements would count with no assertion behind them, and the budget
   chart's logic is in `budget-chart-view.ts` and `budget-cap-line.ts`, which are

@@ -436,6 +436,8 @@ describe("the month-by-month budget chart (#560)", () => {
   it.each([true, false])("redraws for a shorter span (reduced motion: %s)", (reducedMotion) => {
     const { rerender, svg } = draw(year, { reducedMotion });
     rerender(<BudgetHistoryChart category="Travel" months={months([700, 600, 100])} />);
+    const labels = [...svg.querySelectorAll(".recharts-xAxis-tick-labels text")];
+    expect(labels.map((label) => label.textContent)).toEqual(["Jan 2026"]);
     expect(svg.querySelectorAll(".lucide-circle-alert")).toHaveLength(reducedMotion ? 1 : 0);
   });
 
