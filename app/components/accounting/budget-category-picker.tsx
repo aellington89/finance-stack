@@ -1,5 +1,6 @@
 "use client";
 
+import type { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { BudgetChartOption } from "@/components/accounting/budget-chart-view";
 import { budgetHref } from "@/components/accounting/budget-view";
@@ -22,7 +23,10 @@ export function BudgetCategoryPicker({ options, selected }: BudgetCategoryPicker
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const handleChange = (id: number | null, { reason }: { reason: string }) => {
+  const handleChange = (
+    id: number | null,
+    { reason }: SelectPrimitive.Root.ChangeEventDetails
+  ) => {
     // Only a pick goes anywhere. The select also changes itself, back to its first
     // value, when a new span's list drops the one shown, which would chart another
     // category. Letters typed on the closed picker look the same, so they do nothing.
