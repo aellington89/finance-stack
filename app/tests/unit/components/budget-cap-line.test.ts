@@ -82,13 +82,14 @@ describe.each([
       ? hexToRgb(color)
       : oklchToRgb(token(themeBlock(selector), color.replace(/^var\(--(.+)\)$/, "$1")));
   const card = rgb("var(--card)");
-  const { spent, over, cap, capOutline } = BUDGET_CHART_COLORS;
+  const { spent, over, cap, capOutline, switchLine } = BUDGET_CHART_COLORS;
 
   // WCAG AA asks for 3:1 between a graphic and what's beside it.
   it.each([
     ["a bar", spent],
     ["a bar over its cap", over],
     ["the cap line", cap],
+    ["a period switch's line", switchLine],
   ])("gives %s at least 3:1 on the card", (_, color) => {
     expect(contrast(rgb(color), card)).toBeGreaterThanOrEqual(3);
   });
