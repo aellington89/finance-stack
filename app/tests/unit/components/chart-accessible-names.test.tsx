@@ -491,6 +491,7 @@ describe("the month-by-month budget chart (#560)", () => {
   it.each([
     ["the second column", "myyyyyy", 1, "start"],
     ["the middle one of five", "mmyyy", 2, "start"],
+    ["one between the chart's center and the plot's", "mmmmmmmmmmyyyyyyyyyyy", 10, "end"],
     ["the last column", "mmmmmy", 5, "end"],
   ])("draws a switch in %s at its start, its label on the roomier side", (_, pattern, column, anchor) => {
     const { lines, labels, plot } = switchesIn(draw(periods(pattern)).svg);
@@ -522,6 +523,41 @@ describe("the month-by-month budget chart (#560)", () => {
     }
   });
 
+  it("draws each switch's line dashed, and its label small enough to fit, over an outline", () => {
+    const { lines, labels } = switchesIn(draw(periods("mym")).svg);
+    expect([lines.length, labels.length]).toEqual([2, 2]);
+    // Dashes tell it from the cap line.
+    for (const line of lines) expect(line).toHaveAttribute("stroke-dasharray", "4 3");
+    for (const label of labels) {
+      // Any bigger, and the widest label is cut off on a 320 px screen.
+      expect(label).toHaveAttribute("font-size", "11");
+      expect(label).toHaveAttribute("fill", "var(--foreground)");
+      // The outline clears a neighbor's line, and is painted first, or it covers the text.
+      expect(size(label, "stroke-width")).toBeGreaterThanOrEqual(3);
+      expect(label).toHaveAttribute("paint-order", "stroke");
+    }
+  });
+
+  it("keeps a switch's line over the highlight on the months beside it, and under the cap line", () => {
+    const { svg, capLines } = draw(periods("mmy"));
+    const [line] = switchesIn(svg).lines;
+    const follows = (later: Element, earlier: Element) =>
+      earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING;
+    fireEvent.focus(svg);
+    // February, whose highlight ends at the line, then March, whose starts there.
+    for (const edge of ["end", "start"]) {
+      fireEvent.keyDown(svg, { key: "ArrowRight" });
+      const highlight = svg.querySelector(".recharts-tooltip-cursor")!;
+      const start = size(highlight, "x");
+      const x = edge === "start" ? start : start + size(highlight, "width");
+      expect(x).toBeCloseTo(size(line, "x1"));
+      expect(follows(line, highlight)).toBeTruthy();
+      // An outline would show between the dashes, as a solid line.
+      expect(highlight).toHaveAttribute("stroke", "none");
+    }
+    expect(follows(capLines[0], line)).toBeTruthy();
+  });
+
   it("grows by each switch's row, so many of them don't squeeze the plot on a phone", () => {
     const minHeight = (pattern: string) => {
       const { container } = draw(periods(pattern));
@@ -535,7 +571,9 @@ describe("the month-by-month budget chart (#560)", () => {
   });
 
   it("keeps its icons when a budget with a switch is redrawn, and drops the switch with its row", async () => {
-    // React logs an attribute that's NaN, as a switch the old scale can't place would be.
+    // A switch the old scale can't place would be drawn at NaN, for one render. React
+    // logs that only once per attribute in the whole file, so look for it being set.
+    const setAttribute = vi.spyOn(Element.prototype, "setAttribute");
     const logged = vi.spyOn(console, "error");
     const { rerender, svg } = draw(periods("mmy"), { reducedMotion: false });
     const icons = () => svg.querySelectorAll(".lucide-circle-alert").length;
@@ -552,6 +590,7 @@ describe("the month-by-month budget chart (#560)", () => {
     expect(switchesIn(svg).labels.map((label) => label.textContent)).toEqual([
       "Yearly from Mar 2026",
     ]);
+    expect(setAttribute.mock.calls.filter(([, value]) => String(value) === "NaN")).toEqual([]);
     expect(logged).not.toHaveBeenCalled();
   }, 10_000);
 

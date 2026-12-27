@@ -130,9 +130,11 @@ export function BudgetHistoryChart({ category, months }: BudgetHistoryChartProps
             domain={[0, "auto"]}
             includeHidden
           />
-          {/* filterNull={false}, or a month with no budget has no tooltip. */}
+          {/* filterNull={false}, or a month with no budget has no tooltip. The highlight
+              has no outline, which would fill the gaps in a period switch's dashes. */}
           <ChartTooltip
             filterNull={false}
+            cursor={{ stroke: "none" }}
             content={({ active, payload }) => (
               <MonthTooltip entry={active ? payload[0]?.payload : undefined} />
             )}
@@ -199,7 +201,9 @@ function CapLine({ months }: { months: BudgetChartMonth[] }) {
  * A dashed line before the first month of each new period, from its label's row
  * down to the axis. Not a `<ReferenceLine>`, whose label sits inside the plot,
  * over the icons. The rows keep labels apart, and every line is drawn before any
- * label, whose outline then clears a neighbor's line behind it.
+ * label, whose outline then clears a neighbor's line behind it. The layer puts
+ * them over the tooltip's highlight, which covers the line from the months beside
+ * it, and under the bars and the cap line.
  */
 function PeriodSwitches({ switches }: { switches: ReturnType<typeof periodSwitches> }) {
   const x = useXAxisScale();
@@ -214,7 +218,7 @@ function PeriodSwitches({ switches }: { switches: ReturnType<typeof periodSwitch
     return [{ month, label, start, top: row * SWITCH_ROW, side: switchLabelSide(start, chartWidth) }];
   });
   return (
-    <g>
+    <ZIndexLayer zIndex={DefaultZIndexes.cursorRectangle + 1}>
       {marks.map(({ month, start, top }) => (
         <line
           key={month}
@@ -241,7 +245,7 @@ function PeriodSwitches({ switches }: { switches: ReturnType<typeof periodSwitch
           {label}
         </text>
       ))}
-    </g>
+    </ZIndexLayer>
   );
 }
 
