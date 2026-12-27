@@ -40,14 +40,16 @@ The trigger reads two transaction-local settings:
 
 They are set by `auditedTransaction()` in
 [`app/lib/db/audited.ts`](../app/lib/db/audited.ts), and every mutating server
-action goes through it. The only other code that sets them is the
-recurring-transaction scheduler's `systemTransaction()` (in the table below):
+action goes through it:
 
 ```ts
 await auditedTransaction(async (tx) => {
   await tx.insert(transactions).values({ ... });
 });
 ```
+
+The only other code that sets them is the recurring-transaction scheduler's
+`systemTransaction()` (in the table below).
 
 Two consequences worth knowing:
 

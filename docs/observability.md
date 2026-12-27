@@ -23,7 +23,7 @@ different places:
 | A recurring transaction the scheduler couldn't create, or a scheduler run that couldn't start ([Issue #135](https://github.com/aellington89/finance-stack/issues/135)) | [`lib/recurring/materialize.ts`](../app/lib/recurring/materialize.ts), [`lib/recurring/scheduler.ts`](../app/lib/recurring/scheduler.ts) | `job` (`recurring-schedule`), `recurring_transaction_id` |
 
 All of them call `reportError()`, which is the only thing that matters when
-adding a sink: there is one place to change, not one per row.
+adding a sink: there is one place to change, not one per capture point.
 
 The scheduler is the one capture point with no request behind it, so it names
 a `job` rather than a route or an action. `job` is indexed as a tag in the
