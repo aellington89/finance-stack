@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TimeSeriesChart } from "@/components/charts/net-worth-chart";
 import { NetWorthTimeSeriesChart } from "@/components/charts/net-worth-timeseries-chart";
@@ -10,6 +10,10 @@ import { AssetsTimeSeriesChart } from "@/components/charts/assets-timeseries-cha
 import { LiabilitiesTimeSeriesChart } from "@/components/charts/liabilities-timeseries-chart";
 import { AccountingChart } from "@/components/charts/accounting-chart";
 import { WorkExpensesChart } from "@/components/charts/work-expenses-chart";
+import { BudgetHistoryChart } from "@/components/charts/budget-history-chart";
+import type { BudgetChartMonth } from "@/components/accounting/budget-chart-view";
+import { formatCurrencyCompact } from "@/lib/format/financial";
+import { shiftMonth } from "@/lib/validations/budget-month";
 import { ExpensesCategoryChart } from "@/components/charts/expenses-category-chart";
 import { AssetAllocationChart } from "@/components/charts/asset-allocation-chart";
 import { LiabilityAllocationChart } from "@/components/charts/liability-allocation-chart";
@@ -40,11 +44,14 @@ import type { WorkExpenseTimeSeriesPoint } from "@/lib/queries/work-expenses";
 // forced past the compiler they still never reach the SVG, which is why the
 // two allocation charts name a wrapper instead.
 //
+// The budget chart (Issue #560) is also checked for what it draws, at the end.
+//
 // jsdom has no layout, so the real ResponsiveContainer measures 0×0 and
-// recharts draws nothing (docs/testing.md). A fixed size is all a name needs.
-// The files stay out of the coverage denominator all the same: drawing a
-// chart runs its axis formatters, but this asserts only on the name, so
-// counting those statements would be coverage with no assertion behind it.
+// recharts draws nothing (docs/testing.md). A fixed size is all this needs.
+// The files stay out of the coverage denominator all the same. Drawing a chart
+// runs its axis formatters, but the other eleven are asserted by name only, so
+// counting them would be coverage with no assertion behind it. The budget
+// chart's logic is in budget-chart-view.ts and budget-cap-line.ts, which count.
 vi.mock("recharts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("recharts")>();
   const { cloneElement } = await import("react");
@@ -295,5 +302,170 @@ describe("chart accessible names", () => {
 
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.getByText("No asset balances in the selected range.")).toBeInTheDocument();
+  });
+});
+
+describe("the month-by-month budget chart (#560)", () => {
+  /** January 2026 on, one month per `[spent, cap, overBy]`; `null` is a gap. */
+  const months = (...figures: ([number, number, number] | null)[]): BudgetChartMonth[] =>
+    figures.map((figure, i) => {
+      const month = shiftMonth("2026-01", i);
+      if (figure === null) return { month, period: null, spent: null, cap: null, overBy: null };
+      const [spent, cap, overBy] = figure;
+      return { month, period: "month", spent, cap, overBy };
+    });
+  // Under its cap, exactly at it, a gap, a cent over, and well over.
+  const year = months([400, 600, 0], [600, 600, 0], null, [600.01, 600, 0.01], [900, 800, 100]);
+
+  /**
+   * Draws the chart for someone who prefers reduced motion, or not. A bar's
+   * icon isn't drawn until its animation ends, which takes a second or two here.
+   */
+  const draw = (entries: BudgetChartMonth[], { reducedMotion = true } = {}) => {
+    const { matchMedia } = window;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      ...matchMedia(query),
+      matches: reducedMotion && query === "(prefers-reduced-motion: reduce)",
+    }));
+    const { container, rerender } = render(<BudgetHistoryChart category="Dining" months={entries} />);
+    const svg = screen.getByRole("application", { name: "Month by month" });
+    return {
+      container,
+      rerender,
+      svg,
+      bars: [...svg.querySelectorAll(".recharts-bar-rectangle path")],
+      icons: [...svg.querySelectorAll(".lucide-circle-alert")],
+      capLines: [...svg.querySelectorAll("path[stroke='var(--card)'], path[stroke='var(--foreground)']")],
+    };
+  };
+  const size = (element: Element, name: string) => Number(element.getAttribute(name));
+  const RED = "var(--destructive)";
+  const BLUE = "#2662d9";
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("is named for its card and says what it plots and where the table is", () => {
+    const { svg } = draw(year);
+    expect(descOf(svg)).toBe(
+      "Bar chart of spending on Dining against its cap, one bar per month. The table after it lists every month."
+    );
+  });
+
+  it("draws a bar per month with a budget, red only past the cap, and none in a gap", () => {
+    const { bars } = draw(year);
+    expect(bars.map((bar) => bar.getAttribute("fill"))).toEqual([BLUE, BLUE, RED, RED]);
+  });
+
+  it("puts one icon over each month past its cap, centered on its bar", () => {
+    const { bars, icons } = draw(year);
+    const middle = (element: Element) => size(element, "x") + size(element, "width") / 2;
+    expect(icons).toHaveLength(2);
+    icons.forEach((icon, i) => {
+      const bar = bars[i + 2];
+      expect(middle(icon)).toBeCloseTo(middle(bar));
+      expect(size(icon, "y") + size(icon, "height")).toBeLessThan(size(bar, "y"));
+    });
+  });
+
+  it("leaves room for the icon over a bar that reaches the top tick", () => {
+    const { bars, icons } = draw(months([800, 600, 200]));
+    const [gridTop] = document.querySelectorAll(".recharts-cartesian-grid-horizontal line:last-child");
+    expect(size(bars[0], "y")).toBeCloseTo(size(gridTop, "y1"));
+    expect(size(icons[0], "y")).toBeGreaterThanOrEqual(0);
+  });
+
+  it("keeps icons as narrow as their bars, and the last label whole, over a long span", () => {
+    const { svg, bars, icons } = draw(months(...Array(120).fill([900, 800, 100])));
+    expect(icons).toHaveLength(120);
+    expect(size(icons[0], "width")).toBeLessThan(16);
+    expect(size(icons[0], "width")).toBeLessThanOrEqual(size(bars[0], "width"));
+    // "Dec 2035" is about 56 px wide in the app's font, centered on its column.
+    const label = [...svg.querySelectorAll(".recharts-xAxis-tick-labels text")].at(-1)!;
+    expect(label).toHaveTextContent("Dec 2035");
+    expect(size(label, "x") + 28).toBeLessThanOrEqual(size(svg, "width"));
+  });
+
+  it("draws the cap line over the bars, outline first, with a break at the gap", () => {
+    const { svg, bars, capLines } = draw(year);
+    const [outline, line] = capLines;
+    expect(capLines.map((path) => path.getAttribute("stroke"))).toEqual([
+      "var(--card)",
+      "var(--foreground)",
+    ]);
+    expect(size(outline, "stroke-width")).toBeGreaterThan(size(line, "stroke-width"));
+    expect(line.getAttribute("d")!.match(/M/g)).toHaveLength(2);
+    expect(outline.getAttribute("d")).toBe(line.getAttribute("d"));
+    // Recharts' own line is there for the axis alone.
+    expect(svg.querySelector(".recharts-line")).toBeNull();
+    // SVG has no z-index: what comes later is on top.
+    const order = bars.at(-1)!.compareDocumentPosition(outline);
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("starts its axis at zero and fits a cap well above the bars, and a refund below it", () => {
+    const ticks = (svg: Element) =>
+      [...svg.querySelectorAll(".recharts-yAxis-tick-labels text")].map((t) => t.textContent);
+    const { svg } = draw(months([390, 800, 0], [400, 800, 0]));
+    expect(ticks(svg)).toEqual([0, 200, 400, 600, 800].map(formatCurrencyCompact));
+    vi.restoreAllMocks();
+    cleanup();
+    expect(ticks(draw(months([-80, 600, 0])).svg)[0]).toMatch(/^-/);
+  });
+
+  it("gives each month's words in the tooltip as the arrow keys move, a gap's too", () => {
+    const { container, svg } = draw(year);
+    const words = () =>
+      [...container.querySelectorAll(".recharts-tooltip-wrapper p")].map((p) => p.textContent);
+    fireEvent.focus(svg);
+    const seen = [words()];
+    for (let i = 1; i < year.length; i++) {
+      fireEvent.keyDown(svg, { key: "ArrowRight" });
+      seen.push(words());
+    }
+    expect(seen).toEqual([
+      ["January 2026", "$400.00 of $600.00"],
+      ["February 2026", "$600.00 of $600.00"],
+      ["March 2026", "No budget"],
+      ["April 2026", "$600.01 of $600.00", "Over by $0.01"],
+      ["May 2026", "$900.00 of $800.00", "Over by $100.00"],
+    ]);
+  });
+
+  it.each([true, false])("redraws for a shorter span (reduced motion: %s)", (reducedMotion) => {
+    const { rerender, svg } = draw(year, { reducedMotion });
+    rerender(<BudgetHistoryChart category="Travel" months={months([700, 600, 100])} />);
+    const labels = [...svg.querySelectorAll(".recharts-xAxis-tick-labels text")];
+    expect(labels.map((label) => label.textContent)).toEqual(["Jan 2026"]);
+    expect(svg.querySelectorAll(".lucide-circle-alert")).toHaveLength(reducedMotion ? 1 : 0);
+  });
+
+  it("keeps its icons when redrawn with the same months, and hides them for new ones", async () => {
+    const { rerender, svg } = draw(year, { reducedMotion: false });
+    const icons = () => svg.querySelectorAll(".lucide-circle-alert").length;
+    expect(icons()).toBe(0);
+    await waitFor(() => expect(icons()).toBe(2), { timeout: 5000 });
+    rerender(<BudgetHistoryChart category="Dining" months={structuredClone(year)} />);
+    expect(icons()).toBe(2);
+    rerender(<BudgetHistoryChart category="Travel" months={months([700, 600, 100])} />);
+    expect(icons()).toBe(0);
+  }, 10_000);
+
+  it("names its three marks", () => {
+    draw(year);
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Spent",
+      "Cap",
+      "Over its cap",
+    ]);
+  });
+
+  it("draws the bars in full at once with reduced motion, and grows them without it", () => {
+    const { bars } = draw(year);
+    expect(size(bars[0], "height") / size(bars[1], "height")).toBeCloseTo(400 / 600);
+    vi.restoreAllMocks();
+    cleanup();
+    expect(draw(year, { reducedMotion: false }).bars).toHaveLength(0);
   });
 });

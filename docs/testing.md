@@ -114,7 +114,7 @@ things, and three of them are there because a render throws without them:
 
 Two things are **not** rendered, on purpose:
 
-- **The eleven recharts wrappers (`components/charts/*-chart.tsx`).** Not
+- **The twelve recharts wrappers (`components/charts/*-chart.tsx`).** Not
   because rendering them is hard — they mount fine — but because a mounted
   chart renders *nothing*. `ResponsiveContainer` has no layout under jsdom, so
   the DOM comes back as `{svg: 0, rect: 0, text: 0}`: the container element and
@@ -122,20 +122,29 @@ Two things are **not** rendered, on purpose:
   coverage report credits 41% of the file. They are excluded from the
   denominator instead, and their logic lives in tested `.ts` siblings —
   `waterfall-bars.ts`, `debt-waterfall-bars.ts`, `waterfall-axis.ts`,
-  `timeseries-pivot.ts`, `accounting-axis.ts`. `gauge-badge.tsx`, the one
-  hand-rolled SVG in that directory, *is* rendered and tested.
+  `timeseries-pivot.ts`, `accounting-axis.ts`, `budget-cap-line.ts`.
+  `gauge-badge.tsx`, the one hand-rolled SVG in that directory, *is* rendered and
+  tested.
 
-  One test does draw them, for one contract.
+  One test does draw them.
   [`chart-accessible-names.test.tsx`](../app/tests/unit/components/chart-accessible-names.test.tsx)
   mocks `ResponsiveContainer` to a fixed 800×400 so recharts draws a real SVG,
   then asserts each chart's accessible name and `<desc>`
   ([Issue #144](https://github.com/aellington89/finance-stack/issues/144)).
   Only a drawn chart can show that: the name is the text recharts writes into
   the SVG's `<title>`, and `Treemap` proves a prop is no guarantee. Its types
-  reject `title`, and forced past them it never reaches the SVG. The coverage
-  exclusion stands. Drawing a chart runs its axis formatters, but the test
-  asserts only the name, so those statements would count with no assertion
-  behind them.
+  reject `title`, and forced past them it never reaches the SVG. For
+  `budget-history-chart.tsx` it also asserts what the chart draws: its bars,
+  icons, gaps, cap line, and tooltip
+  ([Issue #560](https://github.com/aellington89/finance-stack/issues/560)). A
+  bar's icon appears only once its animation ends, so those cases stub
+  `matchMedia` to match reduced motion, except the one that checks a redraw with
+  the same months keeps the icons, which waits for the animation. The coverage
+  exclusion stands. Drawing a
+  chart runs its axis formatters, but the other eleven are asserted by name only,
+  so those statements would count with no assertion behind them, and the budget
+  chart's logic is in `budget-chart-view.ts` and `budget-cap-line.ts`, which are
+  measured.
 - **Anything reaching `next-auth`.** It does not resolve under vitest's jsdom
   environment (`Cannot find module 'next/server'`). Components whose children
   import a server action cut the chain with a `vi.mock` of the action module —
@@ -411,7 +420,7 @@ Out, and why:
 | `lib/db/index.ts` | The `pg` Pool singleton — construction, no branches worth gating. |
 | The five `scripts/` entrypoints | argv-parsing and stdout shells. The logic each wraps lives in a sibling module (`audit-allowlist-core.ts`, `check-changelog-core.ts`, `docs-index-check.ts`, `seed-reference-check.ts`) which stays in and sits near 100%. |
 | `**/*.test.ts`, `**/*.test.tsx` | Belt-and-braces rather than load-bearing, and worth saying so: `tests/` is not in `include` and anchored globs cannot reach it. Verified by removing them and re-measuring — 2677 statements either way. Kept because vitest 4's substring matching *did* pull them in (see [trap 2](#three-glob-traps)). |
-| `components/charts/*-chart.tsx` | **The eleven recharts wrappers, because a test of one cannot assert anything about their logic.** They render through `ChartContainer` → `ResponsiveContainer`, which has no layout under jsdom: a mounted chart produces `{svg: 0, rect: 0, text: 0}` — the container element and nothing inside it. Measured, not assumed. A render test therefore buys 41% of the file's statements, 2 of its 8 functions and **0% of its branches** while asserting only the card title. The `-chart.tsx` suffix is load-bearing: it keeps `gauge-badge.tsx`, the one hand-rolled SVG here, *in* the denominator, where it renders fully and is tested. The one test that draws them, [#144](https://github.com/aellington89/finance-stack/issues/144)'s accessible-name check, asserts only the name. It runs their axis formatters on the way without asserting on them, so it does not change the case. |
+| `components/charts/*-chart.tsx` | **The twelve recharts wrappers, because a test of one cannot assert anything about their logic.** They render through `ChartContainer` → `ResponsiveContainer`, which has no layout under jsdom: a mounted chart produces `{svg: 0, rect: 0, text: 0}` — the container element and nothing inside it. Measured, not assumed. A render test therefore buys 41% of the file's statements, 2 of its 8 functions and **0% of its branches** while asserting only the card title. The `-chart.tsx` suffix is load-bearing: it keeps `gauge-badge.tsx`, the one hand-rolled SVG here, *in* the denominator, where it renders fully and is tested. The one test that draws them, [#144](https://github.com/aellington89/finance-stack/issues/144)'s accessible-name check, asserts only the name of eleven. It runs their axis formatters on the way without asserting on them, so it does not change the case. It also asserts what the twelfth, `budget-history-chart.tsx`, draws ([#560](https://github.com/aellington89/finance-stack/issues/560)), but that chart's logic is in `budget-chart-view.ts` and `budget-cap-line.ts`, which are measured. |
 
 **What Issue [#296](https://github.com/aellington89/finance-stack/issues/296)
 changed here.** `**/*.tsx` and `hooks/**` used to head this table, on the
