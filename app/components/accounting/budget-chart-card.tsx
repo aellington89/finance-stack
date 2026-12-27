@@ -48,7 +48,8 @@ export function BudgetChartCard({ state }: BudgetChartCardProps) {
           {"options" in state && (
             <BudgetCategoryPicker options={state.options} selected={shown?.selected ?? null} />
           )}
-          {/* A new range keeps the category on screen, even one that wasn't chosen. */}
+          {/* A new range keeps the category on screen, even one that wasn't chosen, unless
+              another one is still loading (alsoSet in date-range-filter.tsx). */}
           <DashboardDateRangeFilter
             basePath={BUDGET_PATH}
             placeholder="Last 12 months (default)"

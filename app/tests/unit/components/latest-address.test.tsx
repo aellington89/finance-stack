@@ -165,6 +165,17 @@ describe("a control used while another's change is loading (#560 AC7)", () => {
     expect(lastPushed()).toEqual(expected);
   });
 
+  it.each([
+    ["›", nextMonth, { ...NOVEMBER, ...TRAVEL }],
+    ["This month", thisMonth, TRAVEL],
+  ])("keeps the month %s is loading, with a category", async (_, control, expected) => {
+    renderTab("month=2026-10");
+    await control();
+    await pick();
+    expect(pushed()).toHaveBeenCalledTimes(2);
+    expect(lastPushed()).toEqual(expected);
+  });
+
   it("keeps a category that's loading over the one in the address, in a new range", async () => {
     renderTab("category=12");
     await pick();
