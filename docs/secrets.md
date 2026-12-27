@@ -155,10 +155,11 @@ store is part of the platform rather than something to build.
 The procedure is in [Database — Rotating a role password](database.md#rotating-a-role-password),
 and is not repeated here. The one thing to know before you start:
 
-- **Four of the five database passwords rotate from `.env` alone** — the three
-  `FINANCE_*_DB_PASSWORD` values and `MB_DB_PASS`.
-  `init-db/roles/01-create-roles.sql` and `init-db/roles/03-metabase-role.sql`
-  re-issue an unconditional `ALTER ROLE … PASSWORD` on every `migrate` run.
+- **Every database password but one rotates from `.env` alone** — the three
+  `FINANCE_*_DB_PASSWORD` values, `MB_DB_PASS`, and `GLITCHTIP_DB_PASSWORD`.
+  `01-create-roles.sql`, `03-metabase-role.sql`, and `04-glitchtip-role.sql` in
+  `init-db/roles/` re-issue an unconditional `ALTER ROLE … PASSWORD` on every
+  `migrate` run.
 - **`POSTGRES_PASSWORD` does not, and no future change will make it.** It is
   applied only when the Postgres data directory is first initialized, so editing
   it on an existing volume changes nothing. `migrate` cannot repair that the way

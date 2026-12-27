@@ -98,7 +98,7 @@ npm run test:coverage
 Added by Issue [#296](https://github.com/aellington89/finance-stack/issues/296).
 Four devDependencies (`jsdom`, `@testing-library/react`,
 `@testing-library/jest-dom`, `@testing-library/user-event`) and no React plugin
-— `app/tsconfig.json` sets `"jsx": "react-jsx"`, so Vite's esbuild transforms
+— `app/tsconfig.json` sets `"jsx": "react-jsx"`, so Vite's Oxc transform handles
 `.tsx` on its own and `@vitejs/plugin-react` would only add Fast Refresh, which
 tests do not use.
 
@@ -716,8 +716,8 @@ ss -lptn 'sport = :3100'    # expect no output between runs
 A separate `e2e` job in [`ci.yml`](../.github/workflows/ci.yml), for the same
 reason the `image` job is separate: it needs a Next build and a browser download
 that the database gates have no use for, and a failure should read as "the money
-path broke" — or "the CSP broke" — rather than as one more red step among
-fifteen. It stands
+path broke" — or "the CSP broke" — rather than as one more red step in
+a long job. It stands
 `Finances_Test` up from the same `init-db/` files as the `ci` job, but skips the
 service roles and the grant matrix — the app connects as `postgres` here, as the
 integration suite does and for the reasons in [Database role gate](#database-role-gate)
@@ -732,15 +732,16 @@ npx playwright install --with-deps chromium   # --with-deps needs sudo
 
 If installing those system-wide is not an option, Playwright's own image already
 has them, and `--network host` lets it reach both Postgres on 5433 and the app
-it starts on 3100. Keep the tag in step with the `@playwright/test` version in
-`app/package.json` — a mismatch means the browser the image ships is not the one
-the client drives:
+it starts on 3100. Run it from the repository root. The command takes the image
+tag from the installed `@playwright/test`, because a mismatch means the browser
+the image ships is not the one the client drives:
 
 ```bash
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -e DATABASE_URL -e AUTH_SECRET \
   -v "$PWD:/work" -w /work/app \
-  mcr.microsoft.com/playwright:v1.62.1-noble npx playwright test
+  "mcr.microsoft.com/playwright:v$(node -p "require('./app/node_modules/@playwright/test/package.json').version")-noble" \
+  npx playwright test
 ```
 
 ## Authentication in integration tests

@@ -39,8 +39,9 @@ The trigger reads two transaction-local settings:
 | `app.actor_label` | their username |
 
 They are set by `auditedTransaction()` in
-[`app/lib/db/audited.ts`](../app/lib/db/audited.ts), which is the **only** thing
-that sets them. Every mutating server action goes through it:
+[`app/lib/db/audited.ts`](../app/lib/db/audited.ts), and every mutating server
+action goes through it. The only other code that sets them is the
+recurring-transaction scheduler's `systemTransaction()` (in the table below):
 
 ```ts
 await auditedTransaction(async (tx) => {

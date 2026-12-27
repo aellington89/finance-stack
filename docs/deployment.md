@@ -400,7 +400,8 @@ end up in.
 4. **Backup gate** — a fresh `pg_dump` into `backups/`, taken *before* `migrate`
    runs. **If the dump fails, the deploy aborts.** Skipped on a first install
    (there is no database yet) and on a re-run of the deployed version that
-   changes no files (no schema change is possible), and never skipped silently.
+   doesn't change `compose.yml` (no schema change is possible), and never skipped
+   silently.
 5. **Pin and install** — writes `APP_VERSION` into `.env`, preserving its mode,
    and installs the bundle's files, with every file it replaces copied aside
    first.

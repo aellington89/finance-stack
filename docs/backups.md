@@ -118,9 +118,9 @@ you may want to roll back across a `breaking` release more than
 prints its path on success and on rollback.
 
 The gate is skipped in exactly two cases, both of which it logs: a first install
-(there is no database yet) and a re-run at the already-deployed version (no
-schema change is possible). It is never skipped silently, and a dump that fails
-aborts the deploy.
+(there is no database yet) and a re-run at the already-deployed version that
+doesn't change `compose.yml` (no schema change is possible). It is never skipped
+silently, and a dump that fails aborts the deploy.
 
 ## Verification (CI)
 

@@ -251,7 +251,7 @@ asserting that no two reference rows in `Finances_Test` share a name.
 
 ## Tests
 
-`importer/tests/` covers the dispatch loop, lookup resolution and the heartbeat. It runs in CI and locally:
+`importer/tests/` covers the dispatch loop, lookup resolution, the heartbeat, the `import_log` constraints, and the balance rebuild an import runs. It runs in CI and locally:
 
 ```sh
 pip install -r importer/requirements-dev.txt

@@ -288,7 +288,7 @@ finance-stack/
 │   │   └── utils.ts                      # Utility helpers (cn() class merge)
 │   ├── tests/                            # Vitest test suite
 │   │   ├── unit/                         # Unit tests (no DB required)
-│   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction)
+│   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction, balance-transfer, budget, budget-month, budget-chart, liability-terms)
 │   │   │   ├── actions/                  #   Action utility tests (buildFieldErrors)
 │   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields)
 │   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff)
@@ -334,7 +334,7 @@ finance-stack/
 │   ├── poll.py                            # Polling loop and parser dispatcher (committed, baked into the image)
 │   ├── lookups.py                         # Name-based PK resolution for parsers — no hardcoded ids (#273)
 │   ├── heartbeat.py                       # Liveness heartbeat poll.py touches, and the Compose healthcheck that reads it (#132)
-│   ├── tests/                             # pytest suite — dispatch loop, lookup resolution, heartbeat, import_log constraints
+│   ├── tests/                             # pytest suite — dispatch loop, lookup resolution, heartbeat, import_log constraints, balance rebuilds
 │   └── parsers/                           # One module per import type (gitignored, bind-mounted)
 ├── imports/                               # Drop folders — one per import type (gitignored)
 ├── backups/                               # pg_dump output from the pg-backup service (contents gitignored)
@@ -360,7 +360,7 @@ finance-stack/
 │   │   ├── 04-glitchtip-role.sql         # Converges GlitchTip's role — same shape as 03, for the error-tracking DB (#232)
 │   │   └── assert-grants.sql             # Catalog assertions for the matrix — the CI grant gate
 │   └── seeds/                            # Applied by the `migrate` Compose service after migrations
-│       ├── shared-lookups.sql            # account_type_categories + transaction_types (both DBs, every run — must stay additive, #187)
+│       ├── shared-lookups.sql            # account_type_categories + transaction_types + the protected transaction_categories row (both DBs, every run — must stay additive, #187)
 │       ├── finances-test-mock-data.sql   # account_types, transaction_categories, accounts, ~400 txns (Finances_Test only)
 │       └── rebuild-balance-history.sql   # CALLs rebuild_all_account_balances() for Finances_Test post-seed
 └── scripts/

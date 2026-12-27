@@ -14,8 +14,8 @@ export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  *
  * Audit rows are written by the `audit_row_change()` trigger installed in
  * migration 0004, not by application code (Issue #180). The trigger reads the
- * actor from two GUCs, which this is the only thing that sets — so every
- * mutating server action must go through here rather than calling
+ * actor from two GUCs, which only this and the scheduler's systemTransaction()
+ * set — so every mutating server action must go through here rather than calling
  * `db.transaction` or a bare `db.insert/update/delete` directly. A write that
  * skips this is still audited, just attributed to the database role instead of
  * the signed-in user.

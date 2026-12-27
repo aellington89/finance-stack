@@ -578,7 +578,7 @@ jobs:
 
       # Issue #195. Nothing else in this job type-checks the code:
       # - eslint reports lint rules, not type errors;
-      # - vitest transpiles through esbuild, which strips types without
+      # - vitest transpiles through Vite's Oxc, which strips types without
       #   checking them.
       #
       # `next build` does check the same files, the whole tsconfig program, but

@@ -206,12 +206,12 @@ erDiagram
     transaction_categories ||--o{ budget_caps : "is capped by"
     accounts ||--o{ account_terms : "has rate and limit changes"
     users {
-        int user_id PK
+        uuid user_id PK
         text username
         text password_hash
     }
     audit_log {
-        int audit_id PK
+        bigint audit_id PK
         timestamptz occurred_at
         text actor_label
         text table_name
@@ -219,7 +219,7 @@ erDiagram
         jsonb after_data
     }
     import_log {
-        int import_id PK
+        bigint import_id PK
         char sha256
         text status
         int row_count
