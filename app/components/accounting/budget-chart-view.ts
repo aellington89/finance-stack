@@ -125,7 +125,8 @@ export function spanPhrase(from: string, to: string): string {
   return from === to ? `in ${end}` : `from ${start} to ${end}`;
 }
 
-const isOver = (entry: BudgetChartMonth) => entry.period !== null && entry.overBy > 0;
+/** Whether a month is over its cap; a gap never is. */
+export const isOver = (entry: BudgetChartMonth) => entry.period !== null && entry.overBy > 0;
 
 /** "over its cap in 3 of 12 months with a monthly budget", from those months. */
 function monthlySummary(monthly: readonly BudgetChartMonth[]): string {
