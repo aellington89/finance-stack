@@ -89,8 +89,8 @@ export function monthHasTurned(endsAt: number, now: number = Date.now()): boolea
  * The Budget tab's address with `changes` made to its current parameters
  * (Issue #560): a string sets one, `null` removes it, and the rest are kept, so
  * one card's control keeps what another's set. `params` isn't changed, since
- * `useSearchParams()` gives a read-only one. It gives the address of the page
- * shown, so a change that's still loading isn't in it.
+ * `useSearchParams()` gives a read-only one. A control passes
+ * `useLatestAddress()`'s `latest`, which has a change that's still loading too.
  */
 export function budgetHref(
   params: URLSearchParams,
