@@ -148,7 +148,7 @@ finance-stack/
 │   │   │   └── range-colors.ts           # The gauges' segment hex colors, shared by the dashboard and the Budget tab, and the budget chart's bar color (#543, #560)
 │   │   ├── accounting/                   # Personal Accounting components
 │   │   │   ├── budget-progress-card.tsx  # Spending vs. budget: the monthly total's gauge first, then a gauge per budget, most used first, for the current or an earlier month (#543, #544, #555)
-│   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links, keeping the address's other parameters, and focus, across a month change (#544, #560)
+│   │   │   ├── budget-month-nav.tsx      # The spending card's ‹ / month / › / This month links, keeping the address's other parameters, even ones still loading, and focus, across a month change (#544, #560)
 │   │   │   ├── budget-total-card.tsx     # Current monthly total: total, allocated, available + set/edit/stop dialogs, focus kept on its first button (#554)
 │   │   │   ├── budget-total-dialog.tsx   # Set/edit dialog for the monthly total: amount, what budgets add up to, the month it applies from (#554)
 │   │   │   ├── stop-budget-total-dialog.tsx # Stop confirmation: budgets can be any amount from this month on (#554)
@@ -183,6 +183,7 @@ finance-stack/
 │   │   │   ├── accounting-filters.tsx    # Label-less multi-select combobox filter bar for accounting page
 │   │   │   ├── accounting-kpi-card.tsx   # KPI card with change indicator for accounting metrics
 │   │   │   ├── date-range-filter.tsx     # URL-param-driven date range filter wrapper; its default's label, scrolling, and extra parameters are props (#560)
+│   │   │   ├── latest-address.tsx        # LatestAddressProvider + useLatestAddress() — the address last asked for, so a control keeps another's change that's still loading (#560)
 │   │   │   ├── date-range-error.tsx       # Inline "Invalid date range" error state (rendered when validateDateRange rejects params)
 │   │   │   ├── net-worth-drivers-table.tsx # Expandable net worth drivers table (category → account type → account)
 │   │   │   ├── asset-performance-table.tsx # Expandable assets performance table (category → account type → account)

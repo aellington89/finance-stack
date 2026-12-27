@@ -9,15 +9,19 @@
 // base border-transparent outlasts the outline variant's border-border in the
 // stylesheet, and the light theme's outline disappears.
 //
-// scroll={false}: only the search parameter changes, and Next would otherwise
-// scroll a narrow page back to its top on each click, away from the controls.
+// A plain click loads through go(), so the tab's other controls build on it while
+// it does (latest-address.tsx).
+//
+// scroll={false}, in go() and on each link: only the search parameter changes,
+// and Next would otherwise scroll a narrow page back to its top on each click,
+// away from the controls.
 
 import { useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { budgetHref } from "@/components/accounting/budget-view";
+import { useLatestAddress } from "@/components/dashboard/latest-address";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatMonthYear } from "@/lib/format/dates";
 import { cn } from "@/lib/utils";
@@ -61,15 +65,20 @@ interface BudgetMonthNavProps {
  * to; at a bound it's a disabled button, in place but out of the Tab order.
  * The month is a polite live region, so a press that keeps focus on its arrow
  * still announces where it went. Each link keeps the address's other
- * parameters, the chart's range and category (Issue #560).
+ * parameters, the chart's range and category, even ones still loading (Issue
+ * #560).
  */
 export function BudgetMonthNav({ month, current, earliest }: BudgetMonthNavProps) {
   const previous = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
   const arrow = cn(buttonVariants({ variant: "outline", size: "icon" }));
-  const searchParams = useSearchParams();
+  const { latest, go } = useLatestAddress();
   // The current month's address has no `month`.
-  const hrefFor = (to: string) => budgetHref(searchParams, { month: to === current ? null : to });
+  const hrefFor = (to: string) => budgetHref(latest, { month: to === current ? null : to });
+  const load = (event: { preventDefault: () => void }, to: string) => {
+    event.preventDefault();
+    go(hrefFor(to), { scroll: false });
+  };
 
   const previousRef = useRef<HTMLAnchorElement>(null);
   const nextRef = useRef<HTMLAnchorElement>(null);
@@ -99,6 +108,7 @@ export function BudgetMonthNav({ month, current, earliest }: BudgetMonthNavProps
             href={hrefFor(previous)}
             scroll={false}
             onClick={(event) => recordPress(event, previous)}
+            onNavigate={(event) => load(event, previous)}
             aria-label={`Previous month: ${monthLabel(previous)}`}
             className={arrow}
           >
@@ -124,6 +134,7 @@ export function BudgetMonthNav({ month, current, earliest }: BudgetMonthNavProps
             href={hrefFor(next)}
             scroll={false}
             onClick={(event) => recordPress(event, next)}
+            onNavigate={(event) => load(event, next)}
             aria-label={`Next month: ${monthLabel(next)}`}
             className={arrow}
           >
@@ -142,12 +153,17 @@ export function BudgetMonthNav({ month, current, earliest }: BudgetMonthNavProps
 
 /** The current month's page, from an earlier month or a month that can't be shown. */
 export function ThisMonthLink() {
-  const searchParams = useSearchParams();
+  const { latest, go } = useLatestAddress();
+  const href = budgetHref(latest, { month: null });
   return (
     <Link
-      href={budgetHref(searchParams, { month: null })}
+      href={href}
       scroll={false}
       onClick={(event) => recordPress(event, THIS_MONTH)}
+      onNavigate={(event) => {
+        event.preventDefault();
+        go(href, { scroll: false });
+      }}
       className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
     >
       This month
