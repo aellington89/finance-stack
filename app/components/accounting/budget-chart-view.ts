@@ -79,9 +79,12 @@ export function periodSwitches(
   return switches;
 }
 
+/** A month with no budget in force, in the tooltip and the table. */
+export const NO_BUDGET = "No budget";
+
 /** A month in the tooltip's words; `over` is `null` when it isn't over its cap. */
 export function describeMonth(entry: BudgetChartMonth): { figures: string; over: string | null } {
-  if (entry.period === null) return { figures: "No budget", over: null };
+  if (entry.period === null) return { figures: NO_BUDGET, over: null };
   return {
     figures: `${formatCurrency(entry.spent)} of ${formatCurrency(entry.cap)}`,
     over: entry.overBy > 0 ? `Over by ${formatCurrency(entry.overBy)}` : null,
