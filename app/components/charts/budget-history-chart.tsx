@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { format } from "date-fns";
 import { CircleAlert } from "lucide-react";
 import {
@@ -45,6 +46,12 @@ const MARGIN = {
 
 const formatTick = (month: string) => format(parseChartDate(`${month}-01`), "MMM yyyy");
 
+const toBars = (months: BudgetChartMonth[]) =>
+  months.map((entry) => ({
+    ...entry,
+    fill: isOver(entry) ? BUDGET_CHART_COLORS.over : BUDGET_CHART_COLORS.spent,
+  }));
+
 interface BudgetHistoryChartProps {
   /** The category's name. */
   category: string;
@@ -63,10 +70,12 @@ interface BudgetHistoryChartProps {
  * motion.
  */
 export function BudgetHistoryChart({ category, months }: BudgetHistoryChartProps) {
-  const data = months.map((entry) => ({
-    ...entry,
-    fill: isOver(entry) ? BUDGET_CHART_COLORS.over : BUDGET_CHART_COLORS.spent,
-  }));
+  // Recharts restarts the bars' animation for a new array, hiding the icons until
+  // it ends, and the server sends a new one each time the page renders. So the old
+  // array is kept until a value in it changes.
+  const [data, setData] = useState(() => toBars(months));
+  const next = toBars(months);
+  if (JSON.stringify(next) !== JSON.stringify(data)) setData(next);
 
   return (
     <div>

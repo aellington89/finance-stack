@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TimeSeriesChart } from "@/components/charts/net-worth-chart";
 import { NetWorthTimeSeriesChart } from "@/components/charts/net-worth-timeseries-chart";
@@ -319,7 +319,7 @@ describe("the month-by-month budget chart (#560)", () => {
 
   /**
    * Draws the chart for someone who prefers reduced motion, or not. A bar's
-   * icon isn't drawn until its animation ends, which jsdom never reaches.
+   * icon isn't drawn until its animation ends, which takes a second or two here.
    */
   const draw = (entries: BudgetChartMonth[], { reducedMotion = true } = {}) => {
     const { matchMedia } = window;
@@ -438,6 +438,17 @@ describe("the month-by-month budget chart (#560)", () => {
     rerender(<BudgetHistoryChart category="Travel" months={months([700, 600, 100])} />);
     expect(container.querySelectorAll(".lucide-circle-alert")).toHaveLength(reducedMotion ? 2 : 1);
   });
+
+  it("keeps its icons when redrawn with the same months, and hides them for new ones", async () => {
+    const { rerender, svg } = draw(year, { reducedMotion: false });
+    const icons = () => svg.querySelectorAll(".lucide-circle-alert").length;
+    expect(icons()).toBe(0);
+    await waitFor(() => expect(icons()).toBe(2), { timeout: 5000 });
+    rerender(<BudgetHistoryChart category="Dining" months={structuredClone(year)} />);
+    expect(icons()).toBe(2);
+    rerender(<BudgetHistoryChart category="Travel" months={months([700, 600, 100])} />);
+    expect(icons()).toBe(0);
+  }, 10_000);
 
   it("names its three marks", () => {
     draw(year);
