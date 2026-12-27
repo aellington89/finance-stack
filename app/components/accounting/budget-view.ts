@@ -130,10 +130,12 @@ export async function readBudgetFigures<R, T>(
 }
 
 /**
- * The Budget tab's two readings of its history (Issue #555), from
+ * What the Budget tab reads from its history (Issues #555, #560), from
  * `getEarliestBudgetMonths()`: the spending card pages back to the earliest
- * change to a budget or to the total, while Current budgets' empty state says
- * earlier months kept their budgets only when a category budget ever existed.
+ * change to a budget or to the total (`earliest`), while the month-by-month
+ * chart starts no earlier than the first category budget (`earliestCap`), and
+ * Current budgets' empty state says earlier months kept their budgets only when
+ * there ever was one (`hasHistory`).
  */
 export function budgetHistoryBounds({
   any,
@@ -141,6 +143,6 @@ export function budgetHistoryBounds({
 }: {
   any: string | null;
   categories: string | null;
-}): { earliest: string | null; hasHistory: boolean } {
-  return { earliest: any, hasHistory: categories !== null };
+}): { earliest: string | null; earliestCap: string | null; hasHistory: boolean } {
+  return { earliest: any, earliestCap: categories, hasHistory: categories !== null };
 }

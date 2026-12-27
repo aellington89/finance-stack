@@ -344,18 +344,72 @@ yearly budget, and look back at how an earlier month ended.
   **This month** link. **Current budgets** still shows below it.
 - **Current budgets** always lists the budgets in force today, whichever month the card shows,
   and a change there applies from this month on.
-- The card doesn't appear until you've set a budget or a monthly total. The date range you
-  choose on the other **Personal Accounting** tabs doesn't change it.
+- The card doesn't appear until you've set a budget or a monthly total. No date range changes it,
+  neither the one on **Month by month** nor the one on the other **Personal Accounting** tabs.
 - The month is the database's, which is in UTC, so a new month starts in the evening in US time
   zones.
 - [Database](database.md#budgets) has the details.
 
+## See a budget month by month
+
+See one budget's spending against its cap in each month, to tell whether a category runs over
+regularly or went over just once.
+
+1. Open **Dashboard**, then **Personal Accounting**, then the **Budget** tab.
+2. Find **Month by month**, the card under **Spending vs. budget**. It covers the last 12 months
+   and starts on the most-used budget in the latest of them.
+3. To see another budget, choose it under **Category**, the first control on the card.
+4. To see other months, select the date range beside it, **Last 12 months (default)**, and choose
+   one as on the other tabs ([Choose a date range](#choose-a-date-range)).
+5. Read the line above the chart, which sums it up, such as "Dining, January–December 2026: over
+   its cap in 3 of 12 months with a monthly budget."
+6. Read the chart. Each bar is what you'd spent, and the line across it is the cap you had in that
+   month, which steps where you changed it. A month over its cap has a red bar with an alert icon
+   above it.
+7. Point to a month for its figures, such as "$672.40 of $600.00" and "Over by $72.40".
+
+**Tips**
+
+- With the keyboard, press Tab until you reach the chart, then use the left and right arrow keys to
+  move from month to month.
+- The category and the dates are in the page's address, so you can bookmark a view, reload it, or
+  go back to it.
+- A screen reader gets a table of every month after the chart, with its budget, what was spent, the
+  cap, and how far over it was.
+
+**Good to know**
+
+- A monthly budget's bar is that month's spending. A yearly budget's is the year's spending through
+  that month, so the bars add up and start over each January. The line under the controls says which
+  you're looking at. Spending is counted as on **Spending vs. budget**
+  ([See spending against your budgets](#see-spending-against-your-budgets)).
+- For a yearly budget, the line above the chart says when it went over, not in how many months,
+  such as "Travel, January–December 2026: passed its yearly cap in September 2026."
+- This month's yearly bar can be lower than its gauge on **Spending vs. budget**. The gauge counts
+  transactions already entered for later months this year, and the bar stops at the end of this
+  month. So the chart can start on another budget than the first gauge.
+- A month with no budget in force has no bar and no line, and reads "No budget".
+- Where a budget changed between monthly and yearly, a dashed line marks the first month of the new
+  period, such as "Yearly from Jun 2026".
+- A month whose refunds exceed its spending has a bar below zero.
+- A date range covers whole months: June 15 to August 3 shows June, July, and August. It ends no
+  later than the current month and starts no earlier than the first month you set a category
+  budget, since months before that aren't judged. With only a start or an end, it runs through this
+  month, or from that first one.
+- A range that holds none of those months shows "Invalid date range" with the dates you can choose.
+- A new range keeps the category you're looking at. If it had no budget then, the card says so, such
+  as "Dining had no budget from January to March 2026. Choose another category."
+- The date range changes only this chart, and **‹** and **›** change only the gauges.
+- The card doesn't appear until you've set a category budget. A monthly total alone doesn't show it.
+
 ## Choose a date range
 
 The **Summary**, **Personal Accounting**, and **Work Expenses** tabs, and the **Transactions**
-list, show the dates you choose. The dashboard tabs show the last 30 days until you do.
+list, show the dates you choose. The dashboard tabs show the last 30 days until you do. On the
+**Budget** tab, the date range is on the **Month by month** card, changes only that card, and
+starts at the last 12 months ([See a budget month by month](#see-a-budget-month-by-month)).
 
-1. Select the date range, at the top of the tab.
+1. Select the date range, at the top of the tab, or on the **Month by month** card.
 2. Choose a range in one of these ways:
    - Under **Quick select**, choose **Last 7 days**, **Last 30 days**, **This month**, or
      **This year**.
