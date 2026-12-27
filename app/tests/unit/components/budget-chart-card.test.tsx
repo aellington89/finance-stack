@@ -92,11 +92,15 @@ describe("BudgetChartCard (#560)", () => {
     const { container } = render(<BudgetChartCard state={figures()} />);
     expect(screen.getByText("Month by month")).toBeInTheDocument();
     const controls = within(screen.getByRole("group", { name: "Month by month" }));
-    expect(controls.getByRole("combobox", { name: "Category" })).toHaveTextContent(/^Dining/);
-    expect(controls.getByRole("button", { name: "Last 12 months (default)" })).toBeInTheDocument();
-    expect(
-      screen.getByText("January–March 2026. Monthly budget: each bar is the month's spending.")
-    ).toBeInTheDocument();
+    const category = controls.getByRole("combobox", { name: "Category" });
+    expect(category).toHaveTextContent(/^Dining/);
+    const range = controls.getByRole("button", { name: "Last 12 months (default)" });
+    const bars = screen.getByText(
+      "January–March 2026. Monthly budget: each bar is the month's spending."
+    );
+    // The order they're read and tabbed in: the picker, the date range, the line about the bars.
+    expect(category.compareDocumentPosition(range)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(range.compareDocumentPosition(bars)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(message(container)).toHaveTextContent(
       /^Dining, January–March 2026: over its cap in 1 of 2 months with a monthly budget\.$/
     );
@@ -115,7 +119,7 @@ describe("BudgetChartCard (#560)", () => {
     );
   });
 
-  it("keeps the category on screen in a new date range, chosen or not (AC9)", async () => {
+  it("keeps the category on screen in a new date range, the default included (AC9)", async () => {
     // Travel is the default here: the address has no category.
     vi.mocked(useSearchParams).mockReturnValue(
       new URLSearchParams("month=2026-02") as unknown as ReturnType<typeof useSearchParams>
