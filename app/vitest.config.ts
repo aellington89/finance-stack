@@ -133,7 +133,7 @@ export default defineConfig({
         // chart-colors.ts and stays in the denominator.
         "components/ui/**/*.tsx",
 
-        // The eleven recharts wrappers, excluded because a test of one cannot
+        // The twelve recharts wrappers, excluded because a test of one cannot
         // assert anything about their logic. They all render through
         // ChartContainer -> ResponsiveContainer, which has no layout under
         // jsdom: a mounted chart produces {svg: 0, rect: 0, text: 0} — the
@@ -146,8 +146,11 @@ export default defineConfig({
         // One test does draw them: chart-accessible-names.test.tsx (#144)
         // mocks ResponsiveContainer to a fixed size, because a chart's
         // accessible name only exists in a rendered SVG. It asserts that name
-        // and nothing else, so the axis formatters it runs on the way would be
-        // coverage with no assertion behind it. The exclusion stands.
+        // and nothing else of eleven of them, so the axis formatters it runs on
+        // the way would be coverage with no assertion behind it. It also asserts
+        // what budget-history-chart.tsx draws (#560), but that chart's logic is
+        // in budget-chart-view.ts and budget-cap-line.ts, which are measured.
+        // The exclusion stands.
         //
         // What makes this honest rather than convenient is that Issue #296
         // emptied these files first. The transforms are in *-bars.ts and
@@ -255,7 +258,7 @@ export default defineConfig({
         // denominator before #296 and from 28.8% at the point the .tsx files
         // first entered it. This is #142's deferred "~70% for components"
         // criterion, met. The 30 files are the component tree minus the
-        // vendored shadcn primitives and the eleven recharts wrappers, both
+        // vendored shadcn primitives and the twelve recharts wrappers, both
         // excluded above with their reasons; every remaining file has a render
         // test (app-sidebar.tsx was the last, in #358).
         "components/**/*.tsx": { statements: 74, branches: 63, functions: 66, lines: 76 },
