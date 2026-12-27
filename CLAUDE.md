@@ -51,13 +51,12 @@ with the shared dev process (Dev process, below).
   (`checkRatesAndLimits()`, #607). A race test runs both orders (`whileHeld()`, docs/testing.md).
 - The audit trigger logs no-op `UPDATE`s: a save that may be one compares in SQL (`IS NOT DISTINCT
   FROM`, as `numeric`, so `600` equals `600.00`) and returns first (`runChange()` in `budget.ts`).
-- "Today" for anything a save counts from is Postgres's `CURRENT_DATE`, never the browser's date.
-  The page reads it once and passes it to every query and card that counts from it, or two reads
-  can fall either side of midnight UTC (`getLiabilitySections()`, PR #558, PR #634). A client that
-  must notice the day turning uses the instant it ends (`getRecurringToday()` and `todayAsOf()`,
-  Issue #135). A month's first day is `date_trunc('month', CURRENT_DATE::timestamp)::date`: on a
-  bare `date` it takes the `timestamptz` overload and the session TimeZone. An `sql` helper casts an
-  interpolated fragment as `(${date})::date`, or `… - 1` binds to the cast (`capsInForceOn()`, #545).
+- "Today" for anything a save counts from is Postgres's `CURRENT_DATE`, never the browser's, read
+  once per page and passed to every query and card, or two reads can straddle midnight UTC (PR
+  #634). A client that notices the day turning uses the instant it ends (`todayAsOf()`, #135). A
+  month's first day is `date_trunc('month', CURRENT_DATE::timestamp)::date`: on a bare `date` it
+  uses the session TimeZone. An `sql` helper casts an interpolated fragment as `(${date})::date`, or
+  `… - 1` binds to the cast (`capsInForceOn()`, #545).
 - An edit form for a row a background job also writes posts the value it loaded, so a form left
   open isn't read as an edit (`loadedNextRunDate` in `app/lib/actions/recurring-transaction.ts`).
 - Every field in a form with an `action` is state: React resets uncontrolled ones when the action
@@ -67,20 +66,15 @@ with the shared dev process (Dev process, below).
   no browser date or time zone: a mismatch rebuilds it and loses that text (#662). A native
   `<select>` or checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
 - A typed dollar amount is read only by `readAmount()`, and what it can't read in full posts as
-  typed, for the action to refuse. Stripping characters or `parseFloat` saves another number (`10k`
-  as 10.00, Issue #624). Where empty means "not set", a typo that posts as empty clears the value
-  and reports success: `type="number"` reads what it can't parse as `""`, and stripping empties a
-  stray `$` (`postedLimit` in `rates-and-limits-dialog.tsx`, PR #621).
-- Whether the user typed in a field is its own state, set from `onInput`: comparing with the
-  prefill misses a value typed back to it, and React fires no `onChange` when the same text is
-  pasted over it (`markTyped` in `rates-and-limits-dialog.tsx`, PR #628).
+  typed, for the action to refuse: stripping characters or `parseFloat` saves another number (`10k`
+  as 10.00, #624). Where empty means "not set", a typo posted as empty clears the value:
+  `type="number"` reads it as `""`, and stripping empties a stray `$` (`postedLimit`, PR #621).
+- Whether the user typed in a field is its own state, set from `onInput`: comparing with the prefill
+  misses a value typed back, and pasting the same text fires no `onChange` (`markTyped`, PR #628).
 - Account pickers list open accounts only, but an edit form keeps the row's own closed account, or
   a save silently clears the link (`accountOptions` in `recurring-transaction-dialog.tsx`).
-- ESLint's `react-hooks/purity` (React Compiler) rejects `Date.now()` in a function defined
-  during render, even one only a click handler calls: read the clock in a helper it calls.
-- A UI preference that changes the first paint's layout is a cookie the server component parses
-  defensively (`components/ui/sidebar-state.ts`), since one read on the client paints wrong and then
-  shifts; one that shows only after an interaction is localStorage (`date-range-macros.ts`, #118).
+- A UI preference in the first paint is a cookie the server parses defensively (`sidebar-state.ts`),
+  or the page shifts; any other is localStorage (`date-range-macros.ts`, #118).
 - Content moved off-screen, not unmounted, is `inert`, or Tab reaches it (`ui/sidebar.tsx`, #118).
 - A control whose success removes or replaces it sends focus to one that stays, or it falls to
   `<body>`: a row's delete through `focusAfterDelete` (`delete-entity-dialog.tsx`; its other callers
@@ -88,15 +82,21 @@ with the shared dev process (Dev process, below).
   state may mount a fresh nav, only once the pressed control is gone (`budget-month-nav.tsx`, #566).
 - A refused save revalidates the page (`runChange()`), which can remove the opener under its open
   dialog, so a row dialog's `finalFocus` returns the opener itself while it `isConnected`, else one
-  that stays (`focusOnClose` in `rates-and-limits-card.tsx`, PR #572). Base UI's default, what had
-  focus before, isn't the opener after a Safari mouse click (the Budget tab's, #631). A refusal
-  that would turn the page into a 404, message and all, doesn't revalidate (`saveLiabilityTerms`).
+  that stays (`focusOnClose`, PR #572). Base UI's default misses it after a Safari mouse click
+  (#631). A refusal that would make the page a 404 doesn't (`saveLiabilityTerms`).
 - A dialog reads what its save depends on (create or update, the month) when it opens: a refusal's
   revalidation can turn the month in its live props (`saveTarget` in `budget-total-card.tsx`, #572).
 - A `next/link` styled as a button is a client component calling `cn(buttonVariants(…))`: a server
   component can't call `button.tsx`, `<Button render={<Link/>}>` makes it `role="button"`, and bare
-  `buttonVariants()` loses the outline in the light theme. One that changes only the search params
-  takes `scroll={false}`, or it scrolls a phone back to the top (`budget-month-nav.tsx`, PR #566).
+  `buttonVariants()` loses the outline in the light theme (`budget-month-nav.tsx`, PR #566).
+- A control that changes the search params builds the address on `useLatestAddress()`'s `latest`, in
+  the page's `LatestAddressProvider`, and loads it with `go()` (a link, from `onNavigate`):
+  `useSearchParams()` alone drops another control's change that's loading (`latest-address.tsx`, PR
+  #681; not all do, #683). `scroll: false` keeps a phone from jumping to the top.
+- Recharts hides a bar's label while it animates, which it does again for each new `data` array, so
+  for each server render: keep the old array while its values are equal. A line in the plot goes in
+  a `ZIndexLayer` above the tooltip's highlight. A minimum height with an aspect ratio is also a
+  minimum width: wrap it in `w-0 min-w-full` (`budget-history-chart.tsx`, #560).
 - A `<ul>` gets `role="list"`, or VoiceOver in Safari drops the list (`budget-progress-card.tsx`).
 - Text newly made `truncate` gets `px-0.5`, or `overflow: hidden` clips an antialiased pixel off
   its first or last letter, which only a pixel comparison shows (`GaugeBadge`'s title, PR #558).
