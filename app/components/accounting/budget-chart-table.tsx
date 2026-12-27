@@ -43,7 +43,7 @@ export function BudgetChartTable({ category, months }: BudgetChartTableProps) {
                 <td>{entry.period === null ? NO_BUDGET : PERIOD_LABELS[entry.period]}</td>
                 <td>{entry.period !== null && formatCurrency(entry.spent)}</td>
                 <td>{entry.period !== null && formatCurrency(entry.cap)}</td>
-                <td>{isOver(entry) && formatCurrency(entry.overBy)}</td>
+                <td>{entry.period !== null && isOver(entry) && formatCurrency(entry.overBy)}</td>
               </tr>
             ))}
           </tbody>
