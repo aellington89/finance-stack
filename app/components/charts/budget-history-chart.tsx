@@ -100,7 +100,9 @@ export function BudgetHistoryChart({ category, months }: BudgetHistoryChartProps
   const switchRows = SWITCH_ROW * switches.length;
 
   return (
-    <div>
+    // w-0 min-w-full: through the aspect ratio, the minimum height would also be a
+    // minimum width, 560 px or more, and widen the page beside an open sidebar.
+    <div className="w-0 min-w-full">
       <ChartContainer
         config={chartConfig}
         className="aspect-[5/2] w-full"

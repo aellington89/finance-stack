@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Budgets: see one budget's spending against its cap, month by month.** ([Issue #560](https://github.com/aellington89/finance-stack/issues/560)) A new **Month by month** card on the **Budget** tab charts a category's spending in each of the last 12 months, with a line at the cap you had then, so you can tell whether it runs over regularly or went over just once. A month over its cap is red with an alert icon, and a line above the chart sums it up, such as "over its cap in 3 of 12 months with a monthly budget". A yearly budget's bars show the year's spending so far. Pick another **Category**, or a date range, on the card. The gauges in **Spending vs. budget** don't change with them. The card appears once you've set a category budget. [Using the app](docs/using-the-app.md#see-a-budget-month-by-month) explains the chart.
+
 ### Changed
 
 - **Balance transfers: a card's other debt is projected at the card's own APR, once you've recorded it.** ([Issue #599](https://github.com/aellington89/finance-stack/issues/599)) The **Balance Transfers** card on the **Liabilities** tab used to charge everything on a card the promo APR, often 0%, so **Needed / mo** came out too low for a card that also carries purchases. For a card with an APR under **Rates and limits**, it now covers the interest on that other debt, and the line under it names the APR. **Left at expiry** and **Status** count the interest you were charged in the last 3 months as part of what you pay, shown as "+ … interest paid" under the pace, so a status can improve as well as worsen. Only interest in a category whose **Reporting role** is **Debt — interest accrued** counts. A card with no APR recorded is unchanged. [Using the app](docs/using-the-app.md#track-a-balance-transfer) explains it, and [Database → Balance transfers](docs/database.md#balance-transfers) defines the figures.

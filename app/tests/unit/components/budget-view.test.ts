@@ -210,18 +210,21 @@ describe("readBudgetFigures", () => {
   });
 });
 
-// Issue #555: which history sets the paging floor, and which Current budgets' empty state.
+// Issues #555, #560: which history sets the paging floor, and which the chart's first month and
+// Current budgets' empty state.
 describe("budgetHistoryBounds", () => {
-  it("pages back to a total set before any category budget, with no category history (AC7)", () => {
+  it("pages back to a total set before any category budget, with no category history or chart (#555 AC7, #560 AC14)", () => {
     expect(budgetHistoryBounds({ any: "2026-02", categories: null })).toEqual({
       earliest: "2026-02",
+      earliestCap: null,
       hasHistory: false,
     });
   });
 
-  it("pages back to the earlier of the two, and has a category history once a budget exists (AC7)", () => {
+  it("pages back to the earlier of the two, and starts the chart at the first budget (#555 AC7, #560 AC5)", () => {
     expect(budgetHistoryBounds({ any: "2026-02", categories: "2026-05" })).toEqual({
       earliest: "2026-02",
+      earliestCap: "2026-05",
       hasHistory: true,
     });
   });
@@ -229,6 +232,7 @@ describe("budgetHistoryBounds", () => {
   it("has no floor and no history before anything is set", () => {
     expect(budgetHistoryBounds({ any: null, categories: null })).toEqual({
       earliest: null,
+      earliestCap: null,
       hasHistory: false,
     });
   });

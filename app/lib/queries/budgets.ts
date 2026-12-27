@@ -544,7 +544,8 @@ export interface EarliestBudgetMonths {
  * The months of the earliest budget changes, a stop included (Issues #544,
  * #555), in one query: `any` is the furthest back the Budget tab can page,
  * the earlier of a category budget's and the total's first change (`LEAST`
- * skips a `NULL`); `categories` is a category budget's alone, which Current
+ * skips a `NULL`); `categories` is a category budget's alone, the earliest
+ * month the month-by-month chart can start at (Issue #560), and which Current
  * budgets reads to say earlier months keep the budgets they had. They read the
  * history's extent, not budgets or the total in force, so this is the one read
  * of `budget_caps` and `budget_totals` that goes through neither

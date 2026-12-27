@@ -65,7 +65,12 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       pair. Once each part's cases were listed that way, all nine parts landed within about 75
       lines of their estimates, the largest at 397. Count a case in the part whose code it calls,
       not the part that delivers its criterion: #599's first draft didn't, and its two parts, at
-      380 and 360, became four, which shipped 193, 321, 96 and 306.
+      380 and 360, became four, which shipped 193, 321, 96 and 306. Count the look of what a part
+      draws as cases too: a label's size, an outline, dashes, what's drawn over what, and a redraw
+      with the same data. #560's chart planned 370 and 130 lines and shipped 439 and 266, and its
+      picker and table planned 210 and shipped 333, while its other nine parts landed within about
+      60 lines of their estimates. Its first draft, before design review counted by case, had 1,950
+      lines in six parts, and it shipped about 3,740 in twelve.
 - [ ] The definition of a rate, ratio, or average says what it gives when there's little to divide
       by, and takes both sides from the same rows. #598's effective APR read 36,500% for a card
       paid off on the range's first day and then charged $15 of leftover interest, and double when
@@ -75,6 +80,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       beside it. #599's first spec counted a card's recorded interest in the shortfall and showed
       only the pace, so a row read $354.85 needed, a $300.00 pace, and $30.03 short. Design review
       asked for the line that shows the interest.
+- [ ] A sentence worked out from figures has its exact words for every pattern the figures can take,
+      and says only what they can show. #560's summary line took three design reviews to cover a
+      lone month and a yearly budget across two calendar years, and still named the month a yearly
+      budget passed its cap when it had stopped and started again, though it may have passed while
+      none was in force (PR #676).
 - [ ] New text on screen doesn't use the name of something else in the app (a reporting role, a
       status, a tab): search for its words. #599's spec called its line "interest paid", which is
       also a debt role, and that role doesn't count toward the line. The wording came from a design
@@ -172,6 +182,12 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   each: #599's interest read, whose only other charge had no role, passed all 41 tests with all
   four debt roles counted (`balance-transfers.test.ts`, PR #667), and its half-cent threshold,
   tested only with a credit, passed all 99 at `> 1` (`balance-transfer-payoff.test.ts`, PR #665).
+  Give a fixture values just past the limit from the start: every month over its cap in #560's
+  summary cases was over by $100, so a limit of `>= 100` passed them all, with this rule already
+  written here (PR #676).
+- A fixture's rows differ in whatever the code chooses by. Both categories in #560's had the same
+  months, so a version that looked for the chosen one only in the latest month, and one that dropped
+  the gap before its first month, passed all 52 tests (`budget-chart-view.test.ts`, PR #675).
 - A page's choice among reads (by a search parameter, say) sits in a pure helper with unit
   tests, not inline in `page.tsx`: no test renders a page, so swapping its branches passes
   (`readBudgetFigures()` and `budgetHistoryBounds()` in `budget-view.ts`, PR #566, Issue #555).
@@ -193,6 +209,16 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   read ahead of its lock and see which test fails: a rate change that read its account's type, or
   the type's category, too early stored a rate on an asset and passed every other test
   (`liability-terms.test.ts`, PR #617).
+- Controls that keep each other's change while it loads are each pressed first as well as second.
+  **›** and **This month** were tested only as the second, and passed all 57 tests with the line
+  that shares their change removed (`latest-address.test.tsx`, PR #681).
+- What a drawing's spec gives a reason for is asserted: a label's font size, fill and outline, and a
+  line's dashes. Each could be broken with all 62 tests passing. So is what the tooltip's highlight
+  covers, with the highlight on the month to each side (`chart-accessible-names.test.tsx`, PR #678).
+- A check that nothing is logged is tried in a run of the whole file, with the guard it tests
+  removed. React logs a bad attribute, such as `NaN`, once per name, so an earlier test can use it
+  up and the check then can't fail. Look for the value being set instead
+  (`chart-accessible-names.test.tsx`, PR #678).
 - A read that takes an optional end date is tested without one too, the page's default, with a value
   that changes today, an account closed today, and one with no balance row for today. Fixtures dated
   in the past never reach that branch, and without the last, a read that took its as-of date from
