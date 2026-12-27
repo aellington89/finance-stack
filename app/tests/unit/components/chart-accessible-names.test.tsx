@@ -434,9 +434,9 @@ describe("the month-by-month budget chart (#560)", () => {
   });
 
   it.each([true, false])("redraws for a shorter span (reduced motion: %s)", (reducedMotion) => {
-    const { container, rerender } = draw(year, { reducedMotion });
+    const { rerender, svg } = draw(year, { reducedMotion });
     rerender(<BudgetHistoryChart category="Travel" months={months([700, 600, 100])} />);
-    expect(container.querySelectorAll(".lucide-circle-alert")).toHaveLength(reducedMotion ? 2 : 1);
+    expect(svg.querySelectorAll(".lucide-circle-alert")).toHaveLength(reducedMotion ? 1 : 0);
   });
 
   it("keeps its icons when redrawn with the same months, and hides them for new ones", async () => {
