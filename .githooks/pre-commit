@@ -1,0 +1,109 @@
+#!/bin/sh
+# Refuses a commit that stages a secret, a lint error, or a type error (Issue
+# #133). `npm install` in app/ turns it on, and CONTRIBUTING.md, "Pre-commit
+# hook", covers the setup and what it can't see.
+#
+# It checks a copy of what's staged and never writes to the working tree, so
+# whatever an editor or another session saves meanwhile is kept. Git starts it in
+# the repository's root, and every git command runs from there: GIT_INDEX_FILE
+# can be a relative path.
+set -u
+# `git --literal-pathspecs commit` would make the patterns below match nothing.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+
+refuse() {
+  echo "pre-commit: $*" >&2
+  exit 1
+}
+
+# --- Secrets, in the whole repository ---
+
+# Before 8.19 gitleaks has no `git` command, and 8.19 takes --staged but ignores
+# it: it scans the history instead, and passes a staged secret. A version that
+# isn't a number is refused too.
+version=$(gitleaks version 2>/dev/null)
+major=${version%%.*} minor=${version#*.}
+minor=${minor%%.*}
+{ [ "$major" -gt 8 ] || { [ "$major" -eq 8 ] && [ "$minor" -ge 20 ]; }; } 2>/dev/null ||
+  refuse "gitleaks 8.20.0 or later is needed to check for secrets, not \"${version:-none}\"." \
+    "Install it as CONTRIBUTING.md says, under \"Pre-commit hook\"."
+
+# gitleaks passes a secret when it can't read git's diff: a colored one, or one
+# with anything on stderr. So turn color off (settings from `git -c`, in
+# GIT_CONFIG_PARAMETERS, would win over this one), and try the diff first.
+(
+  unset GIT_CONFIG_PARAMETERS
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never
+  errors=$(git diff -U0 --no-ext-diff --staged . 2>&1 >/dev/null) && [ -z "$errors" ] ||
+    refuse "gitleaks can't scan what's staged, because git diff fails or prints a warning: $errors"
+  gitleaks git --pre-commit --staged --redact --verbose --no-banner
+) || refuse "the secret check refused the commit (above)."
+
+# --- Lint and types, for the code in app/ ---
+
+# Whether the commit adds, changes, or deletes a file that matches. The patterns
+# make a.ts → a.txt a deletion, so a rename or a move out of app/ counts too.
+staged() {
+  git diff --cached --quiet -- "$@"
+  case $? in
+    0) return 1 ;;
+    1) return 0 ;;
+    *) refuse "git couldn't read what's staged." ;;
+  esac
+}
+
+staged 'app/*.ts' 'app/*.tsx' 'app/*.mts' && types=yes || types=no
+[ "$types" = yes ] || staged 'app/*.js' 'app/*.mjs' 'app/*.cjs' 'app/*.jsx' || exit 0
+
+[ -e app/node_modules/.bin/eslint ] ||
+  refuse "app/node_modules is missing. Run \`npm install\` in app/, then commit again."
+
+root=$(pwd)
+gitdir=$(git rev-parse --absolute-git-dir) || exit 1
+cache=$gitdir/pre-commit.tsbuildinfo
+
+# What `kill -9` left behind.
+find "$gitdir" -maxdepth 1 -type d -name 'pre-commit.*' -mmin +60 -exec rm -rf {} +
+
+work=
+trap 'rm -rf "$work"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+work=$(mktemp -d "$gitdir/pre-commit.XXXXXX") || exit 1
+
+# The files the commit will have. Reading the index back from a tree drops what
+# `git add -N` marked, and a copy of the index keeps the real one as it is.
+cp "${GIT_INDEX_FILE:-$(git rev-parse --git-path index)}" "$work/index" || exit 1
+export GIT_INDEX_FILE="$work/index"
+{ tree=$(git write-tree) && git read-tree "$tree" &&
+  git checkout-index -a --prefix="$work/tree/"; } || refuse "git couldn't copy what's staged."
+git diff --cached --name-only -z --relative=app --diff-filter=ACMR -- \
+  'app/*.ts' 'app/*.tsx' 'app/*.mts' 'app/*.js' 'app/*.mjs' 'app/*.cjs' 'app/*.jsx' \
+  >"$work/files" || refuse "git couldn't list what's staged."
+
+cd "$work/tree/app" || exit 1
+ln -s "$root/app/node_modules" node_modules || exit 1
+failed=
+
+# Prints a tool's output with the checkout's paths, since the copy is about to go.
+show() {
+  sed "s|$(printf '%s\n' "$work/tree" | sed 's/[][\.*^$|]/\\&/g')/||g" "$1" >&2
+}
+
+# With no names, ESLint would lint the whole app.
+if [ -s "$work/files" ]; then
+  xargs -0 node_modules/.bin/eslint --no-warn-ignored -- <"$work/files" >"$work/eslint" 2>&1 ||
+    failed=yes
+  show "$work/eslint"
+fi
+
+if [ "$types" = yes ]; then
+  # The type checker's own cache takes a later run from about eight seconds to two.
+  cp "$cache" tsconfig.tsbuildinfo 2>/dev/null
+  npm run -s typecheck >"$work/types" 2>&1 || { failed=yes && show "$work/types"; }
+  # A rename, so that two commits at once can't leave half a file.
+  mv -f tsconfig.tsbuildinfo "$cache" 2>/dev/null
+fi
+
+[ -z "$failed" ] || refuse "lint or types failed (above), so nothing was committed."

@@ -7,6 +7,7 @@
     "dev:verify": "next dev --turbopack -p 3003",
     "build": "next build",
     "start": "next start -p 3001",
+    "prepare": "git config core.hooksPath .githooks || true",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "auth:create-user": "tsx scripts/create-user.ts",
