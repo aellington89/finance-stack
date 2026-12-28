@@ -39,14 +39,17 @@ The trigger reads two transaction-local settings:
 | `app.actor_label` | their username |
 
 They are set by `auditedTransaction()` in
-[`app/lib/db/audited.ts`](../app/lib/db/audited.ts), which is the **only** thing
-that sets them. Every mutating server action goes through it:
+[`app/lib/db/audited.ts`](../app/lib/db/audited.ts), and every mutating server
+action goes through it:
 
 ```ts
 await auditedTransaction(async (tx) => {
   await tx.insert(transactions).values({ ... });
 });
 ```
+
+The only other code that sets them is the recurring-transaction scheduler's
+`systemTransaction()` (in the table below).
 
 Two consequences worth knowing:
 
@@ -63,7 +66,7 @@ Two consequences worth knowing:
 |---|---|---|---|
 | `app` | the user's uuid | their username | a signed-in user through the UI |
 | `database` | `NULL` | `finance_importer` | the importer |
-| `database` | `NULL` | `recurring-schedule` | the recurring-transaction scheduler (Issue #135). It sets only the label, through `systemTransaction()` in [`lib/db/system-transaction.ts`](../app/lib/db/system-transaction.ts), because `auditedTransaction()` needs a request to read the session from |
+| `database` | `NULL` | `recurring-schedule` | the recurring-transaction scheduler (Issue #135). It sets the label and an empty user id, through `systemTransaction()` in [`lib/db/system-transaction.ts`](../app/lib/db/system-transaction.ts), because `auditedTransaction()` needs a request to read the session from |
 | `database` | `NULL` | `postgres` | an operator in `psql`, a migration, a restore |
 
 `actor_user_id` has **no foreign key** to `users`: the log has to survive the

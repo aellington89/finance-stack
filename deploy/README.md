@@ -245,7 +245,7 @@ release notes and says whether rolling back needs a dump restore:
 4. **Backup gate** — a fresh `pg_dump` into `backups/`, taken *before* `migrate`
    runs. **If the dump fails, the deploy aborts.** Skipped on a first install
    (there is no database yet) and on a re-run of the deployed version that
-   changes no files (no schema change is possible).
+   doesn't change `compose.yml` (no schema change is possible).
 5. **Pin and install** — writes `APP_VERSION` into `.env`, preserving its mode,
    and installs the bundle's files, copying aside every file it replaces.
 6. **Apply** — `docker compose up -d --remove-orphans`. Compose sequences it:

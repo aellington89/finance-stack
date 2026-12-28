@@ -151,6 +151,19 @@ docker compose run --rm --entrypoint bash migrate /scripts/verify-db-roles.sh Fi
 
 See [Roles & privileges](docs/database.md#roles--privileges).
 
+Three steps after it check the role setup itself:
+
+- **Attribute gate negative check** makes a real violation, such as a login role
+  with `SUPERUSER`, and fails if `init-db/roles/assert-grants.sql` still passes.
+- **Password rotation gate** rotates `MB_DB_PASS` through `03-metabase-role.sql`,
+  and fails if the old password still connects or the new one doesn't.
+- **Superuser preflight gate** fails if `app/scripts/preflight-superuser.sh`
+  passes when `POSTGRES_PASSWORD` doesn't match the stored password, or if its
+  message no longer names the fix.
+
+**Fix:** correct the file the error names. See
+[Rotating a role password](docs/database.md#rotating-a-role-password).
+
 ### Changelog gate
 
 Fails if `app/package.json` version doesn't equal the newest released version
@@ -550,8 +563,9 @@ with. Editing any of these means rebuilding before the change takes effect:
 
 | Edited | Rebuild |
 | --- | --- |
-| `app/**` | `docker compose build finance-app` |
-| `init-db/roles/*.sql`, `init-db/seeds/*.sql`, `app/scripts/*.sh`, `scripts/verify-db-roles.sh` | `docker compose build migrate` |
+| `app/**`, `CHANGELOG.md` | `docker compose build finance-app` |
+| `app/drizzle/**`, `app/lib/**`, `app/drizzle.config.ts`, `app/tsconfig.json`, `app/package.json`, `app/package-lock.json` | `docker compose build migrate` as well |
+| `init-db/roles/*.sql`, `init-db/seeds/*.sql`, `app/scripts/**`, `scripts/verify-db-roles.sh` | `docker compose build migrate` |
 | `importer/poll.py`, `importer/lookups.py`, `importer/heartbeat.py`, `importer/requirements.txt` | `docker compose build importer` |
 | `importer/tests/**`, `importer/requirements-dev.txt` | no rebuild — excluded from the build context |
 | `scripts/backup.sh`, `scripts/restore.sh`, `scripts/update-account-balance-history.sql` | `docker compose build pg-backup` |

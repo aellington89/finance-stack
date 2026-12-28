@@ -12,7 +12,7 @@ The rules every server action and page boundary follows, and the two CI gates th
 
 ## The validation checklist
 
-All 30 mutating actions, all green. Each also opens with `requireActionUser()` ([Issue #120](https://github.com/aellington89/finance-stack/issues/120)) — the session gate is a separate concern and is not repeated in the table.
+Every mutating action, all green. Each also opens with `requireActionUser()` ([Issue #120](https://github.com/aellington89/finance-stack/issues/120)) — the session gate is a separate concern and is not repeated in the table.
 
 Six of them open with `requireAdminUser()` instead, which composes it ([Issue #87](https://github.com/aellington89/finance-stack/issues/87)): the three `*TransactionType()` and the three `*AccountTypeCategory()` actions. Those two tables are the basis of every KPI, so they are reachable only from `/settings/admin` and only by an admin. `createTransactionType()` was removed entirely by [Issue #109](https://github.com/aellington89/finance-stack/issues/109) and restored here behind that gate, which is where that issue said a legitimate insert belonged.
 

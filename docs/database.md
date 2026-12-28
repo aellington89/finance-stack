@@ -665,7 +665,7 @@ That this script *skips* without `MB_DB_PASS` while `migrate` *requires* it is n
 
 ### Rotating a role password
 
-**Four of the five rotate from `.env` alone. One does not, and cannot.**
+**All but one rotate from `.env` alone. `POSTGRES_PASSWORD` does not, and cannot.**
 
 | Credential | Rotate by | Then restart |
 |---|---|---|
@@ -673,9 +673,10 @@ That this script *skips* without `MB_DB_PASS` while `migrate` *requires* it is n
 | `FINANCE_IMPORTER_DB_PASSWORD` | editing `.env` | `importer` |
 | `FINANCE_BI_DB_PASSWORD` | editing `.env` | nothing — re-enter it by hand in the Metabase admin UI |
 | `MB_DB_PASS` | editing `.env` | `metabase` (`--profile bi`) |
+| `GLITCHTIP_DB_PASSWORD` | editing `.env` | `glitchtip` (`--profile errors`) |
 | `POSTGRES_PASSWORD` | **`\password` first, then `.env`** — see below | everything |
 
-For the first four, edit the value and re-run the migrate service. `01-create-roles.sql` and `03-metabase-role.sql` both issue an unconditional `ALTER ROLE … PASSWORD`, so the new value takes effect with no manual SQL:
+For every one but `POSTGRES_PASSWORD`, edit the value and re-run the migrate service. `01-create-roles.sql`, `03-metabase-role.sql`, and `04-glitchtip-role.sql` each issue an unconditional `ALTER ROLE … PASSWORD`, so the new value takes effect with no manual SQL:
 
 ```bash
 docker compose run --rm migrate

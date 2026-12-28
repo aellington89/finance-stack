@@ -23,7 +23,7 @@ different places:
 | A recurring transaction the scheduler couldn't create, or a scheduler run that couldn't start ([Issue #135](https://github.com/aellington89/finance-stack/issues/135)) | [`lib/recurring/materialize.ts`](../app/lib/recurring/materialize.ts), [`lib/recurring/scheduler.ts`](../app/lib/recurring/scheduler.ts) | `job` (`recurring-schedule`), `recurring_transaction_id` |
 
 All of them call `reportError()`, which is the only thing that matters when
-adding a sink: there is one place to change, not six.
+adding a sink: there is one place to change, not one per capture point.
 
 The scheduler is the one capture point with no request behind it, so it names
 a `job` rather than a route or an action. `job` is indexed as a tag in the
@@ -38,14 +38,14 @@ log lines rather than reports:
   which means a run has been going for over an hour;
 - `recurring transaction paused: its account is closed` at warn.
 
-The first two are **not** redundant. Every action in `lib/actions/` catches its
-own errors and returns an `ActionState` for the form to render — none of them
+The table's first two rows are **not** redundant. Every action in
+`lib/actions/` catches its own errors and returns an `ActionState` for the form to render — none of them
 throw, so Next's `onRequestError` hook never sees them. That hook is what
 catches the failures nobody anticipated: a bug in a query helper, a null deref,
 a page that throws while rendering.
 
-The third exists because of a property of the App Router that is easy to get
-wrong: **in production, React redacts a Server Component error before it reaches
+The third row exists because of a property of the App Router that is easy to
+get wrong: **in production, React redacts a Server Component error before it reaches
 the browser.** `error.tsx` receives a generic message and a `digest`, never the
 real one. So the client boundary is a correlation key, not a capture point —
 see [Reading a client error](#reading-a-client-error) below.
@@ -286,7 +286,7 @@ Beyond the redaction argument, the cost is specific and local:
   why shipping it to users is acceptable — a decision per advisory, on a tree
   this app does not otherwise need.
 - The same tree becomes Trivy-scannable surface in two images.
-- It needs a `register()` export `instrumentation.ts` does not have,
+- It needs its own setup in `instrumentation.ts`'s `register()`,
   `withSentryConfig` around `next.config.ts`, and a `SENTRY_AUTH_TOKEN` build
   secret — which [secrets](secrets.md) forbids by rule.
 

@@ -578,7 +578,7 @@ jobs:
 
       # Issue #195. Nothing else in this job type-checks the code:
       # - eslint reports lint rules, not type errors;
-      # - vitest transpiles through esbuild, which strips types without
+      # - vitest transpiles through Vite's Oxc, which strips types without
       #   checking them.
       #
       # `next build` does check the same files, the whole tsconfig program, but
@@ -791,8 +791,7 @@ jobs:
   # Its own job, as the issue asks, and for the same reason the `image` job is
   # one: it needs a Next build and a browser download that the database gates
   # above have no use for, and a failure here should read as "the money path
-  # broke" rather than as one more red step in a job that checks fifteen other
-  # things.
+  # broke" rather than as one more red step in a long job.
   e2e:
     runs-on: ubuntu-latest
 
