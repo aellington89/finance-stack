@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-27
+
+**Migration:** none
+
 ### Added
 
 - **Budgets: see one budget's spending against its cap, month by month.** ([Issue #560](https://github.com/aellington89/finance-stack/issues/560)) A new **Month by month** card on the **Budget** tab charts a category's spending in each of the last 12 months, with a line at the cap you had then, so you can tell whether it runs over regularly or went over just once. A month over its cap is red with an alert icon, and a line above the chart sums it up, such as "over its cap in 3 of 12 months with a monthly budget". A yearly budget's bars show the year's spending so far. Pick another **Category**, or a date range, on the card. The gauges in **Spending vs. budget** don't change with them. The card appears once you've set a category budget. [Using the app](docs/using-the-app.md#see-a-budget-month-by-month) explains the chart.
@@ -1019,7 +1023,8 @@ This release adds budgets to Personal Accounting → Budget. Upgrading adds two 
 
 - Unified, persistent sidebar navigation (shadcn Sidebar) connecting all application sections, with a Next.js route-group split for the landing page vs. the app shell ([Issue #77](https://github.com/aellington89/finance-stack/issues/77)).
 
-[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/aellington89/finance-stack/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/aellington89/finance-stack/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/aellington89/finance-stack/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/aellington89/finance-stack/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/aellington89/finance-stack/compare/v1.7.1...v1.8.0
