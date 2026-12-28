@@ -178,12 +178,19 @@ test.describe("with a mouse and keyboard", () => {
     const badges = page.locator('[data-slot="card"] [data-slot="badge"]');
     await expect(badges.first()).toBeVisible();
 
-    const widths = await badges
-      .locator("xpath=preceding-sibling::span")
-      .evaluateAll((names) => names.map((name) => name.clientWidth));
-    expect(widths.length).toBeGreaterThan(0);
+    // Each name's width as styled, then with its minimum taken away.
+    const widths = await badges.locator("xpath=preceding-sibling::span").evaluateAll((names) =>
+      (names as HTMLElement[]).map((name) => {
+        const styled = name.clientWidth;
+        name.style.minWidth = "0";
+        return { styled, unprotected: name.clientWidth };
+      })
+    );
+    // Some badge must be narrow enough to stay beside its name and squeeze it,
+    // or the last assertion would pass without the minimum.
+    expect(widths.some((width) => width.unprotected < 64)).toBe(true);
     // The name's lg:min-w-16, in entity-card.tsx.
-    expect(Math.min(...widths)).toBeGreaterThanOrEqual(64);
+    expect(Math.min(...widths.map((width) => width.styled))).toBeGreaterThanOrEqual(64);
   });
 });
 
