@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+
+- **The shared dev process moves to 4.1.0.** ([PR #691](https://github.com/aellington89/finance-stack/pull/691)) A pull request is now verified only once its code review is clean: every finding is answered, nits and questions included, and every commit that needs a review has had one, so a fix gets another review pass before `/verify`. The docs gate takes dev_process's new docs lint, which reads past the HTML in a heading without a regular expression and escapes path roots in full, to clear the five CodeQL alerts on `app/scripts/docs-lint.mjs`.
+
 ## [1.11.0] - 2026-12-27
 
 **Migration:** none
