@@ -178,23 +178,25 @@ test.describe("with a mouse and keyboard", () => {
     const badges = page.locator('[data-slot="card"] [data-slot="badge"]');
     await expect(badges.first()).toBeVisible();
 
-    // Each badge is sized to leave its name 63px (71px less the 8px gap), a
-    // pixel under its minimum, so the case doesn't turn on the fonts, the role
-    // labels, or whether scrollbars take room. The badge's transition-all is off,
-    // so the width applies at once.
+    // Each badge is sized to leave its name 63px after the gap, a pixel under its
+    // minimum, so the case doesn't turn on the fonts, the role labels, or whether
+    // scrollbars take room. The badge's transition-all is off, so the width
+    // applies at once.
     const rows = await badges.evaluateAll((all) =>
       (all as HTMLElement[]).map((badge) => {
+        const taken = 63 + parseFloat(getComputedStyle(badge.parentElement!).columnGap);
         badge.style.transition = "none";
-        badge.style.width = "calc(100% - 71px)";
+        badge.style.width = `calc(100% - ${taken}px)`;
         const line = badge.parentElement!.getBoundingClientRect().width;
         return {
-          spare: line - badge.getBoundingClientRect().width,
+          // 0 when the badge took the width set on it.
+          miss: line - badge.getBoundingClientRect().width - taken,
           name: (badge.previousElementSibling as HTMLElement).clientWidth,
         };
       })
     );
     // A width that didn't apply, under a cap say, could pass without the minimum.
-    for (const row of rows) expect(row.spare).toBeCloseTo(71, 0);
+    for (const row of rows) expect(row.miss).toBeCloseTo(0, 0);
     // The name's lg:min-w-16, in entity-card.tsx, wraps the badge instead.
     expect(Math.min(...rows.map((row) => row.name))).toBeGreaterThanOrEqual(64);
   });
