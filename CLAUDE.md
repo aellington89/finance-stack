@@ -87,8 +87,8 @@ with the shared dev process (Dev process, below).
 - A dialog reads what its save depends on (create or update, the month) when it opens: a refusal's
   revalidation can turn the month in its live props (`saveTarget` in `budget-total-card.tsx`, #572).
 - A `next/link` styled as a button is a client component calling `cn(buttonVariants(…))`: a server
-  component can't call `button.tsx`, `<Button render={<Link/>}>` makes it `role="button"`, and bare
-  `buttonVariants()` loses the outline in the light theme (`budget-month-nav.tsx`, PR #566).
+  component can't call `button.tsx`, `<Button render={<Link/>}>` is `role="button"`, a `<Button>` in
+  a `<Link>` is two Tab stops, and bare `buttonVariants()` loses its light-theme outline (PR #566).
 - A control that changes the search params builds the address on `useLatestAddress()`'s `latest`, in
   the page's `LatestAddressProvider`, and loads it with `go()` (a link, from `onNavigate`):
   `useSearchParams()` alone drops another control's change that's loading (`latest-address.tsx`, PR
@@ -100,9 +100,10 @@ with the shared dev process (Dev process, below).
 - A `<ul>` gets `role="list"`, or VoiceOver in Safari drops the list (`budget-progress-card.tsx`).
 - Text newly made `truncate` gets `px-0.5`, or `overflow: hidden` clips an antialiased pixel off
   its first or last letter, which only a pixel comparison shows (`GaugeBadge`'s title, PR #558).
-- A theme token in an SVG attribute is `var(--token)`: `hsl(var(--token))` around an `oklch` or hex
-  value is invalid, and draws black or nothing (#556). A new color token gets a contrast test in
-  both themes with `tests/support/color-contrast.ts` (`utilization-bands.test.ts`, PR #659).
+- A page's columns follow the room it has (`@container`, `@3xl:`), not the window: an open sidebar
+  takes 16rem. A row wraps, or `truncate` can cut its name to nothing (`accounts-by-category.tsx`).
+- A theme token in an SVG attribute is `var(--token)`: `hsl(var(--token))` draws black or nothing
+  (#556). A new color token gets a contrast test in both themes (`utilization-bands.test.ts`).
 - An integration test that reads `audit_log` filters on a `maxAuditId()` watermark taken before
   the action; `row_pk` alone matches stale rows once ids are reused (`audit-watermark.ts`, PR #486).
 - A transaction read that needs no joined name reads `transactions`, not `v_transactions_full`,
@@ -113,10 +114,9 @@ with the shared dev process (Dev process, below).
   One that sums the whole database also deletes a killed run's rows (`clearLeftovers()`, PR #573).
   One that compares whole tables needs `next dev` stopped, or `RECURRING_SCHEDULER=off`, and no
   Playwright run. One that creates accounts deletes them with `deleteTestAccounts()` (#539).
-- Browsers don't scope cookies by port, so signing in to `dev:verify` on 3003 signs that browser
-  out of 3001 (`finance-app`). Check in a private window or a Playwright context, never the user's
-  own signed-in browser (Issue #501), and at `localhost`: at `127.0.0.1` the page never hydrates.
-  A full-page screenshot makes Recharts log `width(0)` warnings: compare logs without one (#128).
+- Browsers don't scope cookies by port: signing in to `dev:verify` on 3003 signs that browser out of
+  3001. Check in a private window or Playwright, never the user's own browser (#501), and at
+  `localhost`: `127.0.0.1` never hydrates. A full-page screenshot fakes `width(0)` warnings (#128).
 - An E2E check of the first paint reads the server HTML (`page.request.get`): `toHaveAttribute`
   retries for 10s, and `next start` reports no hydration mismatch. A click or key before hydration
   does nothing, so retry it in `toPass()`, acting only while the state isn't yet the target

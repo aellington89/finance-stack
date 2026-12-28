@@ -38,7 +38,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       in both `docker-compose.yml` and `deploy/compose.yml`.
 - [ ] The delivery plan's size counts tests and docs, not only app code. A new Playwright spec
       and its docs/testing.md entry are about 170 lines (#118 estimated 150 and shipped 440, 69
-      of them app code). Estimate a part from the merged PR it mirrors, not a file list: #542
+      of them app code), or about 300 when it measures a layout at several widths (#525's came to
+      363 and #528's to 307; #528 planned 250 to 300 lines in all and shipped 386).
+      Estimate a part from the merged PR it mirrors, not a file list: #542
       planned 400, 600 and 650 lines and shipped 478, 1,039 and 1,320, while #477, the tab its
       Part 3 mirrored, had shipped about 1,100. A server-action part runs about two lines of
       test per line of code, and a page with a card and dialogs about one. Estimated that way,
@@ -121,7 +123,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       At opacity 1, 15 category rows' buttons were still outside their card from 360px to 820px, and
       a long saved range name pushed its Delete off the row. Planned at 230 lines, it shipped 442
       with the layout it needed and its tests (PR #694). The review of an earlier fix, PR #529,
-      had missed this too, and that PR had no screenshots.
+      had missed this too, and that PR had no screenshots. Name widths between the phone and the
+      desktop, and the sidebar both open and collapsed: #528's criteria began with only 375, 1280
+      and 1440, sidebar open. At about 710px the balances were cut off too, which came up only
+      because someone was using a window that wide.
 - [ ] A change that sends users to a state the app already has, such as a refusal, checks that
       state against the Code review additions below, and what falls short gets its own issue.
       #624 made a refusal the normal result of a typo, and its spec kept the forms' messages as
@@ -251,6 +256,15 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   as well as removing it. #525's layout tests stopped at 768px, so all 10 passed without
   `lg:min-w-16`, and a case that a review proposed for it still passed at `lg:min-w-12`
   (`row-actions-visibility.spec.ts`, PR #694).
+- Do both for every class the change adds, in a run, and list in the test plan each class and what
+  was tried. PR #698's description said that every class had been broken in turn, but
+  `@3xl:grid-rows-2` had only been applied at every width, never removed, and `text-right` hadn't
+  been tried. All 41 tests passed without either. One review worked the widths out from the classes
+  and found nothing; the next removed the classes and found both (`accounts-layout.spec.ts`).
+- A test of where text ends measures the text, with a `Range`, not its element's box. The box
+  of a balance ends at the row's edge however the figure in it is aligned: without `text-right`, a
+  figure stopped 57px short and the test still passed (`misaligned()` in `accounts-layout.spec.ts`,
+  PR #698).
 - A layout test sets the widths it depends on in the page, and doesn't rely on how wide today's text
   is. #525's 1024px case first needed a 136px badge to fit a 144px line exactly, so a new label, a
   font, or a scrollbar would have failed it with nothing broken.
