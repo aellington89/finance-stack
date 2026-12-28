@@ -221,7 +221,7 @@ function QuickSelect({
                 type="button"
                 size="xs"
                 variant="ghost"
-                className="flex-1 justify-start px-2 text-xs font-normal"
+                className="min-w-0 flex-1 justify-start px-2 text-xs font-normal"
                 onClick={() => applyConfig(m)}
               >
                 <span className="truncate">{m.name}</span>
@@ -231,7 +231,7 @@ function QuickSelect({
                 size="xs"
                 variant="ghost"
                 aria-label={`Delete ${m.name}`}
-                className="size-6 shrink-0 px-0 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                className="size-6 shrink-0 px-0 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 hover-none:opacity-100"
                 onClick={() => handleDeleteMacro(m.id)}
               >
                 <XIcon className="size-3" />

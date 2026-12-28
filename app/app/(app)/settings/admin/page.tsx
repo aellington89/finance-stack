@@ -74,7 +74,7 @@ export default async function AdminSettingsPage() {
   }));
 
   return (
-    <div className="p-6 w-3/4 mx-auto">
+    <div className="p-6 w-full lg:w-3/4 mx-auto">
       <div className="mb-6">
         <h1 className="text-xl font-semibold">Admin</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -83,7 +83,8 @@ export default async function AdminSettingsPage() {
           here and nowhere else.
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-6 items-start">
+      {/* One column below lg, as on Categories (#525). */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         <EntityCard
           title="Account Type Categories"
           entityLabel="Category"

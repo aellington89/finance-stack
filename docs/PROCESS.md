@@ -116,6 +116,12 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       had the same sentence (PR #659). The app's own hints state rules too: #598's list
       missed the **Reporting role** hint in `entity-dialog.tsx` and the guide's step about it, which
       both say what a role feeds (PR #651).
+- [ ] A criterion that something is visible says where: inside its card and on screen, at each width
+      from a phone to a desktop. #525's asked only for opacity 1, and its plan changed only that.
+      At opacity 1, 15 category rows' buttons were still outside their card from 360px to 820px, and
+      a long saved range name pushed its Delete off the row. Planned at 230 lines, it shipped 442
+      with the layout it needed and its tests (PR #694). The review of an earlier fix, PR #529,
+      had missed this too, and that PR had no screenshots.
 - [ ] A change that sends users to a state the app already has, such as a refusal, checks that
       state against the Code review additions below, and what falls short gets its own issue.
       #624 made a refusal the normal result of a typo, and its spec kept the forms' messages as
@@ -238,6 +244,23 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   isn't shown. "Long-term, not in the overall figure" matched no title on the tab, and still showed
   when only long-term accounts had a limit, so there was no overall figure
   (`credit-lines-card.tsx`, PR #650).
+
+### Layout
+
+- A class behind a breakpoint has a test at a width that reaches it, checked by weakening the class
+  as well as removing it. #525's layout tests stopped at 768px, so all 10 passed without
+  `lg:min-w-16`, and a case that a review proposed for it still passed at `lg:min-w-12`
+  (`row-actions-visibility.spec.ts`, PR #694).
+- A layout test sets the widths it depends on in the page, and doesn't rely on how wide today's text
+  is. #525's 1024px case first needed a 136px badge to fit a 144px line exactly, so a new label, a
+  font, or a scrollbar would have failed it with nothing broken.
+- A layout is also checked with scrollbars that take room, as on Windows. Playwright's headless
+  Chromium hides them, and #525's 144px line was 123px with them. Use a temporary config that
+  spreads `playwright.config.ts` and its `use`, and adds
+  `launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] }` to `use`.
+- Text that can be cut short is read as it's shown, to check that two rows still differ. With
+  scrollbars, two debt roles that count differently both read "Debt — interest …" at 1024px. Three
+  review passes had gone by before one looked (`entity-card.tsx`, PR #694).
 
 ### Accessibility
 

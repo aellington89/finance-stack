@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A row's Edit and Delete buttons now show for keyboard focus and on touch screens.** ([Issue #525](https://github.com/aellington89/finance-stack/issues/525)) On **Settings**, the buttons beside a category or a type appeared only when a mouse pointed at the row, so Tab moved onto buttons you couldn't see, and a phone or tablet never showed them. They now show while the keyboard is on one of them, and always on a phone or tablet, as does the **Delete** beside a saved date range. Hovering with a mouse reveals them as before. Rows also keep their buttons in view: below 1024 pixels wide the two cards on each Settings page now stack, a role badge drops under a name it doesn't fit beside, and a long saved range name is cut short instead of pushing its **Delete** away.
+
 ### Internal
 
 - **The shared dev process moves to 4.1.0.** ([PR #691](https://github.com/aellington89/finance-stack/pull/691)) A pull request is now verified only once its code review is clean: every finding is answered, nits and questions included, and every commit that needs a review has had one, so a fix gets another review pass before `/verify`. The docs gate takes dev_process's new docs lint, which reads past the HTML in a heading without a regular expression and escapes path roots in full, to clear the five CodeQL alerts on `app/scripts/docs-lint.mjs`.

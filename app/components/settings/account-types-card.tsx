@@ -143,7 +143,8 @@ export function AccountTypesCard({
                           <span className="flex-1 min-w-0 truncate">
                             {type.accountType}
                           </span>
-                          <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {/* Shown as entity-card.tsx's rows are (#525). */}
+                          <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 has-focus-visible:opacity-100 hover-none:opacity-100 transition-opacity">
                             <Button
                               variant="ghost"
                               size="icon-xs"

@@ -10,6 +10,11 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Devices with no hover, such as phones and tablets. Tailwind's hover: variants
+   apply only under (hover: hover), so a control revealed by group-hover must
+   also be shown under hover-none, or a touch screen never shows it (#525). */
+@custom-variant hover-none (@media (hover: none));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
