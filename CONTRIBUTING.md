@@ -56,6 +56,7 @@ be rotated.
 - A commit git makes without running `pre-commit`, such as a merge with no conflicts or most
   of a rebase.
 - A secret in a file git treats as binary. CI's scan misses these too.
+- A secret that a `textconv` diff driver in your own git config hides from `git diff`.
 - A type error caused by a change to `app/tsconfig.json` or `app/package.json` alone, since no
   JavaScript or TypeScript file is staged.
 - Python, shell and SQL, and anything outside `app/`, beyond the secret check. Tests don't run

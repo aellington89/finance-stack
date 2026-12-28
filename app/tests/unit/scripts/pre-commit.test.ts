@@ -24,6 +24,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const HOOK = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../.githooks/pre-commit");
 const TOOLS = ["git", "sh", "cat", "cp", "env", "find", "ln", "mktemp", "mv", "rm", "sed", "xargs"];
+// How ESLint is called, up to the files. The second option is for a staged symlink
+// whose target isn't staged: ESLint would refuse the commit over a missing file.
+const ESLINT = "eslint\n--no-warn-ignored\n--no-error-on-unmatched-pattern\n--\n";
 
 let tmp: string;
 let repo: string;
@@ -105,7 +108,7 @@ describe("lint and types", () => {
     const run = commit([], cwd);
 
     expect(run.refused).toBe(true);
-    expect(calls()).toContain("eslint\n--no-warn-ignored\n--\n[id]/(group)/a b.ts\n");
+    expect(calls()).toContain(ESLINT + "[id]/(group)/a b.ts\n");
     expect(run.output).toMatch(/^app\/\[id\]\/\(group\)\/a b\.ts$/m);
     expect(run.output).not.toContain("pre-commit.");
     expect(calls()).toContain("npm\nrun\n-s\ntypecheck\n");
@@ -129,11 +132,11 @@ describe("lint and types", () => {
     expect(called("eslint")).toBe(name === "an edit");
   });
 
-  it.each(["ts", "tsx", "mts", "js", "mjs", "cjs", "jsx"])("checks a staged .%s file", (ext) => {
+  it.each(["ts", "tsx", "mts", "cts", "js", "mjs", "cjs", "jsx"])("checks a staged .%s file", (ext) => {
     write(`app/lib/new.${ext}`, "x\n");
     git(["add", "app"]);
     expect(commit().status).toBe(0);
-    expect(calls()).toContain(`eslint\n--no-warn-ignored\n--\nlib/new.${ext}\n`);
+    expect(calls()).toContain(`${ESLINT}lib/new.${ext}\n`);
     // JavaScript too: `allowJs` gives a .ts file the types of a .js file it imports.
     expect(called("npm")).toBe(true);
   });
@@ -144,7 +147,17 @@ describe("lint and types", () => {
     expect(commit(["-a"]).status).toBe(0);
     // Git has to see a rename, not a deletion and a new file.
     expect(git(["show", "--name-status", "--format=", "HEAD"]).stdout).toMatch(/^R\d+\tapp\/a\.ts\tapp\/c\.ts$/m);
-    expect(calls()).toContain("eslint\n--no-warn-ignored\n--\nc.ts\n");
+    expect(calls()).toContain(ESLINT + "c.ts\n");
+  });
+
+  it("lints a symlink that becomes a file", () => {
+    symlinkSync("a.ts", join(repo, "app/c.ts"));
+    git(["add", "app/c.ts"]);
+    git(["commit", "-qm", "link", "--no-verify"]);
+    rmSync(join(repo, "app/c.ts"));
+    write("app/c.ts", "x\n");
+    expect(commit(["-a"]).status).toBe(0);
+    expect(calls()).toContain(ESLINT + "c.ts\n");
   });
 
   it("runs when git takes its patterns literally", () => {
@@ -169,20 +182,30 @@ describe("secrets", () => {
     gitleaks('echo "color $(git config color.diff)"; git diff --staged; echo LEAK; exit 1');
     // A colored diff hides every secret from gitleaks, and without git's a/ and b/
     // it takes the first folder off the file's name.
-    git(["config", "color.diff", "always"]);
-    git(["config", "diff.noprefix", "true"]);
+    const settings = ["color.diff=always", "diff.noprefix=true", "diff.srcPrefix=", "diff.dstPrefix="];
+    const withOption = git([...settings.flatMap((s) => ["-c", s]), "commit", "-am", "x"]);
+    for (const s of settings) git(["config", ...s.split("=")]);
 
     const run = commit(["-a"]);
-    const withOption = git(["-c", "color.diff=always", "-c", "diff.noprefix=true", "commit", "-am", "x"]);
 
     expect(run.refused).toBe(true);
     expect(run.output).toContain("LEAK");
     expect(calls()).toContain("gitleaks\ngit\n--pre-commit\n--staged\n--redact\n--verbose\n");
     for (const { output } of [run, withOption]) {
       expect(output).toContain("color never\n");
-      expect(output).toContain("\n+++ b/app/a.ts\n");
+      expect(output).toContain("\n--- a/app/a.ts\n+++ b/app/a.ts\n");
     }
     expect(called("eslint") || called("npm")).toBe(false);
+  });
+
+  it("keeps the other settings git was given for the commit", () => {
+    // Such as a safe.directory that git needs to read the repository at all.
+    Object.assign(env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "test.env", GIT_CONFIG_VALUE_0: "1" });
+    gitleaks('echo "env $(git config test.env), option $(git config test.option)"');
+    write("README.md", "edited\n");
+    const run = git(["-c", "test.option=it's 2", "commit", "-am", "x"]);
+    expect(run.status).toBe(0);
+    expect(run.output).toContain("env 1, option it's 2\n");
   });
 
   it.each(["8.20.0", "9.0.0"])("runs with gitleaks %s", (version) => {

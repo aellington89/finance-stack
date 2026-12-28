@@ -30,12 +30,12 @@ minor=${minor%%.*}
 
 # gitleaks passes a secret when it can't read git's diff: a colored one, or one
 # with anything on stderr. Without git's a/ and b/, it names the wrong file. So
-# turn color off and the prefixes on (settings from `git -c`, in
-# GIT_CONFIG_PARAMETERS, would win over these), and try the diff first.
+# turn color off and the prefixes on, and try the diff first. The settings go last
+# in GIT_CONFIG_PARAMETERS, where `git -c` puts its own, so they win over those and
+# keep the rest. If git ever can't read them there, the diff fails.
 (
-  unset GIT_CONFIG_PARAMETERS
-  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never \
-    GIT_CONFIG_KEY_1=diff.noprefix GIT_CONFIG_VALUE_1=false
+  export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }\
+'color.diff=never' 'diff.noprefix=false' 'diff.srcPrefix=a/' 'diff.dstPrefix=b/'"
   errors=$(git diff -U0 --no-ext-diff --staged . 2>&1 >/dev/null) && [ -z "$errors" ] ||
     refuse "gitleaks can't scan what's staged, because git diff fails or prints a warning: $errors"
   gitleaks git --pre-commit --staged --redact --verbose --no-banner
@@ -56,7 +56,8 @@ staged() {
 
 # JavaScript counts for types too: with `allowJs`, TypeScript takes them from a
 # .js file it imports.
-set -- 'app/*.ts' 'app/*.tsx' 'app/*.mts' 'app/*.js' 'app/*.mjs' 'app/*.cjs' 'app/*.jsx'
+set -- 'app/*.ts' 'app/*.tsx' 'app/*.mts' 'app/*.cts' \
+  'app/*.js' 'app/*.mjs' 'app/*.cjs' 'app/*.jsx'
 staged "$@" || exit 0
 
 [ -e app/node_modules/.bin/eslint ] ||
@@ -82,7 +83,7 @@ cp "${GIT_INDEX_FILE:-$(git rev-parse --git-path index)}" "$work/index" || exit 
 export GIT_INDEX_FILE="$work/index"
 { tree=$(git write-tree) && git read-tree "$tree" &&
   git checkout-index -a --prefix="$work/tree/"; } || refuse "git couldn't copy what's staged."
-git diff --cached --name-only -z --relative=app --diff-filter=ACMR -- "$@" \
+git diff --cached --name-only -z --relative=app --diff-filter=ACMRT -- "$@" \
   >"$work/files" || refuse "git couldn't list what's staged."
 
 cd "$work/tree/app" || exit 1
@@ -94,10 +95,11 @@ show() {
   sed "s|$(printf '%s\n' "$work/tree" | sed 's/[][\.*^$|]/\\&/g')/||g" "$1" >&2
 }
 
-# With no names, ESLint would lint the whole app.
+# With no names, ESLint would lint the whole app. A name with no file is a symlink
+# to something that isn't staged, and leaves nothing to lint.
 if [ -s "$work/files" ]; then
-  xargs -0 node_modules/.bin/eslint --no-warn-ignored -- <"$work/files" >"$work/eslint" 2>&1 ||
-    failed=yes
+  xargs -0 node_modules/.bin/eslint --no-warn-ignored --no-error-on-unmatched-pattern -- \
+    <"$work/files" >"$work/eslint" 2>&1 || failed=yes
   show "$work/eslint"
 fi
 
