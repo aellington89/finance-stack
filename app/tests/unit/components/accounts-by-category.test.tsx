@@ -63,6 +63,14 @@ describe("AccountsByCategory", () => {
     expect(link).toHaveAttribute("href", expect.stringContaining("1"));
   });
 
+  it("puts a space before the identifier, so a row can wrap there", () => {
+    render(
+      <AccountsByCategory accounts={[{ ...rows[0], accountIdentifier: "1234" }]} />
+    );
+    const link = screen.getByRole("link", { name: "Everyday" });
+    expect(link.parentElement).toHaveTextContent(/^Everyday ···1234$/);
+  });
+
   it("starts a new group when the category repeats after another", () => {
     // Run-length grouping means an out-of-order row opens a *second* group for
     // the same category rather than merging. Pinning the real behaviour so a

@@ -162,7 +162,7 @@ finance-stack/
 │   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), budgetHref(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555, #560)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
-│   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets (2x2) + Liabilities, with per-type + icon
+│   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets and Liabilities cards, arranged by the room the page has, with per-type + icon
 │   │   │   ├── account-form.tsx          # Create/edit account form with combobox type selector
 │   │   │   ├── balance-transfers-card.tsx # Edit page's Balance transfers section on liability accounts: list with what's left on each + add/edit/delete dialogs (#417, #427)
 │   │   │   ├── balance-transfer-dialog.tsx # Add/edit dialog: posting + fee pickers, promo end date + APR (#417)
@@ -322,6 +322,7 @@ finance-stack/
 │   │   ├── sidebar-state.spec.ts         #   A collapsed sidebar survives a reload, in the server HTML (#118)
 │   │   ├── chart-tab-order.spec.ts       #   Tab doesn't stop on a chart's internal drawing layers (PR #538)
 │   │   ├── row-actions-visibility.spec.ts #  Hover-revealed row buttons also show on focus and on touch screens (#525)
+│   │   ├── accounts-layout.spec.ts       #   Every account name on /accounts shows whole, from a phone to 1440px (#528)
 │   │   ├── auth.setup.ts                 #   Signs in once, saves the session as storageState
 │   │   ├── global-setup.ts               #   Test-DB guard + creates the user the suite signs in as
 │   │   ├── global-teardown.ts            #   Deletes every row and the user the run created

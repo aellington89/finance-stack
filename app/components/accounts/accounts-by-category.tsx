@@ -68,31 +68,36 @@ function CategoryCard({ category }: { category: CategoryGroup }) {
             </div>
             <div className="space-y-0.5">
               {type.accounts.map((acct) => (
+                // The status and balance drop to their own line under a name
+                // they don't fit beside, so the name is never cut short (#528).
                 <div
                   key={acct.accountId}
-                  className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50"
                 >
-                  <div className="flex-1 min-w-0 truncate">
+                  <div className="min-w-0 flex-auto wrap-anywhere">
                     <Link
                       href={`/accounts/${acct.accountId}/edit`}
-                      className="font-medium hover:underline underline-offset-2"
+                      className="mr-1 font-medium hover:underline underline-offset-2"
                     >
                       {acct.accountName}
                     </Link>
                     {acct.accountIdentifier && (
-                      <span className="ml-2 text-muted-foreground">
-                        ···{acct.accountIdentifier}
-                      </span>
+                      <>
+                        {" "}
+                        <span className="inline-block text-muted-foreground">
+                          ···{acct.accountIdentifier}
+                        </span>
+                      </>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3">
                     {acct.closedDate ? (
                       <span className="text-xs text-muted-foreground">Closed</span>
                     ) : (
                       <span className="text-xs text-muted-foreground">Open</span>
                     )}
                     <span
-                      className={`tabular-nums font-medium w-24 text-right ${
+                      className={`tabular-nums font-medium min-w-24 whitespace-nowrap text-right ${
                         acct.balance >= 0
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-red-600 dark:text-red-400"
@@ -134,24 +139,30 @@ export function AccountsByCategory({ accounts }: { accounts: AccountListRow[] })
   const liabilityCategories = allCategories.filter((c) => LIABILITY_CATEGORIES.has(c.category));
 
   return (
-    <div className="grid grid-cols-3 gap-6">
-      <div className="col-span-2 row-span-2">
-        <GroupSection label="Assets">
-          <div className="grid grid-cols-2 grid-rows-2 gap-4 h-full">
-            {assetCategories.map((cat) => (
-              <CategoryCard key={cat.category} category={cat} />
-            ))}
-          </div>
-        </GroupSection>
-      </div>
-      <div className="col-span-1 row-span-2">
-        <GroupSection label="Liabilities">
-          <div className="grid grid-cols-1 grid-rows-2 gap-4 h-full">
-            {liabilityCategories.map((cat) => (
-              <CategoryCard key={cat.category} category={cat} />
-            ))}
-          </div>
-        </GroupSection>
+    // The columns follow the room the page has, which the sidebar changes, not
+    // the window (#528): three from 48rem, and below that Liabilities under
+    // Assets, with cards two across from 32rem. `grid-rows-2` is only for three
+    // columns, or a stacked section keeps an empty second row.
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-3">
+        <div className="@3xl:col-span-2 @3xl:row-span-2">
+          <GroupSection label="Assets">
+            <div className="grid grid-cols-1 gap-4 h-full @lg:grid-cols-2 @3xl:grid-rows-2">
+              {assetCategories.map((cat) => (
+                <CategoryCard key={cat.category} category={cat} />
+              ))}
+            </div>
+          </GroupSection>
+        </div>
+        <div className="@3xl:col-span-1 @3xl:row-span-2">
+          <GroupSection label="Liabilities">
+            <div className="grid grid-cols-1 gap-4 h-full @lg:grid-cols-2 @3xl:grid-cols-1 @3xl:grid-rows-2">
+              {liabilityCategories.map((cat) => (
+                <CategoryCard key={cat.category} category={cat} />
+              ))}
+            </div>
+          </GroupSection>
+        </div>
       </div>
     </div>
   );

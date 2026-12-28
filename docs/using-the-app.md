@@ -49,7 +49,7 @@ somewhere to go.
 4. Optionally, fill in:
    - **Liquidity**, how quickly the account turns into cash. **Inherit from type** uses the
      type's default, which shows beneath it.
-   - **Account Identifier**, such as the last four digits, shown beside the account's name.
+   - **Account Identifier**, such as the last four digits, shown after the account's name.
    - **Opened Date**.
    - **Initial Balance**, the balance on the day you start tracking it.
 5. Select **Create Account**.
