@@ -216,22 +216,24 @@ test.describe("with a mouse and keyboard", () => {
         badge.parentElement!.style.maxWidth = "100px";
         const boxes = [badge, ...badge.querySelectorAll<HTMLElement>("*")];
 
-        // The badge clips to its rounded outline, which scroll sizes don't
-        // show: look for a corner of a line of text outside the curve.
-        const edge = badge.getBoundingClientRect();
-        const radius = Math.min(
-          parseFloat(getComputedStyle(badge).borderTopLeftRadius),
-          edge.width / 2,
-          edge.height / 2
-        );
+        // The badge also clips at its curve, inside the border, which scroll
+        // sizes don't show: look for a corner of a line of text outside it.
+        const style = getComputedStyle(badge);
+        const outer = badge.getBoundingClientRect();
+        const border = parseFloat(style.borderTopWidth);
+        const radius =
+          Math.min(parseFloat(style.borderTopLeftRadius), outer.width / 2, outer.height / 2) - border;
+        /** How far into a corner's square a point is, along one side. */
         const past = (at: number, size: number) => Math.max(radius - at, at - (size - radius), 0);
         const text = document.createRange();
         text.selectNodeContents(badge);
         const inCorner = [...text.getClientRects()].some((line) =>
           [line.left, line.right].some((x) =>
-            [line.top, line.bottom].some(
-              (y) => Math.hypot(past(x - edge.left, edge.width), past(y - edge.top, edge.height)) > radius
-            )
+            [line.top, line.bottom].some((y) => {
+              const across = past(x - outer.left - border, outer.width - 2 * border);
+              const down = past(y - outer.top - border, outer.height - 2 * border);
+              return Math.hypot(across, down) > radius;
+            })
           )
         );
 
