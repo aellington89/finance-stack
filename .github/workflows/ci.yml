@@ -791,8 +791,7 @@ jobs:
   # Its own job, as the issue asks, and for the same reason the `image` job is
   # one: it needs a Next build and a browser download that the database gates
   # above have no use for, and a failure here should read as "the money path
-  # broke" rather than as one more red step in a job that checks fifteen other
-  # things.
+  # broke" rather than as one more red step in a long job.
   e2e:
     runs-on: ubuntu-latest
 
