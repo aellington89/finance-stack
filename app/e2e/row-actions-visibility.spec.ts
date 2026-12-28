@@ -178,19 +178,18 @@ test.describe("with a mouse and keyboard", () => {
     const badges = page.locator('[data-slot="card"] [data-slot="badge"]');
     await expect(badges.first()).toBeVisible();
 
-    // Each name's width as styled, then with its minimum taken away.
-    const widths = await badges.locator("xpath=preceding-sibling::span").evaluateAll((names) =>
-      (names as HTMLElement[]).map((name) => {
-        const styled = name.clientWidth;
-        name.style.minWidth = "0";
-        return { styled, unprotected: name.clientWidth };
+    // Each badge is sized to leave its name 32px (40px less the 8px gap), so the
+    // case doesn't turn on the fonts, the role labels, or whether scrollbars take
+    // room. Its transition-all is off, so the width applies at once.
+    const widths = await badges.evaluateAll((all) =>
+      (all as HTMLElement[]).map((badge) => {
+        badge.style.transition = "none";
+        badge.style.width = "calc(100% - 40px)";
+        return (badge.previousElementSibling as HTMLElement).clientWidth;
       })
     );
-    // Some badge must be narrow enough to stay beside its name and squeeze it,
-    // or the last assertion would pass without the minimum.
-    expect(widths.some((width) => width.unprotected < 64)).toBe(true);
-    // The name's lg:min-w-16, in entity-card.tsx.
-    expect(Math.min(...widths.map((width) => width.styled))).toBeGreaterThanOrEqual(64);
+    // The name's lg:min-w-16, in entity-card.tsx, wraps the badge instead.
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(64);
   });
 });
 
