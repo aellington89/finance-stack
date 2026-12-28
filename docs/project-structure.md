@@ -322,6 +322,7 @@ finance-stack/
 │   │   ├── sidebar-state.spec.ts         #   A collapsed sidebar survives a reload, in the server HTML (#118)
 │   │   ├── chart-tab-order.spec.ts       #   Tab doesn't stop on a chart's internal drawing layers (PR #538)
 │   │   ├── row-actions-visibility.spec.ts #  Hover-revealed row buttons also show on focus and on touch screens (#525)
+│   │   ├── accounts-layout.spec.ts       #   Every account name on /accounts shows whole, from a phone to 1440px (#528)
 │   │   ├── auth.setup.ts                 #   Signs in once, saves the session as storageState
 │   │   ├── global-setup.ts               #   Test-DB guard + creates the user the suite signs in as
 │   │   ├── global-teardown.ts            #   Deletes every row and the user the run created

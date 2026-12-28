@@ -522,7 +522,7 @@ what it checks.
 
 ### The exceptions
 
-Five more specs bend that rule, each because its acceptance criteria are facts
+Six more specs bend that rule, each because its acceptance criteria are facts
 about a browser that no unit or integration test can see:
 
 - [`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts): the nonce-based CSP, as a browser
@@ -537,6 +537,8 @@ about a browser that no unit or integration test can see:
 - [`e2e/row-actions-visibility.spec.ts`](../app/e2e/row-actions-visibility.spec.ts):
   buttons revealed by hovering a row also show for keyboard focus and on a touch
   screen (below).
+- [`e2e/accounts-layout.spec.ts`](../app/e2e/accounts-layout.spec.ts): the
+  Accounts page shows every account's name whole (below).
 
 #### `csp.spec.ts`
 
@@ -618,6 +620,21 @@ so fails rather than passing on nothing. For the row buttons it reads
 `/settings/categories` only: `/settings/admin` uses the same card, but every row
 it shows on `Finances_Test` is locked. It writes nothing to the database; the
 saved range is set in the context's `localStorage`.
+
+#### `accounts-layout.spec.ts`
+
+[`e2e/accounts-layout.spec.ts`](../app/e2e/accounts-layout.spec.ts)
+([#528](https://github.com/aellington89/finance-stack/issues/528)) lays out
+`/accounts` at widths from a phone to 1440px, with the sidebar open and, from
+768px, collapsed. Its criteria are what's on screen: every account name,
+identifier and balance shows whole rather than past an edge that clips it, a
+name takes a click, each balance stays in its type's box, nothing scrolls
+sideways, and a name wraps only once it has its row's whole line. It also checks
+which arrangement each width gets, since container queries decide that from the
+room the page has: **Liabilities** beside **Assets** or below them, and how many
+cards across. A second pass writes a long unbroken name, a balance in the
+millions, and a closed account's status into the page, so the result doesn't turn
+on how wide the seeded text is. It writes nothing to the database.
 
 ### How it runs
 
