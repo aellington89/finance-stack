@@ -16,6 +16,51 @@ The app requires sign-in ([docs/auth.md](docs/auth.md)): set `AUTH_SECRET` in
 `app/.env.local` (`openssl rand -base64 33`) and create a dev user with
 `npm run auth:create-user -- <username>` before using the UI.
 
+## Pre-commit hook
+
+`.githooks/pre-commit` checks what a commit stages before git makes it, and refuses the
+commit if it finds a problem:
+
+1. **Secrets:** gitleaks, over everything staged. It names the rule, file and line, and never
+   prints the secret.
+2. **Lint:** ESLint, on the staged JavaScript and TypeScript in `app/`. Warnings don't refuse
+   a commit.
+3. **Types:** `npm run typecheck`, over the whole app, when a TypeScript file in `app/` is
+   added, changed, renamed, moved or deleted.
+
+Lint and types run on a copy of what's staged, so a file you forgot to stage fails the check,
+and an unstaged edit doesn't. The hook never writes to your working tree. Expect about three
+seconds with code staged, eight the first time, and under one without.
+
+**To set it up,** once per clone:
+
+1. Install gitleaks **8.20.0 or later**. On macOS, run `brew install gitleaks`. On Linux,
+   download the archive for your machine from its
+   [releases](https://github.com/gitleaks/gitleaks/releases), check it against the release's
+   `checksums.txt`, and put `gitleaks` on your `PATH`, such as in `~/.local/bin`. A
+   distribution's package can be too old: 8.19 passes a staged secret, so the hook refuses it,
+   along with a build that doesn't report its version.
+2. Run `npm install` in `app/`. That points git at `.githooks/`, for the clone and all its
+   worktrees. If your npm ignores scripts, run `git config core.hooksPath .githooks` instead.
+
+A new worktree needs its own `npm install` in `app/` before a commit there can stage code.
+While `core.hooksPath` is set, git ignores any hooks of your own in `.git/hooks`.
+
+**If gitleaks is wrong** about a value, end its line with a `gitleaks:allow` comment and say
+why, since CI's scan would refuse it too. `git commit --no-verify` skips the whole hook. CI
+still runs every check, but by then a secret has been pushed to a public repository, and has to
+be rotated.
+
+**What it can't see:**
+
+- A commit git makes without running `pre-commit`, such as a merge with no conflicts or most
+  of a rebase.
+- A secret in a file git treats as binary. CI's scan misses these too.
+- A type error caused by a change to `app/tsconfig.json` or `app/package.json` alone, since no
+  TypeScript file is staged.
+- Python, shell and SQL, and anything outside `app/`, beyond the secret check. Tests don't run
+  either.
+
 ## Branching & pull requests
 
 Branches and pull requests follow the shared dev process
@@ -678,8 +723,9 @@ one (`ci-app-pw`, `release-smoke-test-only-secret`) so the next reader does not
 have to guess. Two gates enforce this: `tests/unit/ignore-coverage.test.ts`
 asserts the ignore rules still cover every `.env*` variant, and
 [`secret-scan.yml`](.github/workflows/secret-scan.yml) runs gitleaks over the
-commits you push and over the full history weekly. See
-[docs/secrets.md](docs/secrets.md).
+commits you push and over the full history weekly. The
+[pre-commit hook](#pre-commit-hook) runs it first, before a secret can be pushed.
+See [docs/secrets.md](docs/secrets.md).
 
 ## Dependabot PRs
 

@@ -42,6 +42,7 @@ Credentials are sourced from a single `.env` file on the deployment host — nev
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Node.js 26](https://nodejs.org/), the version the images and CI run — for the Next.js application, **local development only**. A deployed server needs neither Node nor a checkout; see [Deploying to a server](#deploying-to-a-server).
+- [gitleaks](https://github.com/gitleaks/gitleaks) 8.20.0 or later, only for committing to this repository: the [pre-commit hook](CONTRIBUTING.md#pre-commit-hook) refuses a commit without it.
 
 ## Getting started
 
@@ -97,6 +98,8 @@ cd app
 cp .env.local.example .env.local
 npm install
 ```
+
+`npm install` also turns on the [pre-commit hook](CONTRIBUTING.md#pre-commit-hook), which checks each commit for secrets, lint errors and type errors.
 
 Edit `app/.env.local`, set `DATABASE_URL` to match your PostgreSQL credentials from `.env`, and set a real `AUTH_SECRET` (`openssl rand -base64 33`).
 

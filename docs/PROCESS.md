@@ -354,6 +354,7 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 | --------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
 | Lint, types, tests, and the gates             | Pushes to `master`, `v*` tags, and PRs   | `.github/workflows/ci.yml` (`ci`, `image`, `e2e`)                          |
 | Dev process check                             | The same                                 | `.github/workflows/ci.yml` (in `ci`)                                       |
+| Secrets, lint, and types                      | Every local commit                       | `.githooks/pre-commit`, turned on by `npm install` in `app/`               |
 | Secret scan                                   | Pushes to `master`, every PR, and weekly | `.github/workflows/secret-scan.yml`                                        |
 | Code scanning (CodeQL)                        | Pushes to `master`, PRs, and weekly      | GitHub's default setup, in the repository's settings, with no file here    |
 | Backup and deploy smoke tests                 | Weekly, and PRs that touch their scripts | `.github/workflows/backup-smoke.yml`, `.github/workflows/deploy-smoke.yml` |

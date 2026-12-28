@@ -72,12 +72,13 @@ cp .env.example .env
 chmod 600 .env          # readable only by the user that runs `docker compose`
 ```
 
-Three mechanisms keep it that way, and each is enforced rather than remembered:
+Four mechanisms keep it that way, and each is enforced rather than remembered:
 
 | Mechanism | File | Enforced by |
 |---|---|---|
 | Not committable | `.gitignore` — `.env*` with `!.env.example` | `app/tests/unit/ignore-coverage.test.ts` |
 | Not in the app build context | `app/.dockerignore` — `.env*`, no exception | the same test |
+| Not committed from a developer's machine | gitleaks over what's staged; `--no-verify` skips it | `.githooks/pre-commit` ([setup](../CONTRIBUTING.md#pre-commit-hook)) |
 | Not committed anywhere, ever | full-history gitleaks scan | `.github/workflows/secret-scan.yml` |
 
 `app/.dockerignore` is the one that matters for the shipped image, because
@@ -255,8 +256,8 @@ the history is worth its cost.
   world-known key and starts perfectly happily. The go-public checklist in
   [Deployment & exposure](deployment.md#exposure-posture) names this; no code
   enforces it yet.
-- **The scan proves what was committed, not what was read.** gitleaks sees the
-  repository. A credential pasted into an issue, a log, or a screenshot is
+- **The scans prove what was staged or committed, not what was read.** gitleaks
+  sees the repository, except files git treats as binary. A credential pasted into an issue, a log, or a screenshot is
   outside everything described here.
 
 ## Out of scope
