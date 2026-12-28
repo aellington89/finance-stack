@@ -96,19 +96,27 @@ export function EntityCard({
                 key={item.id}
                 className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50 group"
               >
-                <span className="flex-1 min-w-0 truncate">{item.name}</span>
-                {item.role && (
-                  // Visible without hovering, like the lock: a role changes what
-                  // the row does to the Liabilities totals, so it is the kind of
-                  // thing you want to see while scanning the list rather than
-                  // discover by opening each row in turn. An outline Badge
-                  // (Issue #358): muted text on a muted fill measured 4.34:1,
-                  // under AA's 4.5:1. Normal weight, not the Badge's medium,
-                  // so the role does not outweigh the category it describes.
-                  <Badge variant="outline" className="font-normal">
-                    {item.role.label}
-                  </Badge>
-                )}
+                {/* The badge drops under the name where the two don't fit, so
+                    it can't push the row's buttons out of the card (#525).
+                    Below lg, where one card has the width, that's as soon as the
+                    whole name doesn't fit beside it: a row on a phone has to say
+                    which one it is. From lg, the name is cut short first. */}
+                <div className="flex flex-1 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="grow min-w-0 truncate lg:basis-0 lg:min-w-16">{item.name}</span>
+                  {item.role && (
+                    // Visible without hovering, like the lock: a role changes
+                    // what the row does to the Liabilities totals, so it is the
+                    // kind of thing you want to see while scanning the list
+                    // rather than discover by opening each row in turn. An
+                    // outline Badge (Issue #358): muted text on a muted fill
+                    // measured 4.34:1, under AA's 4.5:1. Normal weight, not the
+                    // Badge's medium, so the role does not outweigh the
+                    // category it describes.
+                    <Badge variant="outline" className="shrink min-w-0 max-w-full font-normal">
+                      <span className="truncate -mx-0.5 px-0.5">{item.role.label}</span>
+                    </Badge>
+                  )}
+                </div>
                 {item.lockedReason ? (
                   // The lock stays visible without hovering — it is the reason
                   // the row looks different, so hiding it until hover would be
@@ -140,7 +148,11 @@ export function EntityCard({
                     </span>
                   </>
                 ) : (
-                  <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                  // Revealed by hover, by keyboard focus (WCAG 2.4.7), and
+                  // always where there is no hover (#525). Not focus-within:
+                  // a dialog canceled with the mouse hands focus back here,
+                  // and the buttons would stay showing.
+                  <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 has-focus-visible:opacity-100 hover-none:opacity-100 transition-opacity">
                     <Button
                       variant="ghost"
                       size="icon-xs"

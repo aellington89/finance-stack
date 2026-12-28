@@ -553,7 +553,8 @@ grouped the way you think about them.
 
 1. Select **Settings** in the sidebar.
 2. On **Transaction Categories** or **Account Types**, select **+** to add one. To change or
-   remove one, point at its row and select the edit or delete button that appears.
+   remove one, select the edit or delete button on its row. The two buttons appear when you
+   point at the row or reach one with Tab, and always show on a phone or tablet.
 3. Fill in **Name**, and for an account type its **Category**.
 4. For a transaction category, choose a **Reporting role** only if it should count toward the
    debt totals, the effective APRs, or the balance transfer projections on the **Liabilities**

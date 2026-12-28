@@ -522,7 +522,7 @@ what it checks.
 
 ### The exceptions
 
-Four more specs bend that rule, each because its acceptance criteria are facts
+Five more specs bend that rule, each because its acceptance criteria are facts
 about a browser that no unit or integration test can see:
 
 - [`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts): the nonce-based CSP, as a browser
@@ -534,6 +534,9 @@ about a browser that no unit or integration test can see:
   sidebar survives a reload (below).
 - [`e2e/chart-tab-order.spec.ts`](../app/e2e/chart-tab-order.spec.ts): Tab
   doesn't stop on a chart's internal drawing layers (below).
+- [`e2e/row-actions-visibility.spec.ts`](../app/e2e/row-actions-visibility.spec.ts):
+  buttons revealed by hovering a row also show for keyboard focus and on a touch
+  screen (below).
 
 #### `csp.spec.ts`
 
@@ -590,6 +593,29 @@ focus wraps, on `/dashboard` (no stop inside a chart) and `/dashboard/liabilitie
 (one stop on each chart's `svg.recharts-surface`, which recharts makes focusable
 for keyboard access). Like `csp.spec.ts`, it writes nothing to the database and
 reuses the saved session.
+
+#### `row-actions-visibility.spec.ts`
+
+[`e2e/row-actions-visibility.spec.ts`](../app/e2e/row-actions-visibility.spec.ts)
+([#525](https://github.com/aellington89/finance-stack/issues/525)) checks the
+Edit and Delete buttons on the Categories page's rows, and the Delete on a saved
+date range, which sit at opacity 0 until the row is hovered. Its criteria are
+which media query and `:focus-visible` match, and what opacity the stylesheet
+then computes: the buttons show while one has keyboard focus, show without any
+interaction where there's no hover, and still show and hide with the mouse. A
+dialog canceled with the mouse hands focus back to its button, which must not
+keep the row's buttons showing. It also checks that no row pushes a button out
+of its card, or a saved range's Delete off its row, where opacity 1 would show
+nothing, and that at phone and tablet widths a category's name isn't cut short
+to make room for its role. jsdom applies no stylesheet, matches no media query,
+and lays nothing out, so only a browser can answer.
+
+The touch tests run with `isMobile` and `hasTouch`, where Chromium reports
+`(hover: none)`, and each asserts that first, so an emulation that stopped doing
+so fails rather than passing on nothing. For the row buttons it reads
+`/settings/categories` only: `/settings/admin` uses the same card, but every row
+it shows on `Finances_Test` is locked. It writes nothing to the database; the
+saved range is set in the context's `localStorage`.
 
 ### How it runs
 

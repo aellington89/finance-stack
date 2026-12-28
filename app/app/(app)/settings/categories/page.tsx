@@ -75,11 +75,13 @@ export default async function CategoriesPage() {
   }));
 
   return (
-    <div className="p-6 w-3/4 mx-auto">
+    <div className="p-6 w-full lg:w-3/4 mx-auto">
       <div className="mb-6">
         <h1 className="text-xl font-semibold">Categories &amp; Account Types</h1>
       </div>
-      <div className="grid grid-cols-2 gap-6 items-start">
+      {/* One column below lg: side by side on a phone, the cards are too narrow
+          for a row's name, or even its buttons (#525). */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         <EntityCard
           title="Transaction Categories"
           entityLabel="Category"
