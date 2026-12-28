@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Internal
 
 - **The shared dev process moves to 4.1.0.** ([PR #691](https://github.com/aellington89/finance-stack/pull/691)) A pull request is now verified only once its code review is clean: every finding is answered, nits and questions included, and every commit that needs a review has had one, so a fix gets another review pass before `/verify`. The docs gate takes dev_process's new docs lint, which reads past the HTML in a heading without a regular expression and escapes path roots in full, to clear the five CodeQL alerts on `app/scripts/docs-lint.mjs`.
+- **The CI, backup-smoke and deploy-smoke workflows now run with a read-only token.** ([Issue #491](https://github.com/aellington89/finance-stack/issues/491)) They set no permissions, so their jobs took whatever the repository's default gave them. Each now asks only to read the repository's contents, so a changed default can't widen what a job can do.
 
 ## [1.11.0] - 2026-12-27
 

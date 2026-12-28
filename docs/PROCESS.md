@@ -161,6 +161,14 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   (docs/input-validation.md, and the README's "Security").
 - No secret in code, logs, or images (docs/secrets.md); the secret scan runs on every push.
 - Every action is pinned by commit SHA.
+- Every workflow sets the least `permissions:` its jobs need, for the whole file (`ci.yml`) or on
+  each job (`claude.yml`). Without them a job takes the repository's default token scope (#491).
+- CodeQL's 0 results on a PR aren't evidence that it fixes an existing alert: a PR's analysis
+  reports only on the lines the diff touches, and PRs that fixed nothing show 0 too. Scan the full
+  tree of `master` and of the branch with the CodeQL CLI, at the version the check used, and
+  compare the two: #491's five alerts showed as 5 and 0 (PR #692). The bundle is on
+  `github/codeql-action`'s releases, and the suite for workflows is
+  `codeql/actions-queries:codeql-suites/actions-code-scanning.qls`.
 
 ### Tests
 
@@ -310,6 +318,7 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 | Lint, types, tests, and the gates             | Pushes to `master`, `v*` tags, and PRs   | `.github/workflows/ci.yml` (`ci`, `image`, `e2e`)                          |
 | Dev process check                             | The same                                 | `.github/workflows/ci.yml` (in `ci`)                                       |
 | Secret scan                                   | Pushes to `master`, every PR, and weekly | `.github/workflows/secret-scan.yml`                                        |
+| Code scanning (CodeQL)                        | Pushes to `master`, PRs, and weekly      | GitHub's default setup, in the repository's settings, with no file here    |
 | Backup and deploy smoke tests                 | Weekly, and PRs that touch their scripts | `.github/workflows/backup-smoke.yml`, `.github/workflows/deploy-smoke.yml` |
 | Check the tag, publish images and the Release | A `v*` tag                               | `.github/workflows/release.yml`                                            |
 | Dependency update PRs                         | Weekly                                   | `.github/dependabot.yml`                                                   |

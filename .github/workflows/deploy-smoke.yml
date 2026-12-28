@@ -58,6 +58,11 @@ on:
       - 'scripts/test-env-file-get.sh'
       - '.github/workflows/deploy-smoke.yml'
 
+# No step writes to GitHub or signs in to GHCR, so reading the repository is all the job needs
+# (Issue #491).
+permissions:
+  contents: read
+
 jobs:
   deploy-smoke:
     runs-on: ubuntu-latest
