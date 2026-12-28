@@ -225,11 +225,15 @@ for (const { width, open, collapsed } of SIZES) {
       });
 
       // Longer than anything seeded, so this doesn't turn on how wide today's
-      // names and balances are: an unbroken name, a balance in the millions, and
-      // a closed account's wider status.
-      test("a long name and a large balance still show whole", async ({ page }) => {
-        await page.locator(NAMES).evaluateAll((links) => {
-          for (const link of links) link.textContent = `Household${"EmergencyReserve".repeat(5)}`;
+      // names and balances are: an unbroken name and identifier, a balance in
+      // the millions, and a closed account's wider status.
+      test("a long name, identifier and balance still show whole", async ({ page }) => {
+        const name = `Household${"EmergencyReserve".repeat(5)}`;
+        await page.locator(NAMES).evaluateAll((links, text) => {
+          for (const link of links) link.textContent = text;
+        }, name);
+        await page.locator(IDENTIFIERS).evaluateAll((identifiers) => {
+          for (const identifier of identifiers) identifier.textContent = `···${"1234567890".repeat(8)}`;
         });
         await page.locator(BALANCES).evaluateAll((balances) => {
           for (const balance of balances) {
@@ -239,6 +243,8 @@ for (const { width, open, collapsed } of SIZES) {
         });
 
         await expectEverythingShows(page);
+        // Still there, so React didn't put the seeded text back before the checks.
+        await expect(page.locator(NAMES).first()).toHaveText(name);
       });
 
       test(
@@ -256,6 +262,17 @@ for (const { width, open, collapsed } of SIZES) {
           }
         }
       );
+
+      // The page's own width steps in at lg, whatever the sidebar does.
+      test(`the page takes ${width < 1024 ? "all" : "three quarters"} of the content area`, async ({
+        page,
+      }) => {
+        const share = await page
+          .getByRole("heading", { level: 1 })
+          .locator("xpath=../..")
+          .evaluate((box) => box.clientWidth / box.parentElement!.clientWidth);
+        expect(share).toBeCloseTo(width < 1024 ? 1 : 0.75, 2);
+      });
     });
   }
 }

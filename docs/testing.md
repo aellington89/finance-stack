@@ -632,9 +632,10 @@ name takes a click, each balance stays in its type's box, nothing scrolls
 sideways, and a name wraps only once it has its row's whole line. It also checks
 which arrangement each width gets, since container queries decide that from the
 room the page has: **Liabilities** beside **Assets** or below them, and how many
-cards across. A second pass writes a long unbroken name, a balance in the
-millions, and a closed account's status into the page, so the result doesn't turn
-on how wide the seeded text is. It writes nothing to the database.
+cards across, and that the page takes the full width below 1024px. A second pass
+writes a long unbroken name and identifier, a balance in the millions, and a
+closed account's status into the page, so the result doesn't turn on how wide the
+seeded text is. It writes nothing to the database.
 
 ### How it runs
 
