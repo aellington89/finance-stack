@@ -9,6 +9,7 @@ finance-stack/
 ├── docker-compose.yml                    # Infrastructure definition (development — builds from source)
 ├── .env.example                          # Template for credentials (copy to .env)
 ├── .dockerignore                         # Excludes files from Docker build context
+├── .githooks/pre-commit                  # Refuses a commit that stages a secret, a lint error or a type error (#133; CONTRIBUTING.md, "Pre-commit hook")
 ├── deploy/                               # Deployment bundle — packed as finance-stack-X.Y.Z.tar.gz per release by scripts/pack-bundle.sh (#227, #347)
 │   ├── deploy.sh                         # Install + upgrade: installs the release's bundle, backup gate, health gate, automatic rollback (#228, #347)
 │   ├── compose.yml                       # Production stack: images pinned to ${APP_VERSION}, no build:, finance-app on 127.0.0.1; line 1 is the bundle stamp
@@ -291,7 +292,7 @@ finance-stack/
 │   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction, balance-transfer, budget, budget-month, budget-chart, liability-terms)
 │   │   │   ├── actions/                  #   Action utility tests (buildFieldErrors)
 │   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields)
-│   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff)
+│   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff, the pre-commit hook run by real commits)
 │   │   │   ├── next-config-headers.test.ts  #   Security-header + CSP contract — the CI gate for #182
 │   │   │   └── lib/                      #   Library utility tests
 │   │   │       ├── utils.test.ts         #     cn() class-merge helper

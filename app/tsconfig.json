@@ -31,7 +31,8 @@
     "**/*.tsx",
     ".next/types/**/*.ts", // Auto-generated route and layout types
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    "**/*.cts"
   ],
   "exclude": ["node_modules"]
 }

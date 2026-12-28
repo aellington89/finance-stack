@@ -15,6 +15,9 @@ with the shared dev process (Dev process, below).
   `npm run check:audit`; and `npm run db:generate -- --name <description>` for a migration
   (docs/schema-changes.md).
 - In `importer/`: `pytest tests -v`.
+- `git commit` runs `.githooks/pre-commit` (CONTRIBUTING.md, "Pre-commit hook"), once `npm install` in
+  `app/` has turned it on. It needs gitleaks 8.20.0 or later on the `PATH`, and `app/node_modules` in
+  each worktree when code is staged. Fix what it refuses, rather than pass `--no-verify`.
 
 ## Where things are
 

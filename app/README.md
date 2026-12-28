@@ -5,7 +5,7 @@ Custom finance application built with Next.js 16, TypeScript, Tailwind CSS v4, a
 ## Development
 
 ```bash
-# Install dependencies
+# Install dependencies, and turn on the pre-commit hook (it needs gitleaks: ../CONTRIBUTING.md)
 npm install
 
 # Copy environment file and configure DATABASE_URL + AUTH_SECRET

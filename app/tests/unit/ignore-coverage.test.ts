@@ -11,8 +11,9 @@ import { fileURLToPath } from "node:url";
  * The audit found the root `.gitignore` listing exactly `.env` and
  * `app/.env.local`, so `.env.production`, `.env.local` and `.env.bak` at the
  * root were all stageable by a plain `git add .`. That is a one-line mistake to
- * make again the next time someone reorganizes the file, and nothing else
- * catches it: gitleaks scans what was *committed*, which is one step too late.
+ * make again the next time someone reorganizes the file, and gitleaks is no
+ * substitute: the pre-commit hook (#133) runs it before a commit, but it misses
+ * a value that doesn't look like a secret, and `--no-verify` skips it.
  *
  * The negative cases matter as much as the positive ones. Writing `.env*`
  * without `!.env.example` ignores the templates a new user is told to copy in
