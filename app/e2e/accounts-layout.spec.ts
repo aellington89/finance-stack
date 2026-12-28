@@ -105,8 +105,8 @@ function unclickable(links: Locator): Promise<string[]> {
 /**
  * The names whose row isn't laid out as it should be. A name wraps only once it
  * has its row's whole line, rather than in a column squeezed beside its status.
- * The balance ends at the row's right edge, on the first line or the next, and
- * fits its own box.
+ * The balance's figure, not only its box, ends at the row's right edge, on the
+ * first line or the next, and fits that box.
  */
 function misaligned(links: Locator): Promise<string[]> {
   return links.evaluateAll((elements) =>
@@ -115,13 +115,15 @@ function misaligned(links: Locator): Promise<string[]> {
         const cell = element.parentElement!;
         const row = cell.parentElement!;
         const balance = row.querySelector(".tabular-nums")!;
+        const figure = document.createRange();
+        figure.selectNodeContents(balance);
         const { paddingLeft, paddingRight } = getComputedStyle(row);
         const line = row.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
         const wrapped = cell.offsetHeight > 1.5 * parseFloat(getComputedStyle(cell).lineHeight);
         const end = row.getBoundingClientRect().right - parseFloat(paddingRight);
         return (
           (wrapped && cell.offsetWidth < line - 1) ||
-          Math.abs(end - balance.getBoundingClientRect().right) > 1 ||
+          Math.abs(end - figure.getBoundingClientRect().right) > 1 ||
           balance.scrollWidth > balance.clientWidth
         );
       })
@@ -182,6 +184,7 @@ function arrangement(page: Page) {
         // What's left under the last card: the section's padding and border,
         // unless a grid keeps an empty row.
         spare: box.bottom - Math.max(...cards.map((card) => card.bottom)),
+        heights: cards.map((card) => card.height),
       };
     });
     return {
@@ -189,6 +192,7 @@ function arrangement(page: Page) {
       below: liabilities.box.top >= assets.box.bottom,
       across: [assets.across, liabilities.across],
       spare: [assets.spare, liabilities.spare],
+      liabilityHeights: liabilities.heights,
     };
   });
 }
@@ -257,7 +261,11 @@ for (const { width, open, collapsed } of SIZES) {
           expect(layout.below).toBe(expected !== "beside");
           // Beside, Assets keep two cards across and Liabilities stack theirs.
           expect(layout.across).toEqual(expected === "beside" ? [2, 1] : [expected, expected]);
-          if (expected !== "beside") {
+          if (expected === "beside") {
+            // Stacked, the two share the column's height evenly, whatever each holds.
+            const [first, second] = layout.liabilityHeights;
+            expect(Math.abs(first - second)).toBeLessThan(1);
+          } else {
             for (const spare of layout.spare) expect(spare).toBeLessThan(24);
           }
         }

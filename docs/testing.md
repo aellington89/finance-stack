@@ -629,13 +629,14 @@ saved range is set in the context's `localStorage`.
 768px, collapsed. Its criteria are what's on screen: every account name,
 identifier and balance shows whole rather than past an edge that clips it, a
 name takes a click, each balance stays in its type's box, nothing scrolls
-sideways, and a name wraps only once it has its row's whole line. It also checks
-which arrangement each width gets, since container queries decide that from the
-room the page has: **Liabilities** beside **Assets** or below them, and how many
-cards across, and that the page takes the full width below 1024px. A second pass
-writes a long unbroken name and identifier, a balance in the millions, and a
-closed account's status into the page, so the result doesn't turn on how wide the
-seeded text is. It writes nothing to the database.
+sideways, a name wraps only once it has its row's whole line, and each balance's
+figure ends at the row's right edge. It also checks which arrangement each width
+gets, since container queries decide that from the room the page has:
+**Liabilities** beside **Assets**, with its two cards the same height, or below
+them, and how many cards across, and that the page takes the full width below
+1024px. A second pass writes a long unbroken name and identifier, a balance in
+the millions, and a closed account's status into the page, so the result doesn't
+turn on how wide the seeded text is. It writes nothing to the database.
 
 ### How it runs
 

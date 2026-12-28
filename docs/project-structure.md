@@ -162,7 +162,7 @@ finance-stack/
 │   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), budgetHref(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555, #560)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
-│   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets (2x2) + Liabilities, with per-type + icon
+│   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets and Liabilities cards, arranged by the room the page has, with per-type + icon
 │   │   │   ├── account-form.tsx          # Create/edit account form with combobox type selector
 │   │   │   ├── balance-transfers-card.tsx # Edit page's Balance transfers section on liability accounts: list with what's left on each + add/edit/delete dialogs (#417, #427)
 │   │   │   ├── balance-transfer-dialog.tsx # Add/edit dialog: posting + fee pickers, promo end date + APR (#417)
