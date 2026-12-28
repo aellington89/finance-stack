@@ -168,6 +168,23 @@ test.describe("with a mouse and keyboard", () => {
     await page.mouse.move(0, 0);
     await expectOpacity(group, 0);
   });
+
+  // 1024px is where lg starts: the two cards sit side by side again, and a name
+  // is cut short before its role badge wraps under it, but not to nothing. The
+  // layout is the same for any pointer.
+  test("at 1024px, a name beside a role badge keeps some width", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 915 });
+    await page.goto(CATEGORIES);
+    const badges = page.locator('[data-slot="card"] [data-slot="badge"]');
+    await expect(badges.first()).toBeVisible();
+
+    const widths = await badges
+      .locator("xpath=preceding-sibling::span")
+      .evaluateAll((names) => names.map((name) => name.clientWidth));
+    expect(widths.length).toBeGreaterThan(0);
+    // The name's lg:min-w-16, in entity-card.tsx.
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(64);
+  });
 });
 
 test.describe("on a touch screen", () => {
@@ -195,6 +212,7 @@ test.describe("on a touch screen", () => {
     }) => {
       await page.setViewportSize({ width, height: 915 });
       await page.goto(CATEGORIES);
+      expect(await hasNoHover(page)).toBe(true);
       // A role badge is what takes the room, so there must be one to measure.
       const cards = page.locator('[data-slot="card"]');
       await expect(cards.locator('[data-slot="badge"]').first()).toBeVisible();
