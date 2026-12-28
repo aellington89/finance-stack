@@ -215,12 +215,35 @@ test.describe("with a mouse and keyboard", () => {
       (all as HTMLElement[]).map((badge) => {
         badge.parentElement!.style.maxWidth = "100px";
         const boxes = [badge, ...badge.querySelectorAll<HTMLElement>("*")];
+
+        // The badge clips to its rounded outline, which scroll sizes don't
+        // show: look for a corner of a line of text outside the curve.
+        const edge = badge.getBoundingClientRect();
+        const radius = Math.min(
+          parseFloat(getComputedStyle(badge).borderTopLeftRadius),
+          edge.width / 2,
+          edge.height / 2
+        );
+        const past = (at: number, size: number) => Math.max(radius - at, at - (size - radius), 0);
+        const text = document.createRange();
+        text.selectNodeContents(badge);
+        const inCorner = [...text.getClientRects()].some((line) =>
+          [line.left, line.right].some((x) =>
+            [line.top, line.bottom].some(
+              (y) => Math.hypot(past(x - edge.left, edge.width), past(y - edge.top, edge.height)) > radius
+            )
+          )
+        );
+
         return {
           role: badge.textContent,
-          // Cut off at the side by truncate, or below by a fixed height.
-          cut: boxes.some(
-            (box) => box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight
-          ),
+          // Cut off at the side by truncate, below by a fixed height, or at a
+          // corner by the curve.
+          cut:
+            inCorner ||
+            boxes.some(
+              (box) => box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight
+            ),
           height: badge.offsetHeight,
         };
       })

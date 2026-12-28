@@ -113,10 +113,12 @@ export function EntityCard({
                     // Badge's medium, so the role does not outweigh the
                     // category it describes. A role too long for its line wraps
                     // inside the badge: cut short, "interest paid" and
-                    // "interest accrued" read the same.
+                    // "interest accrued" read the same. rounded-lg is still a
+                    // pill on one line; the Badge's larger radius would clip a
+                    // wrapped role's first letter.
                     <Badge
                       variant="outline"
-                      className="h-auto min-h-5 shrink min-w-0 max-w-full py-0 whitespace-normal font-normal"
+                      className="h-auto min-h-5 shrink min-w-0 max-w-full rounded-lg py-px whitespace-normal font-normal"
                     >
                       {item.role.label}
                     </Badge>
