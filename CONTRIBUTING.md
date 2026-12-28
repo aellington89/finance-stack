@@ -25,8 +25,8 @@ commit if it finds a problem:
    prints the secret.
 2. **Lint:** ESLint, on the staged JavaScript and TypeScript in `app/`. Warnings don't refuse
    a commit.
-3. **Types:** `npm run typecheck`, over the whole app, when a TypeScript file in `app/` is
-   added, changed, renamed, moved or deleted.
+3. **Types:** `npm run typecheck`, over the whole app, when a JavaScript or TypeScript file in
+   `app/` is added, changed, renamed, moved or deleted.
 
 Lint and types run on a copy of what's staged, so a file you forgot to stage fails the check,
 and an unstaged edit doesn't. The hook never writes to your working tree. Expect about three
@@ -57,7 +57,7 @@ be rotated.
   of a rebase.
 - A secret in a file git treats as binary. CI's scan misses these too.
 - A type error caused by a change to `app/tsconfig.json` or `app/package.json` alone, since no
-  TypeScript file is staged.
+  JavaScript or TypeScript file is staged.
 - Python, shell and SQL, and anything outside `app/`, beyond the secret check. Tests don't run
   either.
 

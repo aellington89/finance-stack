@@ -29,11 +29,13 @@ minor=${minor%%.*}
     "Install it as CONTRIBUTING.md says, under \"Pre-commit hook\"."
 
 # gitleaks passes a secret when it can't read git's diff: a colored one, or one
-# with anything on stderr. So turn color off (settings from `git -c`, in
-# GIT_CONFIG_PARAMETERS, would win over this one), and try the diff first.
+# with anything on stderr. Without git's a/ and b/, it names the wrong file. So
+# turn color off and the prefixes on (settings from `git -c`, in
+# GIT_CONFIG_PARAMETERS, would win over these), and try the diff first.
 (
   unset GIT_CONFIG_PARAMETERS
-  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never
+  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=never \
+    GIT_CONFIG_KEY_1=diff.noprefix GIT_CONFIG_VALUE_1=false
   errors=$(git diff -U0 --no-ext-diff --staged . 2>&1 >/dev/null) && [ -z "$errors" ] ||
     refuse "gitleaks can't scan what's staged, because git diff fails or prints a warning: $errors"
   gitleaks git --pre-commit --staged --redact --verbose --no-banner
@@ -52,8 +54,10 @@ staged() {
   esac
 }
 
-staged 'app/*.ts' 'app/*.tsx' 'app/*.mts' && types=yes || types=no
-[ "$types" = yes ] || staged 'app/*.js' 'app/*.mjs' 'app/*.cjs' 'app/*.jsx' || exit 0
+# JavaScript counts for types too: with `allowJs`, TypeScript takes them from a
+# .js file it imports.
+set -- 'app/*.ts' 'app/*.tsx' 'app/*.mts' 'app/*.js' 'app/*.mjs' 'app/*.cjs' 'app/*.jsx'
+staged "$@" || exit 0
 
 [ -e app/node_modules/.bin/eslint ] ||
   refuse "app/node_modules is missing. Run \`npm install\` in app/, then commit again."
@@ -78,8 +82,7 @@ cp "${GIT_INDEX_FILE:-$(git rev-parse --git-path index)}" "$work/index" || exit 
 export GIT_INDEX_FILE="$work/index"
 { tree=$(git write-tree) && git read-tree "$tree" &&
   git checkout-index -a --prefix="$work/tree/"; } || refuse "git couldn't copy what's staged."
-git diff --cached --name-only -z --relative=app --diff-filter=ACMR -- \
-  'app/*.ts' 'app/*.tsx' 'app/*.mts' 'app/*.js' 'app/*.mjs' 'app/*.cjs' 'app/*.jsx' \
+git diff --cached --name-only -z --relative=app --diff-filter=ACMR -- "$@" \
   >"$work/files" || refuse "git couldn't list what's staged."
 
 cd "$work/tree/app" || exit 1
@@ -98,12 +101,10 @@ if [ -s "$work/files" ]; then
   show "$work/eslint"
 fi
 
-if [ "$types" = yes ]; then
-  # The type checker's own cache takes a later run from about eight seconds to two.
-  cp "$cache" tsconfig.tsbuildinfo 2>/dev/null
-  npm run -s typecheck >"$work/types" 2>&1 || { failed=yes && show "$work/types"; }
-  # A rename, so that two commits at once can't leave half a file.
-  mv -f tsconfig.tsbuildinfo "$cache" 2>/dev/null
-fi
+# The type checker's own cache takes a later run from about eight seconds to two.
+cp "$cache" tsconfig.tsbuildinfo 2>/dev/null
+npm run -s typecheck >"$work/types" 2>&1 || { failed=yes && show "$work/types"; }
+# A rename, so that two commits at once can't leave half a file.
+mv -f tsconfig.tsbuildinfo "$cache" 2>/dev/null
 
 [ -z "$failed" ] || refuse "lint or types failed (above), so nothing was committed."

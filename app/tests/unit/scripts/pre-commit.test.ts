@@ -129,13 +129,22 @@ describe("lint and types", () => {
     expect(called("eslint")).toBe(name === "an edit");
   });
 
-  it.each(["ts", "tsx", "mts", "js", "mjs", "cjs", "jsx"])("lints a staged .%s file", (ext) => {
+  it.each(["ts", "tsx", "mts", "js", "mjs", "cjs", "jsx"])("checks a staged .%s file", (ext) => {
     write(`app/lib/new.${ext}`, "x\n");
     git(["add", "app"]);
     expect(commit().status).toBe(0);
     expect(calls()).toContain(`eslint\n--no-warn-ignored\n--\nlib/new.${ext}\n`);
-    // tsconfig.json's program is TypeScript only.
-    expect(called("npm")).toBe(ext.includes("ts"));
+    // JavaScript too: `allowJs` gives a .ts file the types of a .js file it imports.
+    expect(called("npm")).toBe(true);
+  });
+
+  it("lints a file that's renamed and edited in one commit", () => {
+    git(["mv", "app/a.ts", "app/c.ts"]);
+    write("app/c.ts", "a1\na2\na3\na4\nedited\n");
+    expect(commit(["-a"]).status).toBe(0);
+    // Git has to see a rename, not a deletion and a new file.
+    expect(git(["show", "--name-status", "--format=", "HEAD"]).stdout).toMatch(/^R\d+\tapp\/a\.ts\tapp\/c\.ts$/m);
+    expect(calls()).toContain("eslint\n--no-warn-ignored\n--\nc.ts\n");
   });
 
   it("runs when git takes its patterns literally", () => {
@@ -157,19 +166,30 @@ describe("lint and types", () => {
 describe("secrets", () => {
   it("refuses a secret before anything else runs", () => {
     write("app/a.ts", "edited\n");
-    gitleaks('echo "color $(git config color.diff)"; echo LEAK; exit 1');
-    // A colored diff hides every secret from gitleaks.
+    gitleaks('echo "color $(git config color.diff)"; git diff --staged; echo LEAK; exit 1');
+    // A colored diff hides every secret from gitleaks, and without git's a/ and b/
+    // it takes the first folder off the file's name.
     git(["config", "color.diff", "always"]);
+    git(["config", "diff.noprefix", "true"]);
 
     const run = commit(["-a"]);
-    const withOption = git(["-c", "color.diff=always", "commit", "-am", "x"]);
+    const withOption = git(["-c", "color.diff=always", "-c", "diff.noprefix=true", "commit", "-am", "x"]);
 
     expect(run.refused).toBe(true);
     expect(run.output).toContain("LEAK");
     expect(calls()).toContain("gitleaks\ngit\n--pre-commit\n--staged\n--redact\n--verbose\n");
-    expect(run.output).toContain("color never\n");
-    expect(withOption.output).toContain("color never\n");
+    for (const { output } of [run, withOption]) {
+      expect(output).toContain("color never\n");
+      expect(output).toContain("\n+++ b/app/a.ts\n");
+    }
     expect(called("eslint") || called("npm")).toBe(false);
+  });
+
+  it.each(["8.20.0", "9.0.0"])("runs with gitleaks %s", (version) => {
+    gitleaks("", version);
+    write("README.md", "edited\n");
+    expect(commit(["-a"]).status).toBe(0);
+    expect(calls()).toContain("gitleaks\ngit\n--pre-commit\n--staged\n");
   });
 
   it("refuses when git diff prints a warning, since gitleaks then finds nothing", () => {
@@ -272,7 +292,7 @@ describe("the working tree", () => {
   }, 15_000);
 
   it("removes a killed run's copy once it's an hour old", () => {
-    for (const [name, minutes] of [["oldold", 61], ["newnew", 5]] as const) {
+    for (const [name, minutes] of [["oldold", 61], ["newnew", 59]] as const) {
       const dir = join(repo, ".git", `pre-commit.${name}`);
       mkdirSync(dir);
       utimesSync(dir, new Date(), new Date(Date.now() - minutes * 60_000));
