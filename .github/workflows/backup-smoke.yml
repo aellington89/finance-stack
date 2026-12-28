@@ -50,6 +50,10 @@ on:
       - 'init-db/seeds/**'
       - '.github/workflows/backup-smoke.yml'
 
+# No step writes to GitHub, so reading the repository is all the job needs (Issue #491).
+permissions:
+  contents: read
+
 jobs:
   backup-smoke:
     runs-on: ubuntu-latest

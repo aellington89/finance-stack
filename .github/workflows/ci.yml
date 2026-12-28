@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
 
+# No step writes to GitHub or signs in to GHCR, so reading the repository is all any job needs
+# (Issue #491). The caches and the Playwright report upload don't use this token.
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
