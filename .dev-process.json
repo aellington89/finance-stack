@@ -1,7 +1,7 @@
 {
   "source": "github:aellington89/dev_process",
-  "version": "4.0.0",
-  "commit": "4599c3bb3e34c2cf3d19dad00ed541d53b81d95a",
+  "version": "4.1.0",
+  "commit": "8c08c53d5db710e0e6718b36da56e1fac07dc3d1",
   "files": {
     ".github/ISSUE_TEMPLATE/bug.yml": "e6ff66f4290cd93a306a8d307f03703d4906cde6984019d4218a5697ff986d52",
     ".github/ISSUE_TEMPLATE/feature.yml": "943ea2002ac5dac751ad434f3132c5c743b66525c149b48d0c45cad57cd3c6c7",
