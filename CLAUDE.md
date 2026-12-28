@@ -27,9 +27,8 @@ with the shared dev process (Dev process, below).
 
 - A shell check that reads an `.env` or `.env.example` value reads it as Compose does, through
   `env_file_read` in `deploy/deploy.sh`: load its functions, don't copy them (#260, #485).
-- `deploy.sh` runs on the host's awk, as old as mawk 1.3.3 (Debian 10), which has no
-  `[[:space:]]`-style classes: spell the characters out (`env_file_read_line`). The test's gawk and
-  mawk 1.3.4 both accept classes, so only review catches this (PR #507).
+- `deploy.sh` runs on the host's awk, as old as mawk 1.3.3, which has no `[[:space:]]`-style classes:
+  spell the characters out (`env_file_read_line`). Check by eye: the test's awks take them (PR #507).
 - A Dockerfile layer that takes a fixed package over the base asserts the version with `>` or `=`,
   never `<`: `apk version -t` prints nothing for what it can't read (`app/Dockerfile`, PR #520).
 - Run `shellcheck` on a changed script before pushing (the `koalaman/shellcheck:stable` image
@@ -52,11 +51,10 @@ with the shared dev process (Dev process, below).
 - The audit trigger logs no-op `UPDATE`s: a save that may be one compares in SQL (`IS NOT DISTINCT
   FROM`, as `numeric`, so `600` equals `600.00`) and returns first (`runChange()` in `budget.ts`).
 - "Today" for anything a save counts from is Postgres's `CURRENT_DATE`, never the browser's, read
-  once per page and passed to every query and card, or two reads can straddle midnight UTC (PR
-  #634). A client that notices the day turning uses the instant it ends (`todayAsOf()`, #135). A
-  month's first day is `date_trunc('month', CURRENT_DATE::timestamp)::date`: on a bare `date` it
-  uses the session TimeZone. An `sql` helper casts an interpolated fragment as `(${date})::date`, or
-  `… - 1` binds to the cast (`capsInForceOn()`, #545).
+  once per page and passed down, or two reads can straddle midnight UTC (PR #634). A client that
+  notices the day turning uses the instant it ends (`todayAsOf()`, #135). A month's first day is
+  `date_trunc('month', CURRENT_DATE::timestamp)::date`: a bare `date` uses the session TimeZone. An
+  `sql` helper casts `(${date})::date`, or `… - 1` binds to the cast (`capsInForceOn()`, #545).
 - An edit form for a row a background job also writes posts the value it loaded, so a form left
   open isn't read as an edit (`loadedNextRunDate` in `app/lib/actions/recurring-transaction.ts`).
 - Every field in a form with an `action` is state: React resets uncontrolled ones when the action
@@ -76,6 +74,8 @@ with the shared dev process (Dev process, below).
 - A UI preference in the first paint is a cookie the server parses defensively (`sidebar-state.ts`),
   or the page shifts; any other is localStorage (`date-range-macros.ts`, #118).
 - Content moved off-screen, not unmounted, is `inert`, or Tab reaches it (`ui/sidebar.tsx`, #118).
+- What hovering a row reveals also shows on `has-focus-visible:` (not `focus-within:`, which stays on
+  after a mouse cancels its dialog) and, for touch, `hover-none:` (`entity-card.tsx`, #525).
 - A control whose success removes or replaces it sends focus to one that stays, or it falls to
   `<body>`: a row's delete through `focusAfterDelete` (`delete-entity-dialog.tsx`; its other callers
   don't pass it yet, #553), and a pager's link through a module-level press record, since the next
