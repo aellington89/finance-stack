@@ -608,8 +608,9 @@ keep the row's buttons showing. It also checks that no row pushes a button out
 of its card, or a saved range's Delete off its row, where opacity 1 would show
 nothing, that at phone and tablet widths a category's name isn't cut short to
 make room for its role, and that at 1024px, where the two cards sit side by side
-again, a name beside a role badge keeps some width. jsdom applies no stylesheet,
-matches no media query, and lays nothing out, so only a browser can answer.
+again, a name beside a role badge keeps some width and a role too long for its
+line wraps rather than being cut short. jsdom applies no stylesheet, matches no
+media query, and lays nothing out, so only a browser can answer.
 
 The touch tests run with `isMobile` and `hasTouch`, where Chromium reports
 `(hover: none)`, and each asserts that first, so an emulation that stopped doing

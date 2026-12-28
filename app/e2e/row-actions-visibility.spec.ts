@@ -200,6 +200,35 @@ test.describe("with a mouse and keyboard", () => {
     // The name's lg:min-w-16, in entity-card.tsx, wraps the badge instead.
     expect(Math.min(...rows.map((row) => row.name))).toBeGreaterThanOrEqual(64);
   });
+
+  // A role changes the Liabilities totals, so one too long for its line wraps
+  // inside its badge rather than being cut short.
+  test("at 1024px, a role too long for its line wraps and shows whole", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 915 });
+    await page.goto(CATEGORIES);
+    const badges = page.locator('[data-slot="card"] [data-slot="badge"]');
+    await expect(badges.first()).toBeVisible();
+
+    // Each line is capped at 100px, narrower than it is where scrollbars take
+    // room, so a long role has to wrap whether or not they do.
+    const shown = await badges.evaluateAll((all) =>
+      (all as HTMLElement[]).map((badge) => {
+        badge.parentElement!.style.maxWidth = "100px";
+        const boxes = [badge, ...badge.querySelectorAll<HTMLElement>("*")];
+        return {
+          role: badge.textContent,
+          // Cut off at the side by truncate, or below by a fixed height.
+          cut: boxes.some(
+            (box) => box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight
+          ),
+          height: badge.offsetHeight,
+        };
+      })
+    );
+    expect(shown.filter((badge) => badge.cut).map((badge) => badge.role)).toEqual([]);
+    // One line is 20px, so a taller badge says the cap made a role wrap.
+    expect(Math.max(...shown.map((badge) => badge.height))).toBeGreaterThan(20);
+  });
 });
 
 test.describe("on a touch screen", () => {
@@ -235,8 +264,8 @@ test.describe("on a touch screen", () => {
       const buttons = 'button[aria-label^="Edit "], button[aria-label^="Delete "], button[aria-label$=" is protected"]';
       expect(await outside(cards, buttons)).toEqual([]);
 
-      // And the row still says which one it is: a name or role is cut short only
-      // if it has a line to itself and is too long even for that.
+      // And the row still says which one it is: a name is cut short only if it
+      // has a line to itself and is too long even for that. A role wraps instead.
       const cut = await cards
         .filter({ hasText: CARDS[0] })
         .locator("span.truncate")

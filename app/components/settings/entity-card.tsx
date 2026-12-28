@@ -111,9 +111,14 @@ export function EntityCard({
                     // outline Badge (Issue #358): muted text on a muted fill
                     // measured 4.34:1, under AA's 4.5:1. Normal weight, not the
                     // Badge's medium, so the role does not outweigh the
-                    // category it describes.
-                    <Badge variant="outline" className="shrink min-w-0 max-w-full font-normal">
-                      <span className="truncate -mx-0.5 px-0.5">{item.role.label}</span>
+                    // category it describes. A role too long for its line wraps
+                    // inside the badge: cut short, "interest paid" and
+                    // "interest accrued" read the same.
+                    <Badge
+                      variant="outline"
+                      className="h-auto min-h-5 shrink min-w-0 max-w-full py-0 whitespace-normal font-normal"
+                    >
+                      {item.role.label}
                     </Badge>
                   )}
                 </div>
