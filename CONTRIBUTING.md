@@ -7,10 +7,11 @@ dives on specific topics.
 ## Local development
 
 Follow the [Getting started](README.md#getting-started) section in the root
-README to get the stack running (`docker compose up`). For Next.js local
-development (outside Docker), see [app/README.md](app/README.md), which lists
-all npm scripts (dev server, lint, typecheck, test, db:*). For the test
-database setup, see [docs/database.md](docs/database.md).
+README to get the stack running (`make up`, or `docker compose up -d --build`).
+[Make targets](README.md#make-targets) lists the other short commands. For
+Next.js local development (outside Docker), see [app/README.md](app/README.md),
+which lists all npm scripts (dev server, lint, typecheck, test, db:*). For the
+test database setup, see [docs/database.md](docs/database.md).
 
 The app requires sign-in ([docs/auth.md](docs/auth.md)): set `AUTH_SECRET` in
 `app/.env.local` (`openssl rand -base64 33`) and create a dev user with

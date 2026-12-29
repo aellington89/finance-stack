@@ -8,7 +8,8 @@ with the shared dev process (Dev process, below).
 ## Commands
 
 - `docker compose up`: the whole stack (README, "Getting started"). `COMPOSE_PROFILES` in
-  `.env` adds the optional services.
+  `.env` adds the optional services. `make up` and `make down` first refuse when another folder
+  started the stack, such as an installed release: use them rather than Compose (`make` lists all).
 - In `app/`: `npm run dev`, `npm run dev:verify` (port 3003, beside the stack), `npm run lint`,
   `npm run typecheck`, `npm test` (Vitest), and `npm run test:e2e` (Playwright); the gates
   `npm run check:changelog`, `npm run check:docs`, `npm run check:seed-references`, and
