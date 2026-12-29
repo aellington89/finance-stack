@@ -1,0 +1,6 @@
+# Linux can't run a shell script with CRLF line endings, which is how Git for
+# Windows checks files out by default. app/tests/unit/scripts/line-endings.test.ts
+# checks that these patterns cover every shell script.
+*.sh text eol=lf
+.githooks/* text eol=lf
+Makefile text eol=lf

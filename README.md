@@ -43,6 +43,7 @@ Credentials are sourced from a single `.env` file on the deployment host — nev
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Node.js 26](https://nodejs.org/), the version the images and CI run — for the Next.js application, **local development only**. A deployed server needs neither Node nor a checkout; see [Deploying to a server](#deploying-to-a-server).
 - [gitleaks](https://github.com/gitleaks/gitleaks) 8.20.0 or later, only for committing to this repository: the [pre-commit hook](CONTRIBUTING.md#pre-commit-hook) refuses a commit without it.
+- GNU make, optional, for the short [make targets](#make-targets). Each one's plain command is listed beside it.
 
 ## Getting started
 
@@ -63,7 +64,7 @@ openssl rand -base64 33
 ### 2. Start the stack
 
 ```bash
-docker compose up
+make up        # or, without make: docker compose up -d --build
 ```
 
 This will:
@@ -82,7 +83,7 @@ Metabase is behind the `bi` profile and does not start by default. To run it, ad
 
 ```bash
 COMPOSE_PROFILES=bi          # in .env
-docker compose up -d
+make up                      # or, without make: docker compose up -d --build
 ```
 
 Declared in `.env`, it starts and stops with the rest of the stack. `docker compose --profile bi up -d` works too, but then a plain `docker compose down` removes Metabase and a later plain `up` won't bring it back.
@@ -117,7 +118,7 @@ npm run dev:verify   # http://localhost:3003, beside the stack from step 2
 # npm run dev        # http://localhost:3001, once its finance-app container is stopped
 ```
 
-Both start the same dev server with Turbopack for fast refresh. The stack's `finance-app` container holds 3001, so `npm run dev` can't bind it until that container is stopped, and `npm run dev:verify` is the one to use beside it.
+Both start the same dev server with Turbopack for fast refresh. The stack's `finance-app` container holds 3001, so `npm run dev` can't bind it until that container is stopped, and `npm run dev:verify` is the one to use beside it. From the repository's root, `make test` and `make lint` run the app's tests and its linter.
 
 ### 5. Access the services
 
@@ -129,10 +130,31 @@ Both start the same dev server with Turbopack for fast refresh. The stack's `fin
 ## Stopping the stack
 
 ```bash
-docker compose down
+make down      # or, without make: docker compose down
 ```
 
 This stops the optional services listed in `COMPOSE_PROFILES` too. Data is persisted in Docker volumes and will be available on next startup.
+
+## Make targets
+
+Short names for the everyday development commands. Run them from the repository's root.
+
+| Target | Runs |
+| --- | --- |
+| `make`, `make help` | Lists the targets, and does nothing else |
+| `make up` | The check below, then `docker compose up -d --build` |
+| `make down` | The check below, then `docker compose down`, which keeps the data volumes |
+| `make test` | `npm test` in `app/`. The integration tests need the stack running and `app/.env.local` ([Testing](docs/testing.md)). |
+| `make lint` | `npm run lint` in `app/` |
+| `make logs-importer` | `docker compose logs -f importer` |
+
+An [installed release](#deploying-to-a-server) uses the same Compose project name as a checkout, so starting or stopping one on the same machine would replace or stop the other. `make up` and `make down` refuse, name the other folder, and change nothing when any of the stack's containers, running or stopped, was started from another folder. Another worktree of this repository counts as one. If that folder is gone, such as a removed worktree, run `docker compose -p finance-stack down` from a folder that has no Compose file: it removes the containers and keeps the data volumes.
+
+The check has three limits:
+
+- It covers only the `make` targets. `docker compose up` and `docker compose down` typed by hand don't run it, so without make, run `scripts/check-compose-owner.sh` first: it prints nothing when it's safe to go on.
+- A stack that has been taken down has no containers left to check. `make up` then starts this checkout on the data volume that stack used, and applies this checkout's migrations to it. Don't run it on a machine whose installed stack is only down for now.
+- It can refuse this checkout's own stack on Windows. In Git Bash it always does, because it can't compare the Windows folders that `docker` records there, so use a checkout and a shell in WSL, where either the Linux or the Windows `docker` works. In WSL it does when the stack was started from a folder typed with other capitals, such as `c:\users` for `C:\Users`. Run `docker compose down` where you started it, then `make up`.
 
 ## Deploying to a server
 
