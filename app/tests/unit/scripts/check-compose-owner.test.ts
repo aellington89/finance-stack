@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 // The check that keeps `make up` and `make down` off a stack started from another
 // folder, and the Makefile that runs it (Issue #133). Both are copied into a
-// throwaway checkout. docker and npm are stubs that record how they were called.
+// throwaway checkout. docker, npm and node are stubs that record how they were called.
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const LABEL = "com.docker.compose.project";
@@ -41,7 +41,7 @@ function stub(name: string, body = "") {
 const containers = (...lines: string[]) =>
   stub("docker", `[ "$1" != ps ] || cat <<'EOF'\n${lines.join("\n")}\nEOF`);
 
-/** What docker and npm were asked, without the folder unless `folders` is set. */
+/** What docker, npm and node were asked, without the folder unless `folders` is set. */
 function calls(folders = false) {
   const log = existsSync(join(tmp, "calls")) ? readFileSync(join(tmp, "calls"), "utf8") : "";
   return folders ? log : log.replace(/^.*?\$ /gm, "");
@@ -64,8 +64,7 @@ beforeEach(() => {
   env = { ...process.env, PATH: `${tmp}/bin:${process.env.PATH}` };
   // Set when `make test` runs this suite, and they'd change what make does here.
   for (const key of ["MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEFILES"]) delete env[key];
-  stub("npm");
-  stub("docker");
+  for (const name of ["npm", "node", "docker"]) stub(name);
 });
 
 afterEach(() => {
@@ -163,6 +162,7 @@ describe.skipIf(!process.env.CI && spawnSync("make", ["--version"]).error)("the 
     down: `${PS}docker compose down\n`,
     test: "npm test\n",
     lint: "npm run lint\n",
+    "db-reset": "node scripts/reset-test-db.mjs\n",
     "logs-importer": "docker compose logs -f importer\n",
   };
 
@@ -180,7 +180,7 @@ describe.skipIf(!process.env.CI && spawnSync("make", ["--version"]).error)("the 
     writeFileSync(join(repo, target), "");
     expect(run("make", [target]).status).toBe(0);
     expect(calls()).toBe(commands);
-    expect(calls(true)).toMatch(commands.startsWith("npm") ? /^app\$/ : /^my checkout\$/);
+    expect(calls(true)).toMatch(/^(npm|node)/.test(commands) ? /^app\$/ : /^my checkout\$/);
   });
 
   it.each(["up", "down"])("never reaches Compose when `make %s` is refused", (target) => {
