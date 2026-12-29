@@ -44,6 +44,27 @@ describe("reset-test-db.mjs", () => {
     expect(calls).toBe("");
   });
 
+  // URL.parse() reads both of these, and pg can't.
+  it.each([
+    ["a password with an unescaped %", "postgresql://postgres:50%deal-s3cret@localhost:1/Finances_Test", "URI malformed"],
+    ["a certificate file that isn't there", "postgresql://postgres:s3cret@localhost:1/Finances_Test?sslrootcert=/no/such.crt", "ENOENT"],
+  ])("says why when DATABASE_URL has %s", (_name, url, reason) => {
+    const { status, output, calls } = runReset(url, { script });
+    expect(status).toBe(1);
+    expect(output).toMatch(/^db-reset: DATABASE_URL can't sign in: .*Nothing was changed\.\n$/);
+    expect(output).toContain(reason);
+    expect(output).not.toContain("s3cret");
+    expect(calls).toBe("");
+  });
+
+  // The migrations run in app/, so the check has to find the same file, or it passes
+  // and they fail after the drop. This test's own folder is the real app/.
+  it("reads a relative certificate path from app/, as the migrations do", () => {
+    writeFileSync(join(root, "app/ca.crt"), "");
+    const { output } = runReset("postgresql://localhost:1/Finances_Test?sslrootcert=ca.crt", { script });
+    expect(output).toMatch(/^db-reset: DATABASE_URL can't sign in: .*ECONNREFUSED/);
+  });
+
   it("refuses when app/node_modules is missing", () => {
     rmSync(join(root, "app/node_modules"));
     const { status, output, calls } = runReset("postgresql://localhost:1/Finances_Test", { script });

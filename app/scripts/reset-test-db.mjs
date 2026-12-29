@@ -15,6 +15,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// The migrations run here, so a relative path in the URL means the same file to both.
+process.chdir(app);
 
 function refuse(message) {
   console.error(`db-reset: ${message}`);
@@ -24,7 +26,7 @@ function refuse(message) {
 /** Runs a command, showing its errors, and returns its output, or null if it failed. */
 function run(command, args, options = {}) {
   const stdio = ["ignore", "pipe", "inherit"];
-  const { status, stdout } = spawnSync(command, args, { cwd: app, encoding: "utf8", stdio, ...options });
+  const { status, stdout } = spawnSync(command, args, { encoding: "utf8", stdio, ...options });
   return status === 0 ? (stdout ?? "") : null;
 }
 
@@ -53,9 +55,10 @@ const SERVER =
 // The `postgres` database, because Finances_Test may be missing, and a session there
 // would block the drop.
 url.pathname = "/postgres";
-const client = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 10_000 });
 let server;
 try {
+  // In the try, because pg reads the URL more strictly than URL.parse() and can throw.
+  const client = new pg.Client({ connectionString: url.href, connectionTimeoutMillis: 10_000 });
   await client.connect();
   const { rows } = await client.query(
     `SELECT rolname AS login, rolsuper AS superuser, (${SERVER}) AS id,
