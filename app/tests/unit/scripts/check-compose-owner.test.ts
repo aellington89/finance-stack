@@ -119,7 +119,7 @@ describe("check-compose-owner.sh", () => {
     const wslpath = (path: string, folder = WINDOWS) =>
       stub("wslpath", `[ "$1 $2" = '-u ${folder}' ] && printf '%s\\n' '${path}'`);
 
-    it.each([WINDOWS, "C:\\new\\my checkout"])("passes this checkout's containers, from %s", (folder) => {
+    it.each([WINDOWS, "C:\\new\\my checkout", "c:\\new\\my checkout"])("passes this checkout's containers, from %s", (folder) => {
       wslpath(repo, folder);
       containers(`postgres ${folder}`, `importer ${folder}`);
       expect(check()).toEqual({ status: 0, stdout: "", stderr: "" });
