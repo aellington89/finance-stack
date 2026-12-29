@@ -25,10 +25,16 @@ containers=$(docker ps -a --filter "label=$label=finance-stack" \
 
 while read -r name folder; do
   [ -n "$name" ] || continue # The one empty line there is with no containers.
+  # The Windows docker, which WSL runs when Docker Desktop's integration is off,
+  # records a Windows path. wslpath fails for one in another WSL distro.
+  case $folder in
+    \\\\* | [A-Za-z]:*) path=$(wslpath -u "$folder" 2>/dev/null) ;;
+    *) path=$folder ;;
+  esac
   # Compose records a folder as it was typed, so resolve its symlinks too. One that's
   # gone can't be this checkout, and nor can a blank one, though `cd ""` stays here.
-  case $folder in
-    /*) started=$(cd "$folder" 2>/dev/null && pwd -P) ;;
+  case $path in
+    /*) started=$(cd "$path" 2>/dev/null && pwd -P) ;;
     *) started= ;;
   esac
   [ "$started" = "$here" ] ||

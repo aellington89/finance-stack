@@ -150,10 +150,11 @@ Short names for the everyday development commands. Run them from the repository'
 
 An [installed release](#deploying-to-a-server) uses the same Compose project name as a checkout, so starting or stopping one on the same machine would replace or stop the other. `make up` and `make down` refuse, name the other folder, and change nothing when any of the stack's containers, running or stopped, was started from another folder. Another worktree of this repository counts as one. If that folder is gone, such as a removed worktree, run `docker compose -p finance-stack down` from a folder that has no Compose file: it removes the containers and keeps the data volumes.
 
-The check has two limits:
+The check has three limits:
 
 - It covers only the `make` targets. `docker compose up` and `docker compose down` typed by hand don't run it, so without make, run `scripts/check-compose-owner.sh` first: it prints nothing when it's safe to go on.
 - A stack that has been taken down has no containers left to check. `make up` then starts this checkout on the data volume that stack used, and applies this checkout's migrations to it. Don't run it on a machine whose installed stack is only down for now.
+- It can refuse this checkout's own stack on Windows. In Git Bash it always does, because it can't compare the Windows folders that `docker` records there, so use a checkout and a shell in WSL, where either the Linux or the Windows `docker` works. In WSL it does when the stack was started from a folder typed with other capitals, such as `c:\users` for `C:\Users`. Run `docker compose down` where you started it, then `make up`.
 
 ## Deploying to a server
 

@@ -113,6 +113,41 @@ describe("check-compose-owner.sh", () => {
     expect(calls()).toBe(PS);
   });
 
+  describe("with the Windows docker, run from WSL", () => {
+    const WINDOWS = "\\\\wsl.localhost\\Ubuntu\\new\\my checkout";
+    /** Has wslpath print this for the label's folder, and fail for any other. */
+    const wslpath = (path: string, folder = WINDOWS) =>
+      stub("wslpath", `[ "$1 $2" = '-u ${folder}' ] && printf '%s\\n' '${path}'`);
+
+    it.each([WINDOWS, "C:\\new\\my checkout"])("passes this checkout's containers, from %s", (folder) => {
+      wslpath(repo, folder);
+      containers(`postgres ${folder}`, `importer ${folder}`);
+      expect(check()).toEqual({ status: 0, stdout: "", stderr: "" });
+    });
+
+    it.each([
+      ["another folder", () => other],
+      ["a folder that's gone", () => `${tmp}/gone`],
+      // `cd` would stay in this checkout for both. The real one prints `C:` back for `C:`.
+      ["a blank path", () => ""],
+      ["a relative path", () => "."],
+    ])("refuses when wslpath gives %s", (_name, path) => {
+      wslpath(path());
+      containers(`postgres ${WINDOWS}`);
+      const { status, stderr } = check();
+      expect(status).toBe(1);
+      expect(stderr).toContain(`was started from ${WINDOWS}, not from ${repo}.`);
+    });
+
+    it("refuses when wslpath can't convert the folder", () => {
+      wslpath(repo);
+      containers(`postgres ${WINDOWS}`, "importer \\\\wsl.localhost\\Other\\stack");
+      const { status, stderr } = check();
+      expect(status).toBe(1);
+      expect(stderr).toMatch(/^check-compose-owner: the importer container was started from /);
+    });
+  });
+
   it("refuses when docker can't list the containers", () => {
     stub("docker", "echo 'no daemon' >&2; exit 1");
     const { status, stderr } = check();
