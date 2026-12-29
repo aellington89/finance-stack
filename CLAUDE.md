@@ -7,9 +7,10 @@ with the shared dev process (Dev process, below).
 
 ## Commands
 
-- `docker compose up`: the whole stack (README, "Getting started"). `COMPOSE_PROFILES` in
-  `.env` adds the optional services. `make up` and `make down` first refuse when another folder
-  started the stack, such as an installed release: use them rather than Compose (`make` lists all).
+- `make up`: the whole stack (README, "Getting started"). `COMPOSE_PROFILES` in `.env` adds the
+  optional services. It and `make down` refuse when another folder started the stack, such as an
+  installed release. Without `make`, run `scripts/check-compose-owner.sh` before
+  `docker compose up -d --build` or `down`. `make` lists the other targets.
 - In `app/`: `npm run dev`, `npm run dev:verify` (port 3003, beside the stack), `npm run lint`,
   `npm run typecheck`, `npm test` (Vitest), and `npm run test:e2e` (Playwright); the gates
   `npm run check:changelog`, `npm run check:docs`, `npm run check:seed-references`, and
@@ -145,7 +146,7 @@ read these facts:
 | Verify            | In `app/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run check:changelog`, `npm run check:docs`, and `npm run check:seed-references`; in `importer/`: `pytest tests`; in the root: `node scripts/dev-process/check-process.mjs`. CI runs every other gate (CONTRIBUTING.md) |
 | Unit tests        | `npm test` in `app/`; `test:unit`, `test:jsdom`, and `test:integration` run one project each                                                                                                                                                                                            |
 | End-to-end tests  | `npm run test:e2e` in `app/` (Playwright)                                                                                                                                                                                                                                               |
-| Run the app       | `docker compose up`, or `RECURRING_SCHEDULER=off npm run dev:verify` in `app/` beside it (port 3003; `npm run dev` on 3001 once `finance-app` is stopped; README)                                                                                                                       |
+| Run the app       | `make up`, or `RECURRING_SCHEDULER=off npm run dev:verify` in `app/` beside it (port 3003; `npm run dev` on 3001 once `finance-app` is stopped; README)                                                                                                                                 |
 | Format            | n/a: ESLint (`npm run lint` in `app/`) is the style gate; there's no formatter                                                                                                                                                                                                          |
 | Next version      | `node scripts/dev-process/release.mjs next` in the root (docs/releases.md, "Choosing the bump")                                                                                                                                                                                         |
 | Prepare a release | `node scripts/dev-process/release.mjs prepare` in the root, then the `**Migration:**` marker under the new heading and `npm version X.Y.Z --no-git-tag-version` in `app/`; `npm run check:changelog` holds them together (docs/releases.md)                                             |

@@ -152,7 +152,7 @@ An [installed release](#deploying-to-a-server) uses the same Compose project nam
 
 The check has two limits:
 
-- It covers only the `make` targets. `docker compose up` and `docker compose down` typed by hand don't run it.
+- It covers only the `make` targets. `docker compose up` and `docker compose down` typed by hand don't run it, so without make, run `scripts/check-compose-owner.sh` first: it prints nothing when it's safe to go on.
 - A stack that has been taken down has no containers left to check. `make up` then starts this checkout on the data volume that stack used, and applies this checkout's migrations to it. Don't run it on a machine whose installed stack is only down for now.
 
 ## Deploying to a server
