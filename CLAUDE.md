@@ -11,8 +11,9 @@ with the shared dev process (Dev process, below).
   optional services. It and `make down` refuse when another folder started the stack, such as an
   installed release. Without `make`, run `scripts/check-compose-owner.sh` before
   `docker compose up -d --build` or `down`. `make` lists the other targets.
-- `make db-reset`: drops and rebuilds `Finances_Test`, and only it, beside any stack. It loses what
-  tests or a `dev:verify` walk-through wrote. Stop `next dev` first, or the drop is refused.
+- `make db-reset`: drops and rebuilds `Finances_Test`, and only it, beside any stack. It loses its
+  users and what tests or a `dev:verify` walk-through wrote. Stop `next dev` first: an open
+  connection refuses the drop, but an idle server has none.
 - In `app/`: `npm run dev`, `npm run dev:verify` (port 3003, beside the stack), `npm run lint`,
   `npm run typecheck`, `npm test` (Vitest), and `npm run test:e2e` (Playwright); the gates
   `npm run check:changelog`, `npm run check:docs`, `npm run check:seed-references`, and

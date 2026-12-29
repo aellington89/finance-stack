@@ -10,12 +10,11 @@
 // image, with the rest of this folder, but can't run there: that image has no docker.
 
 import { spawnSync } from "node:child_process";
-import { openSync } from "node:fs";
+import { openSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const container = process.env.POSTGRES_CONTAINER || "postgres";
 
 function refuse(message) {
   console.error(`db-reset: ${message}`);
@@ -35,6 +34,7 @@ const [{ default: pg }, { config }] = await Promise.all([import("pg"), import("d
   refuse("app/node_modules is missing. Run `npm install` in app/, then try again. Nothing was changed.");
 });
 config({ path: resolve(app, ".env.local"), quiet: true });
+const container = process.env.POSTGRES_CONTAINER || "postgres";
 
 const url = URL.parse(process.env.DATABASE_URL ?? "");
 // The scheme too: with socket:, pg takes the database from ?db=, not the path.
@@ -45,6 +45,11 @@ if (!/^postgres(ql)?:$/.test(url?.protocol) || url.pathname !== "/Finances_Test"
   );
 }
 
+// Which server this is. The identifier alone isn't enough: a replica, or a server
+// started from a copy of the data folder, has the same one.
+const SERVER =
+  "SELECT system_identifier || '/' || extract(epoch FROM pg_postmaster_start_time()) FROM pg_control_system()";
+
 // The `postgres` database, because Finances_Test may be missing, and a session there
 // would block the drop.
 url.pathname = "/postgres";
@@ -53,8 +58,9 @@ let server;
 try {
   await client.connect();
   const { rows } = await client.query(
-    `SELECT rolname AS login, rolsuper AS superuser, system_identifier::text AS identifier
-     FROM pg_roles, pg_control_system() WHERE rolname = current_user`
+    `SELECT rolname AS login, rolsuper AS superuser, (${SERVER}) AS id,
+       ARRAY(SELECT rolname::text FROM pg_roles) AS roles
+     FROM pg_roles WHERE rolname = current_user`
   );
   server = rows[0];
   await client.end();
@@ -62,7 +68,7 @@ try {
   // With no server on localhost, the message is empty and only the code says so.
   refuse(`DATABASE_URL can't sign in: ${error.message || error.code}. Nothing was changed.`);
 }
-const { login, superuser, identifier } = server;
+const { login, superuser, id, roles } = server;
 if (!superuser) {
   refuse(`DATABASE_URL signs in as ${login}, which isn't a superuser, so it can't run the migrations. Nothing was changed.`);
 }
@@ -75,13 +81,21 @@ const file = (path, ...options) =>
     stdio: [openSync(resolve(app, "../init-db", path)), "ignore", "inherit"],
   });
 
-// The server's own identifier: a tunnel can put another server on a local port.
-const found = query("SELECT system_identifier FROM pg_control_system()", "-At");
+// A tunnel can put another server on a local port.
+const found = query(SERVER, "-At");
 if (found === null) {
   refuse(`docker couldn't read the ${container} container. Start the stack, then try again. Nothing was changed.`);
 }
-if (found.trim() !== identifier) {
+if (found.trim() !== id) {
   refuse(`DATABASE_URL reaches another server than the ${container} container. Nothing was changed.`);
+}
+const grants = readFileSync(resolve(app, "../init-db/roles/02-grants.sql"), "utf8");
+const missing = [...grants.matchAll(/\bTO (finance_\w+)/g)].find(([, role]) => !roles.includes(role));
+if (missing) {
+  refuse(`the server has no ${missing[1]} role, so the grants would fail. The migrate service creates it, once the stack runs this checkout's version. Nothing was changed.`);
+}
+if (run("npm", ["--version"]) === null) {
+  refuse("npm can't be run, and the migrations need it. Nothing was changed.");
 }
 
 console.log(`Rebuilding Finances_Test in the ${container} container.`);
@@ -103,9 +117,12 @@ const steps = {
 for (const [name, step] of Object.entries(steps)) {
   if (step() === null) {
     // drizzle-kit exits 1 without printing the SQL error, so only the server's log has it.
-    const error = name === "the migrations" ? `in \`docker logs --tail 20 ${container}\`` : "above";
+    const error = name === "the migrations" ? `in \`docker logs --since 5m ${container}\`` : "above";
     refuse(`${name} failed, so Finances_Test is only partly built. Fix the error ${error}, then run \`make db-reset\` again.`);
   }
 }
 // drizzle-kit ends without a line break.
-console.log("\nFinances_Test is rebuilt.");
+console.log(
+  "\nFinances_Test is rebuilt. Its users went too: to sign in to a dev server, " +
+    "run `npm run auth:create-user -- <username>` in app/."
+);

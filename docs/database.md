@@ -734,14 +734,16 @@ The mock transaction dates are evaluated once, at seed time. If they drift out o
 make db-reset      # or, without make: cd app && node scripts/reset-test-db.mjs
 ```
 
-It drops `Finances_Test`, with anything the tests or `npm run dev:verify` wrote to it, then applies this checkout's migrations, grants, and seeds. It never touches the containers or another database, so it also works beside an [installed release](deployment.md), and from a branch whose migrations haven't merged.
+It drops `Finances_Test`, with its users and anything the tests or `npm run dev:verify` wrote to it, then applies this checkout's migrations, grants, and seeds. It never touches the containers or another database, so it also works beside an [installed release](deployment.md), and from a branch whose migrations haven't merged. To sign in to a dev server afterwards, [create your user](auth.md) again.
 
-It reads `DATABASE_URL` from the environment, or else from `app/.env.local`, and drops nothing unless that URL:
+It reads its settings from the environment, or else from `app/.env.local`, and drops nothing unless `DATABASE_URL`:
 
 - names `Finances_Test`, exactly;
 - signs in, as a superuser, since the migrations need one;
 - reaches the same server as the `postgres` container. Set `POSTGRES_CONTAINER` if yours has another name.
 
-If something is still connected to `Finances_Test`, such as a dev server or a `psql` session, PostgreSQL waits five seconds and then refuses the drop, and the database is left as it was. If a later step fails, such as a migration, `Finances_Test` is left partly built. The message says where the error is: fix it, then run `make db-reset` again.
+It also checks that `npm` runs and that the service roles exist, since the rebuild needs both.
+
+Stop any dev server first. An idle one holds no connection, so it wouldn't stop the drop, and its next request would find a half-built database. If something is connected to `Finances_Test`, such as a `psql` session, PostgreSQL waits five seconds and then refuses the drop, and the database is left as it was. If a later step fails, such as a migration, `Finances_Test` is left partly built. The message says where the error is: fix it, then run `make db-reset` again.
 
 For schema changes, see [Making schema changes](schema-changes.md) — never edit the database by hand.

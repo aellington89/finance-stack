@@ -1,26 +1,20 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { RESET_SCRIPT, runReset } from "../../support/run-reset";
+import { resetCheckout, runReset } from "../../support/run-reset";
 
 // What `make db-reset` refuses before it connects to anything (Issue #133). The
-// refusals that need a server are in tests/integration/scripts/. A copy of the
-// script runs in a throwaway checkout, away from the developer's .env.local.
+// refusals that need a server are in tests/integration/scripts/.
 
-let tmp: string;
+let root: string;
 let script: string;
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), "reset-checkout-"));
-  script = join(tmp, "app/scripts/reset-test-db.mjs");
-  mkdirSync(join(tmp, "app/scripts"), { recursive: true });
-  if (existsSync(RESET_SCRIPT)) cpSync(RESET_SCRIPT, script);
-  symlinkSync(resolve(RESET_SCRIPT, "../../node_modules"), join(tmp, "app/node_modules"));
+  ({ root, script } = resetCheckout());
 });
 
 afterEach(() => {
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
 });
 
 describe("reset-test-db.mjs", () => {
@@ -42,7 +36,7 @@ describe("reset-test-db.mjs", () => {
 
   it("reads DATABASE_URL from app/.env.local, and says when no server answers", () => {
     const url = "postgresql://postgres:s3cret@localhost:1/Finances_Test";
-    writeFileSync(join(tmp, "app/.env.local"), `DATABASE_URL=${url}\n`);
+    writeFileSync(join(root, "app/.env.local"), `DATABASE_URL=${url}\n`);
     const { status, output, calls } = runReset(undefined, { script });
     expect(status).toBe(1);
     expect(output).toMatch(/^db-reset: DATABASE_URL can't sign in: .*ECONNREFUSED/);
@@ -51,7 +45,7 @@ describe("reset-test-db.mjs", () => {
   });
 
   it("refuses when app/node_modules is missing", () => {
-    rmSync(join(tmp, "app/node_modules"));
+    rmSync(join(root, "app/node_modules"));
     const { status, output, calls } = runReset("postgresql://localhost:1/Finances_Test", { script });
     expect(status).toBe(1);
     expect(output).toMatch(/^db-reset: app\/node_modules is missing\. Run `npm install` in app\//);

@@ -1,13 +1,30 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const RESET_SCRIPT = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../scripts/reset-test-db.mjs"
-);
+const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../../scripts/reset-test-db.mjs");
+
+/** A throwaway checkout with a copy of the script, away from the developer's .env.local. */
+export function resetCheckout() {
+  const root = mkdtempSync(join(tmpdir(), "reset-checkout-"));
+  const script = join(root, "app/scripts/reset-test-db.mjs");
+  mkdirSync(dirname(script), { recursive: true });
+  cpSync(SCRIPT, script);
+  symlinkSync(resolve(SCRIPT, "../../node_modules"), join(root, "app/node_modules"));
+  return { root, script };
+}
 
 /**
  * Runs `make db-reset`'s script (Issue #133) with stubs for docker and npm, which
@@ -16,7 +33,7 @@ export const RESET_SCRIPT = resolve(
  */
 export function runReset(
   url: string | undefined,
-  { docker = "exit 1", npm = "", script = RESET_SCRIPT } = {}
+  { docker = "exit 1", npm = "", script = SCRIPT } = {}
 ) {
   const bin = mkdtempSync(join(tmpdir(), "reset-test-db-"));
   const log = join(bin, "calls");
