@@ -83,7 +83,7 @@ Metabase is behind the `bi` profile and does not start by default. To run it, ad
 
 ```bash
 COMPOSE_PROFILES=bi          # in .env
-docker compose up -d
+make up                      # or, without make: docker compose up -d --build
 ```
 
 Declared in `.env`, it starts and stops with the rest of the stack. `docker compose --profile bi up -d` works too, but then a plain `docker compose down` removes Metabase and a later plain `up` won't bring it back.
