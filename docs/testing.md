@@ -10,7 +10,7 @@ CI verifies the least-privilege service roles (Issue #130) on every PR via [`scr
 docker compose run --rm --entrypoint bash migrate /scripts/verify-db-roles.sh Finances
 ```
 
-**The integration suite still connects as `postgres`, and should stay that way.** Two of its behaviors are ones `finance_app` is deliberately not allowed: [`vitest-setup.ts`](../app/tests/integration/vitest-setup.ts) calls `setval()` on the lookup sequences (needs `UPDATE` on the sequence; the role has only `USAGE`), and [`auth/verify-credentials.test.ts`](../app/tests/integration/auth/verify-credentials.test.ts) inserts into `users` (read-only to the app role). Pointing the suite at `finance_app` would fail for exactly the reasons the grants exist — role coverage belongs in the gate above, not in the suite.
+**The integration suite still connects as `postgres`, and should stay that way.** Three of its behaviors are ones `finance_app` is deliberately not allowed: [`vitest-setup.ts`](../app/tests/integration/vitest-setup.ts) calls `setval()` on the lookup sequences (needs `UPDATE` on the sequence; the role has only `USAGE`), [`auth/verify-credentials.test.ts`](../app/tests/integration/auth/verify-credentials.test.ts) inserts into `users` (read-only to the app role), and [`scripts/reset-test-db.test.ts`](../app/tests/integration/scripts/reset-test-db.test.ts) creates and drops a role, and passes the suite's login to `make db-reset`'s script, which refuses one that isn't a superuser. Pointing the suite at `finance_app` would fail for exactly the reasons the grants exist — role coverage belongs in the gate above, not in the suite.
 
 ## Static lookup tables in integration tests
 
