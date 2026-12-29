@@ -93,6 +93,23 @@ npm run test:integration
 npm run test:coverage
 ```
 
+### Rows other runs leave behind
+
+`Finances_Test` keeps what earlier runs, and a walk-through on `npm run dev:verify`, wrote to it, so an integration test can't assume that it holds only the seeds. [`make db-reset`](database.md#refreshing-finances_test-dates-age-out) puts them back.
+
+- **A test that reads `audit_log`** takes a `maxAuditId()` watermark before the action, and reads only the rows above it ([`audit-watermark.ts`](../app/tests/integration/audit-watermark.ts), PR #486). `row_pk` alone matches stale rows once ids are reused.
+- **A suite for a table nothing seeds** empties it in `beforeEach`, before any watermark ([`actions/budget.test.ts`](../app/tests/integration/actions/budget.test.ts), Issue #571).
+- **A test that sums the whole database** also deletes the rows a killed run left (`clearLeftovers()` in [`queries/budgets.test.ts`](../app/tests/integration/queries/budgets.test.ts), PR #573).
+- **A test that compares whole tables** needs `next dev` stopped, or started with `RECURRING_SCHEDULER=off`, and no Playwright run at the same time.
+- **A test that creates accounts** deletes them through `deleteTestAccounts(ids)`, as [Running tests](#running-tests) says.
+
+### Tests that run a script
+
+The tests of the pre-commit hook, the `Makefile` and its owner check, and `make db-reset` run the real script with stub programs first on `PATH`, so none can reach a real stack or a real drop (Issue #133).
+
+- **Keep the developer's own settings out.** A script run from the real checkout reads `app/.env.local`, and CI has no such file to show it. Set each variable the script reads from there to `""`, rather than deleting it: dotenv fills in a missing one, and leaves an empty one alone ([`run-reset.ts`](../app/tests/support/run-reset.ts), PR #703). A test that runs `git` drops the `GIT_*` variables and the global config ([`pre-commit.test.ts`](../app/tests/unit/scripts/pre-commit.test.ts)).
+- **Run the real programs too.** A stub does only what its author believes the program does. With two of the reset's seed files swapped, every test still passed: only [`ci.yml`](../.github/workflows/ci.yml)'s "Test database reset gate", which runs the real command, fails. For a program CI doesn't have, such as gitleaks for the hook, try it by hand and say so in the pull request.
+
 ### The jsdom project
 
 Added by Issue [#296](https://github.com/aellington89/finance-stack/issues/296).
