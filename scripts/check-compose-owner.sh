@@ -33,7 +33,7 @@ while read -r name folder; do
   esac
   [ "$started" = "$here" ] ||
     refuse "the $name container was started from ${folder:-an unknown folder}, not from $here." \
-      "Nothing was changed. Run docker compose there, or take that stack down first."
+      "Nothing was changed. Run docker compose there, or see README.md, \"Make targets\"."
 done <<EOF
 $containers
 EOF

@@ -148,7 +148,7 @@ Short names for the everyday development commands. Run them from the repository'
 | `make lint` | `npm run lint` in `app/` |
 | `make logs-importer` | `docker compose logs -f importer` |
 
-An [installed release](#deploying-to-a-server) uses the same Compose project name as a checkout, so starting or stopping one on the same machine would replace or stop the other. `make up` and `make down` refuse, name the other folder, and change nothing when any of the stack's containers, running or stopped, was started from another folder. Another worktree of this repository counts as one.
+An [installed release](#deploying-to-a-server) uses the same Compose project name as a checkout, so starting or stopping one on the same machine would replace or stop the other. `make up` and `make down` refuse, name the other folder, and change nothing when any of the stack's containers, running or stopped, was started from another folder. Another worktree of this repository counts as one. If that folder is gone, such as a removed worktree, run `docker compose -p finance-stack down` from a folder that has no Compose file: it removes the containers and keeps the data volumes.
 
 The check has two limits:
 

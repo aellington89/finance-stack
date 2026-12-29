@@ -108,6 +108,8 @@ describe("check-compose-owner.sh", () => {
     expect(status).toBe(1);
     expect(stdout).toBe("");
     expect(stderr).toContain(`was started from ${named()}, not from ${repo}.`);
+    // Not "take it down first": this checkout would then start on that stack's data.
+    expect(stderr).toContain('Run docker compose there, or see README.md, "Make targets".');
     expect(calls()).toBe(PS);
   });
 
