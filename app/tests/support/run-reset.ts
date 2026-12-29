@@ -43,7 +43,10 @@ export function runReset(
       chmodSync(join(bin, name), 0o755);
     }
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
-    delete env.POSTGRES_CONTAINER;
+    // A real checkout's .env.local may name a container. dotenv keeps a variable that's
+    // set, even to nothing, and the script reads an empty one as not set.
+    if (script === SCRIPT) env.POSTGRES_CONTAINER = "";
+    else delete env.POSTGRES_CONTAINER;
     delete env.DATABASE_URL;
     if (url !== undefined) env.DATABASE_URL = url;
     const run = spawnSync(process.execPath, [script], { env, encoding: "utf8" });
