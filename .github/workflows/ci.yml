@@ -627,6 +627,60 @@ jobs:
           AUTH_SECRET: ci-only-integration-test-secret
         run: npm run test:coverage
 
+      # Issue #133. The tests above stub docker, so they pin what `make db-reset`
+      # refuses and what it asks for, not that the database comes back. This runs
+      # the real thing. Last, because it replaces the database every step above
+      # uses.
+      - name: Test database reset gate
+        working-directory: .
+        env:
+          DATABASE_URL: postgresql://postgres:changeme@localhost:5432/Finances_Test
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: changeme
+        run: |
+          set -euo pipefail
+
+          ask() { psql -qXAt -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
+          expect() {
+            if [ "$(ask "$2" "$3")" != t ]; then
+              echo "::error::after make db-reset, not true: $1. See app/scripts/reset-test-db.mjs (issue #133)."
+              exit 1
+            fi
+            echo "ok  $1"
+          }
+
+          ADDED="EXISTS (SELECT FROM transaction_categories WHERE transaction_category = 'reset gate')"
+          ask Finances_Test "INSERT INTO transaction_categories (transaction_category) VALUES ('reset gate')"
+          ask Finances "CREATE TABLE reset_gate ()"
+
+          # 1. A session that outlasts PostgreSQL's five-second wait blocks the drop.
+          HELD="FROM pg_stat_activity WHERE datname = 'Finances_Test' AND query = 'SELECT pg_sleep(60)'"
+          psql -qX -d Finances_Test -c 'SELECT pg_sleep(60)' >/dev/null 2>&1 &
+          for _ in $(seq 50); do
+            [ "$(ask postgres "SELECT count(*) $HELD")" = 0 ] || break
+            sleep 0.2
+          done
+          if OUTPUT=$(make db-reset 2>&1); then
+            echo "::error::make db-reset passed while a session held Finances_Test open (issue #133)."
+            exit 1
+          fi
+          echo "$OUTPUT"
+          grep -q "couldn't be dropped, so nothing was changed" <<<"$OUTPUT"
+          expect "a refused reset keeps the added row" Finances_Test "SELECT $ADDED"
+          ask postgres "SELECT pg_terminate_backend(pid) $HELD" >/dev/null
+          wait || true
+
+          # 2. With nothing connected, it's rebuilt, and only it.
+          make db-reset
+          expect "the added row is gone" Finances_Test "SELECT NOT $ADDED"
+          expect "the seeded accounts are back, each with balances" Finances_Test \
+            "SELECT count(*) > 0 AND bool_and(account_id IN (SELECT account_id FROM account_balance_history)) FROM accounts"
+          expect "finance_importer has its grant" Finances_Test \
+            "SELECT has_table_privilege('finance_importer', 'transactions', 'INSERT')"
+          expect "Finances is untouched" Finances "SELECT to_regclass('reset_gate') IS NOT NULL"
+
   # Issue #131. Builds the production image on every PR — previously it was only
   # built on a `v*` tag by release.yml, so a broken Dockerfile reached master
   # undetected — and scans it for known vulnerabilities. Runs as its own job so
