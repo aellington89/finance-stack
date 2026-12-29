@@ -146,6 +146,7 @@ Short names for the everyday development commands. Run them from the repository'
 | `make down` | The check below, then `docker compose down`, which keeps the data volumes |
 | `make test` | `npm test` in `app/`. The integration tests need the stack running and `app/.env.local` ([Testing](docs/testing.md)). |
 | `make lint` | `npm run lint` in `app/` |
+| `make db-reset` | Rebuilds the test database, `Finances_Test`, with fresh dates and this checkout's migrations. It touches no other database ([what it checks first](docs/database.md#refreshing-finances_test-dates-age-out)). |
 | `make logs-importer` | `docker compose logs -f importer` |
 
 An [installed release](#deploying-to-a-server) uses the same Compose project name as a checkout, so starting or stopping one on the same machine would replace or stop the other. `make up` and `make down` refuse, name the other folder, and change nothing when any of the stack's containers, running or stopped, was started from another folder. Another worktree of this repository counts as one. If that folder is gone, such as a removed worktree, run `docker compose -p finance-stack down` from a folder that has no Compose file: it removes the containers and keeps the data volumes.

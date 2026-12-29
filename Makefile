@@ -4,7 +4,7 @@
 # Keep to what GNU make 3.81 understands: it's the one macOS ships.
 
 .DEFAULT_GOAL := help
-.PHONY: help up down test lint logs-importer
+.PHONY: help up down test lint db-reset logs-importer
 
 help: ## List the targets
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "  make %-14s %s\n", $$1, $$2 }' Makefile
@@ -21,6 +21,9 @@ test: ## Run the app's tests
 
 lint: ## Lint the app
 	cd app && npm run lint
+
+db-reset: ## Rebuild the Finances_Test database, with fresh dates
+	cd app && node scripts/reset-test-db.mjs
 
 logs-importer: ## Follow the importer's log
 	docker compose logs -f importer

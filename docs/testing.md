@@ -10,7 +10,7 @@ CI verifies the least-privilege service roles (Issue #130) on every PR via [`scr
 docker compose run --rm --entrypoint bash migrate /scripts/verify-db-roles.sh Finances
 ```
 
-**The integration suite still connects as `postgres`, and should stay that way.** Two of its behaviors are ones `finance_app` is deliberately not allowed: [`vitest-setup.ts`](../app/tests/integration/vitest-setup.ts) calls `setval()` on the lookup sequences (needs `UPDATE` on the sequence; the role has only `USAGE`), and [`auth/verify-credentials.test.ts`](../app/tests/integration/auth/verify-credentials.test.ts) inserts into `users` (read-only to the app role). Pointing the suite at `finance_app` would fail for exactly the reasons the grants exist — role coverage belongs in the gate above, not in the suite.
+**The integration suite still connects as `postgres`, and should stay that way.** It does things `finance_app` is deliberately not allowed to, such as these: [`vitest-setup.ts`](../app/tests/integration/vitest-setup.ts) calls `setval()` on the lookup sequences (needs `UPDATE` on the sequence; the role has only `USAGE`), [`auth/verify-credentials.test.ts`](../app/tests/integration/auth/verify-credentials.test.ts) inserts into `users` (read-only to the app role), [`account-cleanup.ts`](../app/tests/integration/account-cleanup.ts) deletes from `audit_log` (read-only to it too), and [`app/tests/integration/scripts/reset-test-db.test.ts`](../app/tests/integration/scripts/reset-test-db.test.ts) creates and drops a role, and passes the suite's login to `make db-reset`'s script, which refuses one that isn't a superuser. Pointing the suite at `finance_app` would fail for exactly the reasons the grants exist — role coverage belongs in the gate above, not in the suite.
 
 ## Static lookup tables in integration tests
 
@@ -92,6 +92,23 @@ npm run test:integration
 # Generate coverage report
 npm run test:coverage
 ```
+
+### Rows other runs leave behind
+
+`Finances_Test` keeps what earlier runs, and a walk-through on `npm run dev:verify`, wrote to it, so an integration test can't assume that it holds only the seeds. [`make db-reset`](database.md#refreshing-finances_test-dates-age-out) puts them back.
+
+- **A test that reads `audit_log`** takes a `maxAuditId()` watermark before the action, and reads only the rows above it ([`audit-watermark.ts`](../app/tests/integration/audit-watermark.ts), PR #486). `row_pk` alone matches stale rows once ids are reused.
+- **A suite for a table nothing seeds** empties it in `beforeEach`, before any watermark ([`actions/budget.test.ts`](../app/tests/integration/actions/budget.test.ts), Issue #571).
+- **A test that sums the whole database** also deletes the rows a killed run left (`clearLeftovers()` in [`queries/budgets.test.ts`](../app/tests/integration/queries/budgets.test.ts), PR #573).
+- **A test that compares whole tables** needs `next dev` stopped, or started with `RECURRING_SCHEDULER=off`, and no Playwright run at the same time.
+- **A test that creates accounts** deletes them through `deleteTestAccounts(ids)`, as [Running tests](#running-tests) says.
+
+### Tests that run a script
+
+The tests of the pre-commit hook, the `Makefile` and its owner check, and `make db-reset` run the real script with stub programs first on `PATH`, so none can reach a real stack or a real drop (Issue #133).
+
+- **Keep the developer's own settings out.** A script run from the real checkout reads `app/.env.local`, and CI has no such file to show it. Set each variable the script reads from there to `""`, rather than deleting it: dotenv fills in a missing one, and leaves an empty one alone ([`run-reset.ts`](../app/tests/support/run-reset.ts), PR #703). A test that runs `git` drops the `GIT_*` variables and the global config ([`pre-commit.test.ts`](../app/tests/unit/scripts/pre-commit.test.ts)).
+- **Run the real programs too.** A stub does only what its author believes the program does. With two of the reset's seed files swapped, every test still passed: only [`ci.yml`](../.github/workflows/ci.yml)'s "Test database reset gate", which runs the real command, fails. For a program CI doesn't have, such as gitleaks for the hook, try it by hand and say so in the pull request.
 
 ### The jsdom project
 

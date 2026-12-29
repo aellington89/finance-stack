@@ -60,6 +60,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       last part opened at 402. A fix to a form's fields counts, for each form and mode, a test
       that changes every field and asserts the whole posted form, at about 35 lines, not only the
       fields it fixes: #614 planned 210 lines and shipped 528, 58 of them app code (PR #622).
+      A script that calls other programs runs two to three lines of test per line of code, for the
+      stub programs and a case for each input it lets through as well as each it refuses. The
+      script itself grows as the real programs turn out to differ: #133 planned three at 65, 25
+      and 75 lines and shipped 112, 45 and 131, so its parts, planned at 360, 170 and 250,
+      shipped 563, 362 and 524.
       A read with integration tests runs two to three lines of test per line of code. List its
       cases by the function or component each one calls, not by criterion, since a read has cases
       no criterion names, such as no end date: #598's spec listed them by criterion and planned
@@ -117,7 +122,16 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       may have been copied: #657's spec named the one in `range-colors.ts`, and the dashboard page
       had the same sentence (PR #659). The app's own hints state rules too: #598's list
       missed the **Reporting role** hint in `entity-dialog.tsx` and the guide's step about it, which
-      both say what a role feeds (PR #651).
+      both say what a role feeds (PR #651). Steps a change replaces are found by what they do, not
+      by the section that holds them: #133's list had docs/database.md's steps for rebuilding
+      `Finances_Test`, and missed an older version of them in the seed's own header (PR #703).
+- [ ] A spec that relies on what another program does (its oldest version that works, an option,
+      what it records) says that this was tried on the real program, at the oldest version and in
+      each setup the docs support. That the option exists isn't evidence. #133's spec chose
+      gitleaks 8.19.0 because `gitleaks git --help` worked there, but 8.19.0 crashes on every run,
+      and 8.19.1 to 8.19.3 scan the history instead and pass a staged secret (PR #701). Its owner
+      check compared folders as Linux's `docker` records them, and the Windows one, which
+      CONTRIBUTING.md covers, records `\\wsl.localhost\…` (PR #702).
 - [ ] A criterion that something is visible says where: inside its card and on screen, at each width
       from a phone to a desktop. #525's asked only for opacity 1, and its plan changed only that.
       At opacity 1, 15 category rows' buttons were still outside their card from 360px to 820px, and
@@ -203,7 +217,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   tested only with a credit, passed all 99 at `> 1` (`balance-transfer-payoff.test.ts`, PR #665).
   Give a fixture values just past the limit from the start: every month over its cap in #560's
   summary cases was over by $100, so a limit of `>= 100` passed them all, with this rule already
-  written here (PR #676).
+  written here (PR #676). A minimum is also tested at the minimum itself, and well past it. The
+  hook's tests refused gitleaks 8.18.4 and 8.19.3 and accepted 8.30.1, so all 33 passed with 8.20.0,
+  the minimum, refused, and with every 9.x refused (`pre-commit.test.ts`, PR #701).
 - A fixture's rows differ in whatever the code chooses by. Both categories in #560's had the same
   months, so a version that looked for the chosen one only in the latest month, and one that dropped
   the gap before its first month, passed all 52 tests (`budget-chart-view.test.ts`, PR #675).

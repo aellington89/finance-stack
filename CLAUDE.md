@@ -11,6 +11,8 @@ with the shared dev process (Dev process, below).
   optional services. It and `make down` refuse when another folder started the stack, such as an
   installed release. Without `make`, run `scripts/check-compose-owner.sh` before
   `docker compose up -d --build` or `down`. `make` lists the other targets.
+- `make db-reset`: rebuilds `Finances_Test`, and only it, without its users or what tests wrote. Stop
+  `next dev` first: an idle one has no connection to refuse the drop.
 - In `app/`: `npm run dev`, `npm run dev:verify` (port 3003, beside the stack), `npm run lint`,
   `npm run typecheck`, `npm test` (Vitest), and `npm run test:e2e` (Playwright); the gates
   `npm run check:changelog`, `npm run check:docs`, `npm run check:seed-references`, and
@@ -30,22 +32,25 @@ with the shared dev process (Dev process, below).
 
 ## Conventions
 
-- A shell check that reads an `.env` or `.env.example` value reads it as Compose does, through
-  `env_file_read` in `deploy/deploy.sh`: load its functions, don't copy them (#260, #485).
-- `deploy.sh` runs on the host's awk, as old as mawk 1.3.3, which has no `[[:space:]]`-style classes:
-  spell the characters out (`env_file_read_line`). Check by eye: the test's awks take them (PR #507).
+- A shell check reads an `.env` or `.env.example` value as Compose does, through `env_file_read` in
+  `deploy/deploy.sh`: load its functions, don't copy them (#485). That script runs on awks as old as
+  mawk 1.3.3: spell out `[[:space:]]`-style classes, which the test's awks take (PR #507).
 - A Dockerfile layer that takes a fixed package over the base asserts the version with `>` or `=`,
   never `<`: `apk version -t` prints nothing for what it can't read (`app/Dockerfile`, PR #520).
 - Run `shellcheck` on a changed script before pushing (the `koalaman/shellcheck:stable` image
   works): the verify command doesn't, and CI covers only `backup-smoke.yml`'s list.
+- A script that drops or replaces something first checks everything the rebuild needs, with the
+  login and server the rebuild uses: `docker exec` asks for no password, so a drop works where the
+  migrations then fail. It prints `error.message`, never the error: Node's for a bad URL carries the
+  password (`reset-test-db.mjs`, #133).
 - Every balance rebuild runs the definer function `rebuild_account_balance()` (ADR 0010: a
   change to it changes the importer's privileges). Several accounts go through
   `rebuildAccountBalances`, in ascending id order, or a hand-rolled loop can deadlock (#463).
 - A read of `account_balance_history` for open accounts filters on `closed_date`, end date or not:
   saving one rebuilds no balances, so rows can run past it (`getDebtPositions()`; not all do, #643).
-- Interest and weighted rates are summed in whole cents and thousandths of a percent, then rounded
-  once, and a worked-out rate is shown through `Intl.NumberFormat`: a float product or `toFixed(2)`
-  can round an exact half down (`summarizeDebtCost()` and `formatAprRate()`, PR #640, PR #647).
+- Interest and weighted rates are summed in whole cents and thousandths of a percent, rounded once,
+  and shown through `Intl.NumberFormat`: a float or `toFixed(2)` can round an exact half down
+  (`summarizeDebtCost()`, `formatAprRate()`, PR #640).
 - A guard against deleting a parent with `ON DELETE CASCADE` children runs in the delete's
   transaction, after `FOR UPDATE` on the parent. Saving or deleting a child locks the parent `FOR
   NO KEY UPDATE` (`FOR UPDATE` blocks every other child's FK write), or an edit that waits on a
@@ -63,15 +68,14 @@ with the shared dev process (Dev process, below).
 - An edit form for a row a background job also writes posts the value it loaded, so a form left
   open isn't read as an edit (`loadedNextRunDate` in `app/lib/actions/recurring-transaction.ts`).
 - Every field in a form with an `action` is state: React resets uncontrolled ones when the action
-  ends, refused or not, and the next save posts the old value. A text field the server renders
-  takes `useTextInput()`, since React never hears of text typed before it hydrates, and carries the
-  `name` itself, since a hidden copy posts empty before then (#625). The form's first render reads
-  no browser date or time zone: a mismatch rebuilds it and loses that text (#662). A native
-  `<select>` or checkbox can show its reset value even as state (`account-form.tsx`, #614, #623).
+  ends, and the next save posts the old value. A text field the server renders takes
+  `useTextInput()`, which catches text typed before it hydrates, and carries the `name` itself: a
+  hidden copy posts empty before then (#625). The form's first render reads no browser date or time
+  zone: a mismatch rebuilds it and loses that text (#662). A native `<select>` or checkbox can show
+  its reset value even as state (`account-form.tsx`, #614, #623).
 - A typed dollar amount is read only by `readAmount()`, and what it can't read in full posts as
-  typed, for the action to refuse: stripping characters or `parseFloat` saves another number (`10k`
-  as 10.00, #624). Where empty means "not set", a typo posted as empty clears the value:
-  `type="number"` reads it as `""`, and stripping empties a stray `$` (`postedLimit`, PR #621).
+  typed, for the action to refuse: `parseFloat` saves `10k` as 10.00 (#624). Where empty means "not
+  set", a typo must not post as empty, as from `type="number"` (`postedLimit`, PR #621).
 - Whether the user typed in a field is its own state, set from `onInput`: comparing with the prefill
   misses a value typed back, and pasting the same text fires no `onChange` (`markTyped`, PR #628).
 - Account pickers list open accounts only, but an edit form keeps the row's own closed account, or
@@ -92,33 +96,25 @@ with the shared dev process (Dev process, below).
 - A dialog reads what its save depends on (create or update, the month) when it opens: a refusal's
   revalidation can turn the month in its live props (`saveTarget` in `budget-total-card.tsx`, #572).
 - A `next/link` styled as a button is a client component calling `cn(buttonVariants(…))`: a server
-  component can't call `button.tsx`, `<Button render={<Link/>}>` is `role="button"`, a `<Button>` in
-  a `<Link>` is two Tab stops, and bare `buttonVariants()` loses its light-theme outline (PR #566).
+  component can't call it, `<Button render={<Link/>}>` is `role="button"`, a `<Button>` in a `<Link>` is
+  two Tab stops, and bare `buttonVariants()` loses its light-theme outline (PR #566).
 - A control that changes the search params builds the address on `useLatestAddress()`'s `latest`, in
   the page's `LatestAddressProvider`, and loads it with `go()` (a link, from `onNavigate`):
   `useSearchParams()` alone drops another control's change that's loading (`latest-address.tsx`, PR
   #681; not all do, #683). `scroll: false` keeps a phone from jumping to the top.
-- Recharts hides a bar's label while it animates, which it does again for each new `data` array, so
-  for each server render: keep the old array while its values are equal. A line in the plot goes in
-  a `ZIndexLayer` above the tooltip's highlight. A minimum height with an aspect ratio is also a
-  minimum width: wrap it in `w-0 min-w-full` (`budget-history-chart.tsx`, #560).
+- Recharts hides a bar's label while it animates, again for each new `data` array: keep the old one
+  while its values are equal. A line in the plot goes in a `ZIndexLayer` above the tooltip's highlight.
+  An aspect ratio with a minimum height needs `w-0 min-w-full` (`budget-history-chart.tsx`, #560).
 - A `<ul>` gets `role="list"`, or VoiceOver in Safari drops the list (`budget-progress-card.tsx`).
-- Text newly made `truncate` gets `px-0.5`, or `overflow: hidden` clips an antialiased pixel off
-  its first or last letter, which only a pixel comparison shows (`GaugeBadge`'s title, PR #558).
 - A page's columns follow the room it has (`@container`, `@3xl:`), not the window: an open sidebar
   takes 16rem. A row wraps, or `truncate` can cut its name to nothing (`accounts-by-category.tsx`).
 - A theme token in an SVG attribute is `var(--token)`: `hsl(var(--token))` draws black or nothing
   (#556). A new color token gets a contrast test in both themes (`utilization-bands.test.ts`).
-- An integration test that reads `audit_log` filters on a `maxAuditId()` watermark taken before
-  the action; `row_pk` alone matches stale rows once ids are reused (`audit-watermark.ts`, PR #486).
+- Before adding a test, read docs/testing.md: "Rows other runs leave behind" for one that reads
+  `audit_log`, sums or compares tables, or creates accounts, and "Tests that run a script" for one
+  that runs a script, which mustn't read the developer's own settings.
 - A transaction read that needs no joined name reads `transactions`, not `v_transactions_full`,
-  through the one `buildWhereClause(filters, source)`. It matches the view only while every inner
-  join there follows a `NOT NULL` foreign key (`queries/transactions.test.ts` checks, Issue #146).
-- `Finances_Test` keeps what a `dev:verify` walk-through writes. A suite for a table nothing seeds
-  empties it in `beforeEach`, before any `maxAuditId()` watermark (`actions/budget.test.ts`, #571).
-  One that sums the whole database also deletes a killed run's rows (`clearLeftovers()`, PR #573).
-  One that compares whole tables needs `next dev` stopped, or `RECURRING_SCHEDULER=off`, and no
-  Playwright run. One that creates accounts deletes them with `deleteTestAccounts()` (#539).
+  through the one `buildWhereClause(filters, source)` (`queries/transactions.test.ts`, #146).
 - Browsers don't scope cookies by port: signing in to `dev:verify` on 3003 signs that browser out of
   3001. Check in a private window or Playwright, never the user's own browser (#501), and at
   `localhost`: `127.0.0.1` never hydrates. A full-page screenshot fakes `width(0)` warnings (#128).
@@ -135,10 +131,9 @@ with the shared dev process (Dev process, below).
 
 @~/.claude/dev_process/CONVENTIONS.md
 
-This project follows the shared development process in `~/.claude/dev_process` (from
-`aellington89/dev_process`; the version of its synced files is in `.dev-process.json`). Its
-additions, and where it differs from the shared process, are in `docs/PROCESS.md`. The skills
-read these facts:
+This project follows the shared process in `~/.claude/dev_process` (`aellington89/dev_process`, at
+the version in `.dev-process.json`), with the additions and differences in `docs/PROCESS.md`. The
+skills read these facts:
 
 | Fact              | Value                                                                                                                                                                                                                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

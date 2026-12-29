@@ -9,8 +9,8 @@
 -- Sign convention on transactions: negative = outflow, positive = inflow.
 --
 -- Idempotent: uses ON CONFLICT DO NOTHING so re-running leaves existing
--- rows intact. For a full refresh, DROP and recreate Finances_Test, then
--- run schema.sql + the three seed files in order.
+-- rows intact. For a full refresh, run `make db-reset` (docs/database.md,
+-- "Refreshing Finances_Test (dates age out)").
 -- ==============================================
 
 -- --------------------------------------------
