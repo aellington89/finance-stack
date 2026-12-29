@@ -112,6 +112,7 @@ finance-stack/
 │   │   ├── docs-lint.mjs                  # The lint itself, a verbatim copy of dev_process's lib/docs-lint.mjs (docs/PROCESS.md, "Upgrades")
 │   │   ├── check-seed-references.ts       # CI gate: SEED_REFERENCES (id, name) must match shared-lookups.sql (#155), which must stay additive (#187)
 │   │   ├── create-user.ts                 # First-user CLI / password reset (npm run auth:create-user -- <username>)
+│   │   ├── reset-test-db.mjs              # `make db-reset`: rebuilds Finances_Test, once it has checked the URL, the login and the server (#133)
 │   │   └── seed-reference-check.ts        # Pure parse + diff helpers backing the gate (unit-tested)
 │   ├── hooks/
 │   │   ├── use-mobile.ts                 # Mobile breakpoint detection hook (used by sidebar)
@@ -294,7 +295,7 @@ finance-stack/
 │   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction, balance-transfer, budget, budget-month, budget-chart, liability-terms)
 │   │   │   ├── actions/                  #   Action utility tests (buildFieldErrors)
 │   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields)
-│   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff, the pre-commit hook run by real commits, the Makefile and its owner check, the shell scripts' line endings)
+│   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff, the pre-commit hook run by real commits, the Makefile and its owner check, what `make db-reset` refuses, the shell scripts' line endings)
 │   │   │   ├── next-config-headers.test.ts  #   Security-header + CSP contract — the CI gate for #182
 │   │   │   └── lib/                      #   Library utility tests
 │   │   │       ├── utils.test.ts         #     cn() class-merge helper
@@ -308,6 +309,7 @@ finance-stack/
 │   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing, balance transfer payoff, debt cost)
 │   │   ├── jsdom/                        # The jsdom project's setup file, and helpers that type before hydration (#296, #614, #625)
 │   │   ├── support/                      # Helpers shared across test files
+│   │   │   ├── run-reset.ts              #   Runs `make db-reset`'s script with stub docker and npm, so no test can reach a real drop (#133)
 │   │   │   ├── assert-test-database.ts   #   The "never run this against Finances" guard, for the integration suite and e2e/ (#141)
 │   │   │   └── color-contrast.ts         #   Theme tokens read from globals.css and their WCAG contrast ratio, for the unit tests (#362, #657, #560)
 │   │   └── integration/                  # Integration tests (requires Finances_Test DB)
@@ -316,6 +318,7 @@ finance-stack/
 │   │       ├── actions/                  #   Server action tests (account, transaction, auth gating, rate limiting, audit trail, failure logging, validation contract)
 │   │       ├── auth/                     #   Credential verification and sign-in rate limiting against the real users table
 │   │       ├── api/                      #   API route tests (health drift check)
+│   │       ├── scripts/                  #   What `make db-reset` checks on the server before it drops anything, and what it then runs (#133)
 │   │       ├── recurring/                #   The recurring-transaction materializer against Postgres: exactly-once, backfill, ends, closed accounts, date parity, the link pair's constraints (#135)
 │   │       └── queries/                  #   Query function tests (accounting, grouping matrix, rebuild-balance, its lock and its database function, drilldowns, the recurring-transactions list)
 │   ├── e2e/                              # Playwright end-to-end suite (#141)

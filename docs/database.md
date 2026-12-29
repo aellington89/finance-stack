@@ -728,15 +728,20 @@ Use **`finance_bi`**, with `FINANCE_BI_DB_PASSWORD`. It is the one role for this
 
 ### Refreshing Finances_Test (dates age out)
 
-The mock transaction dates are evaluated once, at seed time. If they drift out of the "past 12 months" window, drop and re-seed the test database:
+The mock transaction dates are evaluated once, at seed time. If they drift out of the "past 12 months" window, rebuild the test database from the repository's root, with the stack running and `npm install` done in `app/`:
 
 ```bash
-# 1. Drop and recreate Finances_Test
-docker exec postgres psql -U postgres -c 'DROP DATABASE IF EXISTS "Finances_Test";'
-docker exec postgres psql -U postgres -c 'CREATE DATABASE "Finances_Test";'
-
-# 2. Re-run the migrate service (applies migrations + reseeds Finances_Test)
-docker compose run --rm migrate
+make db-reset      # or, without make: cd app && node scripts/reset-test-db.mjs
 ```
+
+It drops `Finances_Test`, with anything the tests or `npm run dev:verify` wrote to it, then applies this checkout's migrations, grants, and seeds. It never touches the containers or another database, so it also works beside an [installed release](deployment.md), and from a branch whose migrations haven't merged.
+
+It reads `DATABASE_URL` from the environment, or else from `app/.env.local`, and drops nothing unless that URL:
+
+- names `Finances_Test`, exactly;
+- signs in, as a superuser, since the migrations need one;
+- reaches the same server as the `postgres` container. Set `POSTGRES_CONTAINER` if yours has another name.
+
+If something is still connected to `Finances_Test`, such as a dev server or a `psql` session, PostgreSQL waits five seconds and then refuses the drop, and the database is left as it was. If a later step fails, such as a migration, `Finances_Test` is left partly built. The message says where the error is: fix it, then run `make db-reset` again.
 
 For schema changes, see [Making schema changes](schema-changes.md) — never edit the database by hand.

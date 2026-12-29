@@ -211,6 +211,17 @@ Three steps after it check the role setup itself:
 **Fix:** correct the file the error names. See
 [Rotating a role password](docs/database.md#rotating-a-role-password).
 
+### Test database reset gate
+
+Fails if `make db-reset` doesn't bring `Finances_Test` back with its seeded
+accounts, their balances and the importer's grant, if a table added to `Finances`
+doesn't survive it, or if it drops `Finances_Test` while another session has it
+open. It runs last in the `ci` job, after the tests, because it replaces their
+database.
+
+**Fix:** correct `app/scripts/reset-test-db.mjs`, then run `make db-reset`. See
+[Refreshing Finances_Test](docs/database.md#refreshing-finances_test-dates-age-out).
+
 ### Changelog gate
 
 Fails if `app/package.json` version doesn't equal the newest released version
