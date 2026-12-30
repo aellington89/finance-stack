@@ -7,6 +7,7 @@ import { ensureTodayBalances, rebuildAccountBalance } from "@/lib/queries/rebuil
 const today = new Date().toISOString().slice(0, 10);
 const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
 
 // Track account IDs created during tests so we can clean them up
@@ -249,6 +250,53 @@ describe("ensureTodayBalances", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].dailyBalance).toBe("0.00");
     expect(rows[0].cumulativeBalance).toBe("0.00");
+  });
+
+  // Issue #641: an account is open until its closed date, not until one is saved.
+  describe("with a closed date", () => {
+    async function historyAfterCarryForward(closedDate: string, lastBalance?: string) {
+      const [{ accountId }] = await db
+        .insert(accounts)
+        .values({ accountName: `Closing ${closedDate} Test`, accountTypeId: 1, closedDate })
+        .returning({ accountId: accounts.accountId });
+      createdAccountIds.push(accountId);
+      if (lastBalance) {
+        await db.insert(accountBalanceHistory).values({
+          accountId,
+          balanceDate: threeDaysAgo,
+          dailyBalance: "25.00",
+          cumulativeBalance: lastBalance,
+        });
+      }
+
+      await ensureTodayBalances();
+
+      const rows = await db
+        .select()
+        .from(accountBalanceHistory)
+        .where(eq(accountBalanceHistory.accountId, accountId))
+        .orderBy(asc(accountBalanceHistory.balanceDate));
+      return rows.map((r) => [r.balanceDate, r.dailyBalance, r.cumulativeBalance]);
+    }
+
+    it("carries an account that closes tomorrow forward through today", async () => {
+      expect(await historyAfterCarryForward(tomorrow, "750.00")).toEqual([
+        [threeDaysAgo, "25.00", "750.00"],
+        [twoDaysAgo, "0.00", "750.00"],
+        [yesterday, "0.00", "750.00"],
+        [today, "0.00", "750.00"],
+      ]);
+    });
+
+    it("gives an account that closes tomorrow its first row", async () => {
+      expect(await historyAfterCarryForward(tomorrow)).toEqual([[today, "0.00", "0.00"]]);
+    });
+
+    it("adds nothing to an account that closed today, even with a gap", async () => {
+      expect(await historyAfterCarryForward(today, "750.00")).toEqual([
+        [threeDaysAgo, "25.00", "750.00"],
+      ]);
+    });
   });
 });
 

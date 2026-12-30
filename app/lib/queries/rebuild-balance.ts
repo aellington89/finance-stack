@@ -218,7 +218,7 @@ export const ensureTodayBalances = cache(async (): Promise<void> => {
       ORDER BY balance_date DESC
       LIMIT 1
     ) abh ON true
-    WHERE a.closed_date IS NULL
+    WHERE (a.closed_date IS NULL OR a.closed_date > CURRENT_DATE)
     ON CONFLICT (account_id, balance_date) DO NOTHING
   `);
 });
