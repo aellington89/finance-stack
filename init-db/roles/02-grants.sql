@@ -23,7 +23,7 @@
 --   finance_importer  SELECT+INSERT on transactions and on import_log, SELECT
 --                     on the three lookup tables it resolves FKs against, and
 --                     EXECUTE on rebuild_account_balance(integer).
---   finance_bi        SELECT on the twelve core base tables and the four views.
+--   finance_bi        SELECT on the twelve core base tables and the six views.
 --                     Nothing on users or audit_log — that exclusion is the
 --                     whole point of the role existing (#249).
 --
@@ -165,7 +165,8 @@ GRANT EXECUTE ON FUNCTION rebuild_account_balance(integer) TO finance_importer;
 -- The one role Metabase authenticates as against Finances. A stricter
 -- views-only role (finance_metabase) existed until #250 and was never pointed
 -- at: it could not serve questions built directly on `transactions` or
--- `account_balance_history`, and the latter has no view over it at all (#249).
+-- `account_balance_history`, and no view gave the latter's daily rows until
+-- v_account_balances_daily (#249, #711).
 --
 -- The alternative on the table was to reuse finance_app, which already holds
 -- SELECT on everything. That is what this role exists to avoid: finance_app can
@@ -186,7 +187,7 @@ GRANT SELECT ON accounts, account_types, account_type_categories, transactions,
     account_terms
     TO finance_bi;
 GRANT SELECT ON v_transactions_full, v_account_balances_current, v_daily_totals,
-    v_audit_log
+    v_audit_log, v_account_balances_daily, v_net_worth_daily
     TO finance_bi;
 
 COMMIT;
