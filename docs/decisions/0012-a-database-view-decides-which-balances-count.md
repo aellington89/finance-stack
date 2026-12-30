@@ -18,8 +18,9 @@ planned. SQL can only use a rule that lives in the database. The options were co
 Each part of a financial figure has one place:
 
 1. **Database views** decide which accounts count on which day, and give their balances.
-   `v_account_balances_daily` has a row per account for each day it was open, carried forward to
-   today, with its liquidity class and the flags `is_asset`, `is_liability` and `in_net_worth`.
+   `v_account_balances_daily` has a row per account for each day it counts, from its first stored
+   balance and carried forward to today, with its liquidity class and the flags `is_asset`,
+   `is_liability` and `in_net_worth`.
    `v_net_worth_daily` adds it up by day. Both are in migration
    [`0016`](../../app/drizzle/migrations/0016_add_daily_balance_views.sql).
 2. **Queries** (`app/lib/queries/`) read rows, add up transactions, and find the budget or rate in

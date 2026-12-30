@@ -30,7 +30,7 @@ Covers the schema, views, balance-history table, first-launch initialization, th
 | `v_account_balances_current` | Current balance per account with full classification hierarchy (type, category) |
 | `v_daily_totals` | Daily transaction totals grouped by transaction type (for income/expense line charts) |
 | `v_audit_log` | The audit trail, flattened for reading. The only audit object the BI role can reach |
-| `v_account_balances_daily` | Each account's balance on each day it counts, with its type, category, liquidity class, and what it counts toward |
+| `v_account_balances_daily` | Each account's balance on each day it counts, from its first stored balance, with its type, category, liquidity class, and what it counts toward |
 | `v_net_worth_daily` | Total assets, total liabilities and net worth for each day |
 
 ### Daily balances
@@ -40,11 +40,12 @@ Decision record: [0012](decisions/0012-a-database-view-decides-which-balances-co
 `v_account_balances_daily` holds the rule for which accounts count toward a balance total (Issue #711), so SQL written by hand can use it:
 
 - **An account counts from its opened date through the day before its closed date.** Rows that `account_balance_history` still holds outside those dates are left out, so a closed date, or a later opened date, takes effect as soon as it's saved. The views choose the days and never correct a balance, so after a change to either date the balances can still be wrong, or days missing, until the account is rebuilt (Issue #643). The [full rebuild](#balance-history) repairs every account.
+- **Rows start at the account's first stored balance,** normally on the date of its first transaction, even when its opened date is earlier. A rebuild doesn't add the days before the first transaction. Totals are unaffected, but an average over an account's rows, or a count of them, leaves those days out.
 - **A day after the last stored row, up to today, has that row's balance.** An account with no stored row has no rows here.
 - **`is_asset`** is categories 1 to 4, **`is_liability`** is categories 5 and 6, and **`in_net_worth`** is every category except Restricted Asset. A category a user adds counts in net worth and in neither total.
 - **`liquidity_class`** is the account's own, or else its type's.
 
-`v_net_worth_daily` adds those rows up by day. A day on which no account counts has no row.
+`v_net_worth_daily` adds those rows up by day. A day on which no account has a row there has none here.
 
 ## Balance history
 

@@ -522,8 +522,10 @@ export const vAuditLog = pgView("v_audit_log", {	auditId: bigint("audit_id", { m
 
 // Which accounts count toward a balance total on which day, and what they add
 // up to (Issue #711, ADR 0012). An account counts from its opened_date through
-// the day before its closed_date, whatever rows are stored. The category ids
-// are reference-ids.ts's, and daily-balance-views.test.ts fails if they part.
+// the day before its closed_date, and stored rows outside those dates are left
+// out. Its rows start at its first stored balance, which can be later than its
+// opened_date. The category ids are reference-ids.ts's, and
+// daily-balance-views.test.ts fails if they part.
 //
 // The series counts integers: a series of dates is one of timestamptz, which
 // depends on the session's time zone. LEAST skips a NULL closed_date, and stops
