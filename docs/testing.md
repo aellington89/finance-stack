@@ -74,6 +74,8 @@ the one teardown rule that will bite you.
 
 **An integration test that depends on today** reads it from the database's `CURRENT_DATE`, as the action does, and works out its other dates from that. A run that crosses midnight UTC between that read and the action's own can still see two days, so where that would change the result, the test takes `{ retry: 1 }`, which runs it again with fresh dates (`CROSSES_MIDNIGHT` in [`liability-terms.test.ts`](../app/tests/integration/actions/liability-terms.test.ts), PR #612). Use `retry` for nothing else: it would hide a real race.
 
+**A case added to an older file** follows both rules, whatever the rest of the file does. Some files still delete their accounts by hand, or take today from Node's clock, so switch the whole file first rather than copy it or keep two sets of dates ([`rebuild-balance.test.ts`](../app/tests/integration/queries/rebuild-balance.test.ts), PR #717).
+
 ```bash
 cd app
 
@@ -544,9 +546,12 @@ about a browser that no unit or integration test can see:
 
 - [`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts): the nonce-based CSP, as a browser
   applies it (below).
-- [`e2e/today-balances.spec.ts`](../app/e2e/today-balances.spec.ts): today's
-  carry-forward reaches a page reached by soft navigation, which only the App
-  Router's client-side state decides ([#408](https://github.com/aellington89/finance-stack/issues/408)).
+- [`e2e/today-balances.spec.ts`](../app/e2e/today-balances.spec.ts): a tab
+  click to Liabilities or to Dashboard → Accounts lists an account added since the
+  dashboard loaded. Whether the layout that would give it its first balance renders
+  is decided only by the App Router's client-side state
+  ([#408](https://github.com/aellington89/finance-stack/issues/408),
+  [#711](https://github.com/aellington89/finance-stack/issues/711)).
 - [`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts): a collapsed
   sidebar survives a reload (below).
 - [`e2e/chart-tab-order.spec.ts`](../app/e2e/chart-tab-order.spec.ts): Tab
