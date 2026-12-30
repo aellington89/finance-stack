@@ -4,6 +4,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import {
   sumAmountByType,
   balanceAtDate,
+  balanceOn,
   valueList,
   promoActiveOn,
 } from "@/lib/queries/_aggregates";
@@ -63,6 +64,24 @@ describe("balanceAtDate", () => {
     );
     expect(text).toBe(
       'COALESCE(SUM(CASE WHEN abh.balance_date = CURRENT_DATE::date THEN abh.cumulative_balance ELSE 0 END), 0) AS "end_balance"'
+    );
+    expect(params).toEqual([]);
+  });
+});
+
+describe("balanceOn", () => {
+  it("sums the view's balances for a string date, and gives 0 when there are none", () => {
+    const { sql: text, params } = render(balanceOn("2024-01-01", "start_balance"));
+    expect(text).toBe(
+      'COALESCE(SUM(b.balance) FILTER (WHERE b.balance_date = ($1)::date), 0) AS "start_balance"'
+    );
+    expect(params).toEqual(["2024-01-01"]);
+  });
+
+  it("casts the whole of a SQL date expression, not its last term", () => {
+    const { sql: text, params } = render(balanceOn(sql`CURRENT_DATE - 1`, "end_balance"));
+    expect(text).toBe(
+      'COALESCE(SUM(b.balance) FILTER (WHERE b.balance_date = (CURRENT_DATE - 1)::date), 0) AS "end_balance"'
     );
     expect(params).toEqual([]);
   });

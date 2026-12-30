@@ -1,7 +1,6 @@
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
-import { RESTRICTED_ASSET_CATEGORY } from "@/lib/constants/reference-ids";
-import { balanceAtDate } from "@/lib/queries/_aggregates";
+import { balanceOn } from "@/lib/queries/_aggregates";
 import {
   buildNetWorthDrivers,
   type NetWorthDriverRow,
@@ -79,19 +78,15 @@ export async function getNetWorthWaterfall(
 
   const result = await db.execute(sql`
     SELECT
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      ${balanceAtDate(dateFrom, "start_balance")},
-      ${balanceAtDate(endDate, "end_balance")}
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
-    WHERE atc.account_type_category_id != ${RESTRICTED_ASSET_CATEGORY.id}
-      AND abh.balance_date IN (${dateFrom}::date, ${endDate}::date)
-    GROUP BY atc.account_type_category_id, atc.account_type_category
-    ORDER BY atc.account_type_category_id
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      ${balanceOn(dateFrom, "start_balance")},
+      ${balanceOn(endDate, "end_balance")}
+    FROM v_account_balances_daily b
+    WHERE b.in_net_worth
+      AND b.balance_date IN (${dateFrom}::date, ${endDate}::date)
+    GROUP BY b.account_type_category_id, b.account_type_category
+    ORDER BY b.account_type_category_id
   `);
 
   type Row = {
@@ -135,26 +130,22 @@ export async function getNetWorthDrivers(
 
   const result = await db.execute(sql`
     SELECT
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      at.account_type_id,
-      at.account_type AS account_type_name,
-      a.account_id,
-      a.account_name,
-      ${balanceAtDate(dateFrom, "start_balance")},
-      ${balanceAtDate(endDate, "end_balance")}
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
-    WHERE atc.account_type_category_id != ${RESTRICTED_ASSET_CATEGORY.id}
-      AND abh.balance_date IN (${dateFrom}::date, ${endDate}::date)
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      b.account_type_id,
+      b.account_type AS account_type_name,
+      b.account_id,
+      b.account_name,
+      ${balanceOn(dateFrom, "start_balance")},
+      ${balanceOn(endDate, "end_balance")}
+    FROM v_account_balances_daily b
+    WHERE b.in_net_worth
+      AND b.balance_date IN (${dateFrom}::date, ${endDate}::date)
     GROUP BY
-      atc.account_type_category_id, atc.account_type_category,
-      at.account_type_id, at.account_type,
-      a.account_id, a.account_name
-    ORDER BY atc.account_type_category_id, at.account_type_id, a.account_id
+      b.account_type_category_id, b.account_type_category,
+      b.account_type_id, b.account_type,
+      b.account_id, b.account_name
+    ORDER BY b.account_type_category_id, b.account_type_id, b.account_id
   `);
 
   return buildNetWorthDrivers(result.rows as NetWorthDriverRow[]);
@@ -168,36 +159,30 @@ export async function getNetWorthTrendDecomposition(
   dateFrom?: string,
   dateTo?: string
 ): Promise<DecompositionPoint[]> {
-  const conditions = [
-    sql`atc.account_type_category_id != ${RESTRICTED_ASSET_CATEGORY.id}`,
-  ];
+  const conditions = [sql`b.in_net_worth`];
 
   if (dateFrom) {
-    conditions.push(sql`abh.balance_date >= ${dateFrom}`);
+    conditions.push(sql`b.balance_date >= ${dateFrom}`);
   }
   if (dateTo) {
-    conditions.push(sql`abh.balance_date <= ${dateTo}`);
+    conditions.push(sql`b.balance_date <= ${dateTo}`);
   }
 
   const whereClause = sql`WHERE ${sql.join(conditions, sql` AND `)}`;
 
   const result = await db.execute(sql`
     SELECT
-      abh.balance_date AS date,
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      at.account_type_id,
-      at.account_type AS account_type_name,
-      a.account_id,
-      a.account_name,
-      abh.cumulative_balance
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
+      b.balance_date AS date,
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      b.account_type_id,
+      b.account_type AS account_type_name,
+      b.account_id,
+      b.account_name,
+      b.balance AS cumulative_balance
+    FROM v_account_balances_daily b
     ${whereClause}
-    ORDER BY abh.balance_date ASC, atc.account_type_category_id, a.account_id
+    ORDER BY b.balance_date ASC, b.account_type_category_id, b.account_id
   `);
 
   type Row = {

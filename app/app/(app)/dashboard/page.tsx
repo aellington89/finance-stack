@@ -61,8 +61,8 @@ export default async function DashboardSummaryPage({
 
   const { dateFrom, dateTo } = getDateRangeFromParams(params);
 
-  // Today's carry-forward rows must exist before the reads below, and the
-  // layout's call does not guarantee that (Issue #408). See ensureTodayBalances().
+  // No figure here depends on this: the views carry balances forward. It stays
+  // so that every balance page does the same. See ensureTodayBalances().
   await ensureTodayBalances();
 
   const [currentNetWorth, timeSeries] = await Promise.all([

@@ -89,6 +89,21 @@ export function balanceAtDate(date: string | SQL, alias: string): SQL {
 }
 
 /**
+ * The balance on one date, of the accounts that count that day (Issue #711):
+ *
+ *   COALESCE(SUM(b.balance) FILTER (WHERE b.balance_date = (<date>)::date), 0) AS <alias>
+ *
+ * `date` is `string | SQL`, as for balanceAtDate(), which this replaces.
+ *
+ * Assumes `v_account_balances_daily` is aliased `b` in the surrounding query.
+ * The view decides which accounts count (ADR 0012), so the caller adds no rule
+ * of its own.
+ */
+export function balanceOn(date: string | SQL, alias: string): SQL {
+  return sql`COALESCE(SUM(b.balance) FILTER (WHERE b.balance_date = (${date})::date), 0) AS ${sql.identifier(alias)}`;
+}
+
+/**
  * Pattern C — join exactly one balance row per account, as `abh`:
  *
  *   FROM accounts a
