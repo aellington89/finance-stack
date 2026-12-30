@@ -110,9 +110,9 @@ with the shared dev process (Dev process, below).
   takes 16rem. A row wraps, or `truncate` can cut its name to nothing (`accounts-by-category.tsx`).
 - A theme token in an SVG attribute is `var(--token)`: `hsl(var(--token))` draws black or nothing
   (#556). A new color token gets a contrast test in both themes (`utilization-bands.test.ts`).
-- Before adding a test, read docs/testing.md: "Rows other runs leave behind" for one that reads
-  `audit_log`, sums or compares tables, or creates accounts, and "Tests that run a script" for one
-  that runs a script, which mustn't read the developer's own settings.
+- Before adding a test, or a case to an old file (don't copy its cleanup or dates), read
+  docs/testing.md: "Running tests" for one that creates accounts or uses today, "Rows other runs
+  leave behind" for `audit_log`, sums, and whole tables, and "Tests that run a script" for those.
 - A transaction read that needs no joined name reads `transactions`, not `v_transactions_full`,
   through the one `buildWhereClause(filters, source)` (`queries/transactions.test.ts`, #146).
 - Browsers don't scope cookies by port: signing in to `dev:verify` on 3003 signs that browser out of
