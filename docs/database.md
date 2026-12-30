@@ -39,7 +39,7 @@ Decision record: [0012](decisions/0012-a-database-view-decides-which-balances-co
 
 `v_account_balances_daily` holds the rule for which accounts count toward a balance total (Issue #711), so SQL written by hand can use it:
 
-- **An account counts from its opened date through the day before its closed date.** Rows that `account_balance_history` still holds outside those dates are left out, so a closed date, or a later opened date, takes effect as soon as it's saved. An earlier opened date adds no days until the account's balances are rebuilt.
+- **An account counts from its opened date through the day before its closed date.** Rows that `account_balance_history` still holds outside those dates are left out, so a closed date, or a later opened date, takes effect as soon as it's saved. The views choose the days and never correct a balance, so after a change to either date the balances can still be wrong, or days missing, until the account is rebuilt (Issue #643). The [full rebuild](#balance-history) repairs every account.
 - **A day after the last stored row, up to today, has that row's balance.** An account with no stored row has no rows here.
 - **`is_asset`** is categories 1 to 4, **`is_liability`** is categories 5 and 6, and **`in_net_worth`** is every category except Restricted Asset. A category a user adds counts in net worth and in neither total.
 - **`liquidity_class`** is the account's own, or else its type's.

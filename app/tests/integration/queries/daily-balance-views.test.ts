@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { like, sql } from "drizzle-orm";
+import { like, sql, TransactionRollbackError } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   accountBalanceHistory,
@@ -170,11 +170,26 @@ describe("v_account_balances_daily: the days an account counts", CROSSES_MIDNIGH
     ]);
   });
 
-  it("has no rows for an account with no stored balance", async () => {
-    // Closed yesterday, so another process on this database can't give it one.
-    const id = await createAccount("no balances", [], { closedDate: await daysAgo(1) });
+  it("has no rows for an open account with no stored balance", async () => {
+    // Never committed, so ensureTodayBalances() in another process can't give it one.
+    let days: unknown;
+    await db
+      .transaction(async (tx) => {
+        const [{ accountId }] = await tx
+          .insert(accounts)
+          .values({ accountName: `${PREFIX}: no balances`, accountTypeId: TYPE_CHECKING })
+          .returning({ accountId: accounts.accountId });
+        const { rows } = await tx.execute(
+          sql`SELECT balance_date FROM v_account_balances_daily WHERE account_id = ${accountId}`
+        );
+        days = rows;
+        tx.rollback();
+      })
+      .catch((error) => {
+        if (!(error instanceof TransactionRollbackError)) throw error;
+      });
 
-    expect(await daysCounted(id)).toEqual([]);
+    expect(days).toEqual([]);
   });
 });
 
