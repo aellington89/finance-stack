@@ -100,6 +100,7 @@ finance-stack/
 │   │       ├── 0013_add_budget_totals.sql    # budget_totals, dated changes to the monthly total; audit trigger hand-appended (#554)
 │   │       ├── 0014_add_rebuild_account_balance.sql # rebuild_account_balance(), the definer function every balance rebuild runs, and rebuild_all_account_balances(), the full rebuild only POSTGRES_USER can run; hand-written, no table changes (#394)
 │   │       ├── 0015_add_account_terms.sql    # account_terms, dated changes to a liability's APR and credit limit; audit trigger hand-appended (#597)
+│   │       ├── 0016_add_daily_balance_views.sql # v_account_balances_daily and v_net_worth_daily, which accounts count on which day and their totals (#711)
 │   │       └── meta/                     # Drizzle migration journal and snapshots
 │   │           ├── _journal.json         # Ordered list of applied migrations (idx, tag, breakpoints)
 │   │           └── 0000_snapshot.json    # Full schema snapshot at the 0000_baseline migration
@@ -320,7 +321,7 @@ finance-stack/
 │   │       ├── api/                      #   API route tests (health drift check)
 │   │       ├── scripts/                  #   What `make db-reset` checks on the server before it drops anything, and what it then runs (#133)
 │   │       ├── recurring/                #   The recurring-transaction materializer against Postgres: exactly-once, backfill, ends, closed accounts, date parity, the link pair's constraints (#135)
-│   │       └── queries/                  #   Query function tests (accounting, grouping matrix, rebuild-balance, its lock and its database function, drilldowns, the recurring-transactions list)
+│   │       └── queries/                  #   Query function tests (accounting, grouping matrix, rebuild-balance, its lock and its database function, the daily balance views, drilldowns, the recurring-transactions list)
 │   ├── e2e/                              # Playwright end-to-end suite (#141)
 │   │   ├── money-path.spec.ts            #   The main spec: account → transaction → rebuild → dashboard KPI
 │   │   ├── csp.spec.ts                   #   The nonce CSP in a real browser: Next's scripts run, nothing reports a violation (#237)
