@@ -113,6 +113,13 @@
       "when": 1797815137657,
       "tag": "0015_add_account_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798592350102,
+      "tag": "0016_add_daily_balance_views",
+      "breakpoints": true
     }
   ]
 }
