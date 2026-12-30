@@ -325,7 +325,7 @@ finance-stack/
 │   ├── e2e/                              # Playwright end-to-end suite (#141)
 │   │   ├── money-path.spec.ts            #   The main spec: account → transaction → rebuild → dashboard KPI
 │   │   ├── csp.spec.ts                   #   The nonce CSP in a real browser: Next's scripts run, nothing reports a violation (#237)
-│   │   ├── today-balances.spec.ts        #   Today's carry-forward reaches a page reached by soft navigation (#408)
+│   │   ├── today-balances.spec.ts        #   A tab click lists an account added since the dashboard loaded (#408, #711)
 │   │   ├── sidebar-state.spec.ts         #   A collapsed sidebar survives a reload, in the server HTML (#118)
 │   │   ├── chart-tab-order.spec.ts       #   Tab doesn't stop on a chart's internal drawing layers (PR #538)
 │   │   ├── row-actions-visibility.spec.ts #  Hover-revealed row buttons also show on focus and on touch screens (#525)

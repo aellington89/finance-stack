@@ -544,9 +544,12 @@ about a browser that no unit or integration test can see:
 
 - [`e2e/csp.spec.ts`](../app/e2e/csp.spec.ts): the nonce-based CSP, as a browser
   applies it (below).
-- [`e2e/today-balances.spec.ts`](../app/e2e/today-balances.spec.ts): today's
-  carry-forward reaches a page reached by soft navigation, which only the App
-  Router's client-side state decides ([#408](https://github.com/aellington89/finance-stack/issues/408)).
+- [`e2e/today-balances.spec.ts`](../app/e2e/today-balances.spec.ts): a tab
+  click to Liabilities or to Dashboard → Accounts lists an account added since the
+  dashboard loaded. Whether the layout that would give it its first balance renders
+  is decided only by the App Router's client-side state
+  ([#408](https://github.com/aellington89/finance-stack/issues/408),
+  [#711](https://github.com/aellington89/finance-stack/issues/711)).
 - [`e2e/sidebar-state.spec.ts`](../app/e2e/sidebar-state.spec.ts): a collapsed
   sidebar survives a reload (below).
 - [`e2e/chart-tab-order.spec.ts`](../app/e2e/chart-tab-order.spec.ts): Tab
