@@ -1,29 +1,33 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { db } from "@/lib/db";
 import { accounts, accountBalanceHistory, transactions } from "@/drizzle/schema";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, asc, sql } from "drizzle-orm";
 import { ensureTodayBalances, rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
-
-const today = new Date().toISOString().slice(0, 10);
-const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
-const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+import { deleteTestAccounts } from "../account-cleanup";
 
 // Track account IDs created during tests so we can clean them up
 const createdAccountIds: number[] = [];
 
-afterEach(async () => {
-  for (const id of createdAccountIds) {
-    await db.delete(transactions).where(eq(transactions.accountId, id));
-    await db.delete(accountBalanceHistory).where(eq(accountBalanceHistory.accountId, id));
-    await db.delete(accounts).where(eq(accounts.accountId, id));
-  }
-  createdAccountIds.length = 0;
-});
+afterEach(() => deleteTestAccounts(createdAccountIds));
+
+/** A run that crosses midnight UTC can see two days, so it runs again with fresh dates. */
+const CROSSES_MIDNIGHT = { retry: 1 };
+
+/** The database's today, which the carry-forward reads, and days from it. */
+async function databaseDays() {
+  const { rows } = await db.execute<
+    Record<"threeDaysAgo" | "twoDaysAgo" | "yesterday" | "today" | "tomorrow", string>
+  >(
+    sql`SELECT (CURRENT_DATE - 3)::text AS "threeDaysAgo", (CURRENT_DATE - 2)::text AS "twoDaysAgo",
+               (CURRENT_DATE - 1)::text AS yesterday, CURRENT_DATE::text AS today,
+               (CURRENT_DATE + 1)::text AS tomorrow`
+  );
+  return rows[0];
+}
 
 describe("ensureTodayBalances", () => {
   it("creates a carry-forward row for today when none exists", async () => {
+    const { yesterday, today } = await databaseDays();
     // Create an open account with a historical balance row
     const [account] = await db
       .insert(accounts)
@@ -56,6 +60,7 @@ describe("ensureTodayBalances", () => {
   });
 
   it("is idempotent — calling twice does not duplicate or overwrite rows", async () => {
+    const { yesterday, today } = await databaseDays();
     const [account] = await db
       .insert(accounts)
       .values({ accountName: "Idempotent Test", accountTypeId: 1 })
@@ -87,6 +92,7 @@ describe("ensureTodayBalances", () => {
   });
 
   it("does not overwrite an existing row for today", async () => {
+    const { today } = await databaseDays();
     const [account] = await db
       .insert(accounts)
       .values({ accountName: "Existing Row Test", accountTypeId: 1 })
@@ -119,6 +125,7 @@ describe("ensureTodayBalances", () => {
   });
 
   it("skips closed accounts", async () => {
+    const { yesterday, today } = await databaseDays();
     const [account] = await db
       .insert(accounts)
       .values({
@@ -151,7 +158,8 @@ describe("ensureTodayBalances", () => {
     expect(rows).toHaveLength(0);
   });
 
-  it("fills intermediate gap dates between last balance and today", async () => {
+  it("fills intermediate gap dates between last balance and today", CROSSES_MIDNIGHT, async () => {
+    const { threeDaysAgo, twoDaysAgo, yesterday, today } = await databaseDays();
     const [account] = await db
       .insert(accounts)
       .values({ accountName: "Gap Fill Test", accountTypeId: 1 })
@@ -186,7 +194,8 @@ describe("ensureTodayBalances", () => {
     }
   });
 
-  it("does not overwrite rows created by rebuildAccountBalance for intermediate dates", async () => {
+  it("does not overwrite rows created by rebuildAccountBalance for intermediate dates", CROSSES_MIDNIGHT, async () => {
+    const { twoDaysAgo, yesterday, today } = await databaseDays();
     const [account] = await db
       .insert(accounts)
       .values({ accountName: "No Overwrite Test", accountTypeId: 1 })
@@ -228,7 +237,8 @@ describe("ensureTodayBalances", () => {
     expect(rows[2].cumulativeBalance).toBe("460.00");
   });
 
-  it("defaults to 0 cumulative balance for accounts with no history", async () => {
+  it("defaults to 0 cumulative balance for accounts with no history", CROSSES_MIDNIGHT, async () => {
+    const { today } = await databaseDays();
     const [account] = await db
       .insert(accounts)
       .values({ accountName: "No History Test", accountTypeId: 1 })
@@ -254,19 +264,19 @@ describe("ensureTodayBalances", () => {
 
   // Issue #641: an account is open until its closed date, not until one is saved.
   describe("with a closed date", () => {
-    async function historyAfterCarryForward(closedDate: string, lastBalance?: string) {
+    async function historyAfterCarryForward(
+      closedDate: string,
+      last?: { balanceDate: string; cumulativeBalance: string }
+    ) {
       const [{ accountId }] = await db
         .insert(accounts)
         .values({ accountName: `Closing ${closedDate} Test`, accountTypeId: 1, closedDate })
         .returning({ accountId: accounts.accountId });
       createdAccountIds.push(accountId);
-      if (lastBalance) {
-        await db.insert(accountBalanceHistory).values({
-          accountId,
-          balanceDate: threeDaysAgo,
-          dailyBalance: "25.00",
-          cumulativeBalance: lastBalance,
-        });
+      if (last) {
+        await db
+          .insert(accountBalanceHistory)
+          .values({ accountId, dailyBalance: "25.00", ...last });
       }
 
       await ensureTodayBalances();
@@ -279,8 +289,10 @@ describe("ensureTodayBalances", () => {
       return rows.map((r) => [r.balanceDate, r.dailyBalance, r.cumulativeBalance]);
     }
 
-    it("carries an account that closes tomorrow forward through today", async () => {
-      expect(await historyAfterCarryForward(tomorrow, "750.00")).toEqual([
+    it("carries an account that closes tomorrow forward through today", CROSSES_MIDNIGHT, async () => {
+      const { threeDaysAgo, twoDaysAgo, yesterday, today, tomorrow } = await databaseDays();
+      const last = { balanceDate: threeDaysAgo, cumulativeBalance: "750.00" };
+      expect(await historyAfterCarryForward(tomorrow, last)).toEqual([
         [threeDaysAgo, "25.00", "750.00"],
         [twoDaysAgo, "0.00", "750.00"],
         [yesterday, "0.00", "750.00"],
@@ -288,14 +300,15 @@ describe("ensureTodayBalances", () => {
       ]);
     });
 
-    it("gives an account that closes tomorrow its first row", async () => {
+    it("gives an account that closes tomorrow its first row", CROSSES_MIDNIGHT, async () => {
+      const { today, tomorrow } = await databaseDays();
       expect(await historyAfterCarryForward(tomorrow)).toEqual([[today, "0.00", "0.00"]]);
     });
 
     it("adds nothing to an account that closed today, even with a gap", async () => {
-      expect(await historyAfterCarryForward(today, "750.00")).toEqual([
-        [threeDaysAgo, "25.00", "750.00"],
-      ]);
+      const { threeDaysAgo, today } = await databaseDays();
+      const last = { balanceDate: threeDaysAgo, cumulativeBalance: "750.00" };
+      expect(await historyAfterCarryForward(today, last)).toEqual([[threeDaysAgo, "25.00", "750.00"]]);
     });
   });
 });
