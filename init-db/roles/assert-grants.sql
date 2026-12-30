@@ -152,7 +152,8 @@ BEGIN
 
     -- Views readable; serial sequences usable but not resettable (no setval).
     FOREACH t IN ARRAY ARRAY['v_transactions_full', 'v_account_balances_current',
-                             'v_daily_totals', 'v_audit_log']
+                             'v_daily_totals', 'v_audit_log',
+                             'v_account_balances_daily', 'v_net_worth_daily']
     LOOP
         IF NOT has_table_privilege('finance_app', t, 'SELECT') THEN
             failures := failures || format('finance_app cannot SELECT %s', t);
@@ -276,7 +277,8 @@ BEGIN
                              'balance_transfers', 'recurring_transactions',
                              'budget_caps', 'budget_totals', 'account_terms',
                              'v_transactions_full', 'v_account_balances_current',
-                             'v_daily_totals', 'v_audit_log']
+                             'v_daily_totals', 'v_audit_log',
+                             'v_account_balances_daily', 'v_net_worth_daily']
     LOOP
         IF NOT has_table_privilege('finance_bi', t, 'SELECT') THEN
             failures := failures || format('finance_bi cannot SELECT %s', t);

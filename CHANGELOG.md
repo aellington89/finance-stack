@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Migration:** backward-compatible
+
 ### Fixed
 
 - **Account names on the Accounts page are no longer cut off or hidden.** ([Issue #528](https://github.com/aellington89/finance-stack/issues/528)) The type cards cut each name short to fit the status and balance beside it: at 1440 pixels wide only the first letters showed, and at 1280 and below nothing did, leaving no way to tell which account to select. Names now show in full. The status and balance drop below a name they don't fit beside, and a long name wraps. The page also arranges itself to the room it has: in a narrower window, including 1280 pixels wide with the sidebar open, **Liabilities** now sits below **Assets** rather than beside them, and on a phone the cards stack in one column.

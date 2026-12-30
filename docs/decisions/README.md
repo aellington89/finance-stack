@@ -21,3 +21,4 @@ them; each is dated when its decision was made.
 | 0009 | [A monthly total is its own dated table, and budgets fit inside it under one lock](0009-a-monthly-total-is-its-own-dated-table-and-budgets-fit-inside-it-under-one-lock.md) | Accepted |
 | 0010 | [Balance history is rebuilt by one definer function that every writer calls](0010-balance-history-is-rebuilt-by-one-definer-function.md) | Accepted |
 | 0011 | [Liability rates and limits are dated changes, and fixed loan terms are account columns](0011-liability-rates-and-limits-are-dated-changes-and-fixed-loan-terms-are-account-columns.md) | Accepted |
+| 0012 | [A database view decides which balances count, and formulas live in one TypeScript folder](0012-a-database-view-decides-which-balances-count.md) | Accepted |

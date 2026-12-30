@@ -184,7 +184,9 @@ REBUILD_ALL="BEGIN; CALL rebuild_all_account_balances(); ROLLBACK"
 READ_VIEWS="SELECT (SELECT count(*) FROM v_transactions_full)
                  + (SELECT count(*) FROM v_account_balances_current)
                  + (SELECT count(*) FROM v_daily_totals)
-                 + (SELECT count(*) FROM v_audit_log)"
+                 + (SELECT count(*) FROM v_audit_log)
+                 + (SELECT count(*) FROM v_account_balances_daily)
+                 + (SELECT count(*) FROM v_net_worth_daily)"
 
 # ── finance_app — DML on the core tables, read-only on users, no DDL ──────
 # The "INSERT a transaction" case now carries a second meaning (Issue #180): it
@@ -194,7 +196,7 @@ READ_VIEWS="SELECT (SELECT count(*) FROM v_transactions_full)
 # silently missing audit trail.
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "INSERT a transaction"     "BEGIN; ${INSERT_TXN}; ROLLBACK"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "DELETE balance history"   "BEGIN; DELETE FROM account_balance_history; ROLLBACK"
-expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "SELECT the four views"    "$READ_VIEWS"
+expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "SELECT the six views"     "$READ_VIEWS"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "rebuild an account's balances" "BEGIN; ${REBUILD_ONE}; ROLLBACK"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" deny  "run the full balance rebuild" "$REBUILD_ALL"
 expect finance_app "$FINANCE_APP_DB_PASSWORD" allow "SELECT users"             "SELECT count(*) FROM users"
@@ -243,7 +245,7 @@ expect finance_importer "$FINANCE_IMPORTER_DB_PASSWORD" deny  "INSERT balance hi
 expect finance_bi "$FINANCE_BI_DB_PASSWORD" allow "SELECT the base tables" \
   "SELECT (SELECT count(*) FROM transactions) + (SELECT count(*) FROM accounts)
         + (SELECT count(*) FROM account_balance_history)"
-expect finance_bi "$FINANCE_BI_DB_PASSWORD" allow "SELECT the four views"  "$READ_VIEWS"
+expect finance_bi "$FINANCE_BI_DB_PASSWORD" allow "SELECT the six views"   "$READ_VIEWS"
 expect finance_bi "$FINANCE_BI_DB_PASSWORD" deny  "SELECT users"           "SELECT count(*) FROM users"
 expect finance_bi "$FINANCE_BI_DB_PASSWORD" deny  "SELECT audit_log"       "SELECT count(*) FROM audit_log"
 expect finance_bi "$FINANCE_BI_DB_PASSWORD" deny  "INSERT a transaction"   "BEGIN; ${INSERT_TXN}; ROLLBACK"

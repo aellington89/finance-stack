@@ -519,3 +519,66 @@ export const vAuditLog = pgView("v_audit_log", {	auditId: bigint("audit_id", { m
 	beforeData: jsonb("before_data"),
 	afterData: jsonb("after_data"),
 }).as(sql`SELECT audit_id, occurred_at, actor_user_id, actor_label, actor_source, action, table_name, row_pk, changed_columns, before_data, after_data FROM audit_log`);
+
+// Which accounts count toward a balance total on which day, and what they add
+// up to (Issue #711, ADR 0012). An account counts from its opened_date through
+// the day before its closed_date, and stored rows outside those dates are left
+// out. Its rows start at its first stored balance, which can be later than its
+// opened_date. The category ids are reference-ids.ts's, and
+// daily-balance-views.test.ts fails if they part.
+//
+// The series counts integers: a series of dates is one of timestamptz, which
+// depends on the session's time zone. LEAST skips a NULL closed_date, and stops
+// an account closed long ago from generating rows the WHERE then drops.
+export const vAccountBalancesDaily = pgView("v_account_balances_daily", {	balanceDate: date("balance_date"),
+	accountId: integer("account_id"),
+	accountName: text("account_name"),
+	accountTypeId: integer("account_type_id"),
+	accountType: text("account_type"),
+	accountTypeCategoryId: integer("account_type_category_id"),
+	accountTypeCategory: text("account_type_category"),
+	liquidityClass: text("liquidity_class"),
+	balance: numeric({ precision: 15, scale:  2 }),
+	isAsset: boolean("is_asset"),
+	isLiability: boolean("is_liability"),
+	inNetWorth: boolean("in_net_worth"),
+}).as(sql`
+SELECT b.balance_date, a.account_id, a.account_name, at.account_type_id, at.account_type,
+       atc.account_type_category_id, atc.account_type_category,
+       COALESCE(a.liquidity_class, at.liquidity_class) AS liquidity_class, b.balance,
+       atc.account_type_category_id IN (1, 2, 3, 4) AS is_asset,
+       atc.account_type_category_id IN (5, 6) AS is_liability,
+       atc.account_type_category_id <> 2 AS in_net_worth
+FROM (
+  SELECT h.account_id, h.balance_date, h.cumulative_balance AS balance
+  FROM account_balance_history h
+  UNION ALL
+  -- The days since the last stored row, at its balance.
+  SELECT o.account_id, l.balance_date + n.day, l.cumulative_balance
+  FROM accounts o
+  JOIN LATERAL (
+    SELECT h.balance_date, h.cumulative_balance FROM account_balance_history h
+    WHERE h.account_id = o.account_id ORDER BY h.balance_date DESC LIMIT 1
+  ) l ON true
+  CROSS JOIN LATERAL
+    generate_series(1, LEAST(CURRENT_DATE, o.closed_date - 1) - l.balance_date) n(day)
+) b
+JOIN accounts a USING (account_id)
+JOIN account_types at USING (account_type_id)
+JOIN account_type_categories atc USING (account_type_category_id)
+WHERE (a.opened_date IS NULL OR a.opened_date <= b.balance_date)
+  AND (a.closed_date IS NULL OR a.closed_date > b.balance_date)
+`);
+
+export const vNetWorthDaily = pgView("v_net_worth_daily", {	balanceDate: date("balance_date"),
+	totalAssets: numeric("total_assets"),
+	totalLiabilities: numeric("total_liabilities"),
+	netWorth: numeric("net_worth"),
+}).as(sql`
+SELECT balance_date,
+       COALESCE(sum(balance) FILTER (WHERE is_asset), 0) AS total_assets,
+       COALESCE(sum(balance) FILTER (WHERE is_liability), 0) AS total_liabilities,
+       COALESCE(sum(balance) FILTER (WHERE in_net_worth), 0) AS net_worth
+FROM v_account_balances_daily
+GROUP BY balance_date
+`);
