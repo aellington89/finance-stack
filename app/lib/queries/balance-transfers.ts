@@ -1,14 +1,13 @@
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
-import { LIABILITY_CATEGORY_IDS } from "@/lib/queries/liability-categories";
 import {
   EXTERNAL_TRANSFER_TYPE,
   INTERNAL_TRANSFER_TYPE,
 } from "@/lib/constants/reference-ids";
 import { DEBT_ACCRUAL_ROLES } from "@/lib/constants/reporting-roles";
 import {
-  balanceRowPerAccount,
+  cappedAtToday,
   categoryIdsWithRoles,
   promoActiveOn,
   valueList,
@@ -37,7 +36,6 @@ import { termsInForceOn } from "@/lib/queries/liability-terms";
 //     elsewhere reads as unlinked rather than showing a figure that isn't on
 //     this card.
 
-const LIABILITY_IDS = valueList(LIABILITY_CATEGORY_IDS);
 const TRANSFER_TYPE_IDS = valueList([
   INTERNAL_TRANSFER_TYPE.id,
   EXTERNAL_TRANSFER_TYPE.id,
@@ -60,30 +58,32 @@ export interface ActiveTransferSnapshot {
 }
 
 /**
- * Every liability card's transfers active on `dateTo` (or today), split by
- * splitCardBalance() into what is left on each and the card's non-promo debt
- * (Issue #427). `accountId` narrows it to one card, for the account edit page.
+ * Every liability card's transfers active on `dateTo`, or today when it's later
+ * than that or there's none, split by splitCardBalance() into what is left on
+ * each and the card's non-promo debt (Issue #427). `accountId` narrows it to
+ * one card, for the account edit page.
  *
  * Two queries, not one. Which history to read depends on the transfers found:
  * each card's is read from its earliest active posting, where the split's
  * replay starts. Both pace windows start on or after that date too, so the
- * same rows give the tracker its start balances. The second query is one
- * index range scan per card, at most a row a day for the longest promo, and it
+ * same rows give the tracker its start balances. Both read
+ * v_account_balances_daily, which leaves out a card that doesn't count that day
+ * (ADR 0012). The second query reads each card's whole history through it, and
  * is skipped outright when nothing is active, which is the common case.
  */
 async function loadActiveTransfers(
   dateTo?: string,
   accountId?: number
 ): Promise<ActiveTransferSnapshot> {
-  const asOfExpr = dateTo ? sql`${dateTo}::date` : sql`CURRENT_DATE`;
+  const asOf = cappedAtToday(dateTo);
   const oneCard = accountId === undefined ? sql`` : sql`AND p.account_id = ${accountId}`;
 
   const result = await db.execute(sql`
     SELECT
       bt.balance_transfer_id,
-      a.account_id,
-      a.account_name,
-      a.account_type_id,
+      b.account_id,
+      b.account_name,
+      b.account_type_id,
       p.transaction_id AS posting_transaction_id,
       p.transaction_date AS posting_date,
       p.amount AS posting_amount,
@@ -93,20 +93,18 @@ async function loadActiveTransfers(
       fee.transaction_id AS fee_transaction_id,
       fee.amount AS fee_amount,
       fee.transaction_date AS fee_date,
-      abh.cumulative_balance AS balance,
-      ${asOfExpr} AS as_of
+      b.balance,
+      b.balance_date AS as_of
     FROM balance_transfers bt
     JOIN transactions p ON p.transaction_id = bt.transfer_transaction_id
-    JOIN accounts a ON a.account_id = p.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    ${balanceRowPerAccount(dateTo)}
+    JOIN v_account_balances_daily b
+      ON b.account_id = p.account_id AND b.balance_date = ${asOf}
     LEFT JOIN accounts src ON src.account_id = p.related_account_id
     LEFT JOIN transactions fee
       ON fee.transaction_id = bt.fee_transaction_id
      AND fee.account_id = p.account_id
-    WHERE at.account_type_category_id IN (${LIABILITY_IDS})
-      AND (a.closed_date IS NULL OR a.closed_date > ${asOfExpr})
-      AND ${promoActiveOn(asOfExpr)}
+    WHERE b.is_liability
+      AND ${promoActiveOn(asOf)}
       ${oneCard}
     ORDER BY bt.promo_end_date, bt.balance_transfer_id
   `);
@@ -156,22 +154,22 @@ async function loadActiveTransfers(
       sql`, `
     );
     const balances = await db.execute(sql`
-      SELECT h.account_id, h.balance_date, h.cumulative_balance
-      FROM account_balance_history h
+      SELECT b.account_id, b.balance_date, b.balance
+      FROM v_account_balances_daily b
       JOIN (VALUES ${cards}) AS card(account_id, since)
-        ON h.account_id = card.account_id
-       AND h.balance_date BETWEEN card.since AND ${asOfExpr}
-      ORDER BY h.account_id, h.balance_date
+        ON b.account_id = card.account_id
+       AND b.balance_date BETWEEN card.since AND ${asOf}
+      ORDER BY b.account_id, b.balance_date
     `);
     for (const b of balances.rows as {
       account_id: number;
       balance_date: string;
-      cumulative_balance: string;
+      balance: string;
     }[]) {
       const points = history.get(b.account_id) ?? [];
       points.push({
         date: b.balance_date,
-        balance: parseFloat(b.cumulative_balance) || 0,
+        balance: parseFloat(b.balance) || 0,
       });
       history.set(b.account_id, points);
     }
@@ -254,10 +252,10 @@ async function getCardInterest(
 
 /**
  * One tracker row per balance transfer active on the range's end date
- * (`dateTo`, or today), the as-of date the allocation tiles use. A card's rows
- * are together, in payoff order. A card with an APR in force that day is
- * projected with it and the interest recorded on the card (Issue #599). The
- * math lives in balance-transfer-payoff.ts.
+ * (`dateTo`, or today when it's later than that or there's none), the as-of date
+ * the allocation tiles use. A card's rows are together, in payoff order. A card
+ * with an APR in force that day is projected with it and the interest recorded
+ * on the card (Issue #599). The math lives in balance-transfer-payoff.ts.
  */
 export async function getActiveBalanceTransfers(
   dateFrom: string,
@@ -298,11 +296,9 @@ export interface AccountBalanceTransfer {
  * The account's transfers, active ones first (soonest end first), then the
  * rest, most recently ended first.
  *
- * "Today" for `remaining` is the card's latest balance row, the one
- * balanceRowPerAccount() picks without a date. This page is outside the
- * dashboard and doesn't carry balances forward, but a carried-forward row
- * only repeats the latest balance, so the figure is the drilldown's with no
- * end date either way.
+ * `remaining` is the drilldown's figure with no end date. This page is outside
+ * the dashboard and doesn't call ensureTodayBalances(), but the view gives today
+ * the card's last stored balance either way.
  */
 export async function getBalanceTransfersForAccount(
   accountId: number

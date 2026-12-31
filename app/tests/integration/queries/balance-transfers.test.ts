@@ -8,7 +8,7 @@ import {
   transactionCategories,
   transactions,
 } from "@/drizzle/schema";
-import { eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
 import {
   getActiveBalanceTransfers,
@@ -257,6 +257,35 @@ describe("getActiveBalanceTransfers", () => {
     // Range: from the posting (Mar 1) → Dec 31, 305 days. Nine payments, and
     // the fee is taken back out, so it reads as paydown only.
     expect(row.rangePace).toBeCloseTo((2250 / 305) * DAYS_PER_MONTH, 6);
+  });
+
+  // The days before it are still stored, since saving the date rebuilds nothing (Issue #711).
+  it("measures no pace from a day before the card's opened date", async () => {
+    const s = await buildScenario();
+    const [before] = await onCard(s.card, RANGE_FROM, AS_OF);
+    expect(before.rangePace).not.toBeNull();
+
+    await db.update(accounts).set({ openedDate: "2020-06-01" }).where(eq(accounts.accountId, s.card));
+    const [after] = await onCard(s.card, RANGE_FROM, AS_OF);
+    expect(after).toEqual({ ...before, rangePace: null });
+  });
+
+  // A known limitation (docs/database.md): the replay starts on the first day the card counts.
+  it("takes payments made before the card's opened date off the soonest-ending transfer", async () => {
+    const card = await createAccount("BT Test - Opened later", TYPE_CREDIT_CARD);
+    const post = (date: string, amount: string) =>
+      insertTx({ accountId: card, date, amount, categoryId: INTEREST_PAID });
+    const first = await post("2020-01-01", "-1000.00");
+    await post("2020-05-01", "800.00");
+    const second = await post("2020-06-01", "-500.00");
+    await rebuild(card);
+    await linkTransfer(first, null, "2021-12-01");
+    await linkTransfer(second, null, "2021-03-01");
+    const owed = async () => (await onCard(card, RANGE_FROM, AS_OF)).map((t) => t.owed);
+    expect(await owed()).toEqual([500, 200]);
+
+    await db.update(accounts).set({ openedDate: "2020-07-01" }).where(eq(accounts.accountId, card));
+    expect(await owed()).toEqual([0, 700]);
   });
 
   it("counts the posting day and not the end day", async () => {
@@ -802,6 +831,58 @@ describe("getBalanceTransfersForAccount", () => {
     // And the drilldown, with no end date, agrees.
     const tracked = await onCard(s.card, RANGE_FROM);
     expect(tracked.map((t) => t.owed)).toEqual([0, 1940]);
+  });
+});
+
+// Issue #711. A run across midnight UTC can see two days.
+describe("transfers today, on the tracker and the edit page", { retry: 1 }, () => {
+  async function databaseDays() {
+    const { rows } = await db.execute<Record<"today" | "tomorrow" | "lastWeek" | "inThirty", string>>(
+      sql`SELECT CURRENT_DATE::text AS today, (CURRENT_DATE + 1)::text AS tomorrow,
+                 (CURRENT_DATE - 7)::text AS "lastWeek", (CURRENT_DATE + 30)::text AS "inThirty"`
+    );
+    return rows[0];
+  }
+
+  it("stay while the card's closed date is ahead, and go on the day", async () => {
+    const { today, lastWeek, inThirty } = await databaseDays();
+    const s = await buildScenario(false);
+    const id = await linkTransfer(s.posting, s.fee, "2099-01-01");
+    const left = async () => ({
+      noEnd: (await onCard(s.card, RANGE_FROM)).map((t) => t.owed),
+      endsToday: (await onCard(s.card, RANGE_FROM, today)).map((t) => t.owed),
+      editPage: (await getBalanceTransfersForAccount(s.card)).map((t) => t.remaining),
+    });
+    const closeOn = (closedDate: string) =>
+      db.update(accounts).set({ closedDate }).where(eq(accounts.accountId, s.card));
+    const before = await left();
+    expect(before).toEqual({ noEnd: [1340], endsToday: [1340], editPage: [1340] });
+
+    await closeOn(inThirty);
+    await db
+      .delete(accountBalanceHistory)
+      .where(
+        and(
+          eq(accountBalanceHistory.accountId, s.card),
+          gt(accountBalanceHistory.balanceDate, lastWeek)
+        )
+      );
+    expect(await left()).toEqual(before);
+
+    await closeOn(today);
+    expect(await left()).toEqual({ noEnd: [], endsToday: [], editPage: [null] });
+    expect((await getBalanceTransfersForAccount(s.card))[0].balanceTransferId).toBe(id);
+  });
+
+  it("are the same for a range that ends after today", async () => {
+    const { today, tomorrow } = await databaseDays();
+    const s = await buildScenario(false);
+    // Its promo ends the day the range does, so it's active today and not then.
+    await linkTransfer(s.posting, s.fee, tomorrow);
+
+    const endsToday = await onCard(s.card, RANGE_FROM, today);
+    expect(endsToday).toMatchObject([{ asOf: today, owed: 1340 }]);
+    expect(await onCard(s.card, RANGE_FROM, tomorrow)).toEqual(endsToday);
   });
 });
 
