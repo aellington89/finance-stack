@@ -1,9 +1,7 @@
 # Finance Stack
 
-A containerized personal finance data warehouse for aggregating, storing, and visualizing
-multi-account financial data: PostgreSQL 18, a Next.js 16 app, a Python importer, and optional
-Metabase, GlitchTip, and Caddy services, run with Docker Compose. Solo-developer project, built
-with the shared dev process (Dev process, below).
+A personal finance data warehouse, run with Docker Compose: PostgreSQL 18, a Next.js 16 app, a Python
+importer, and optional Metabase, GlitchTip, and Caddy services. It has one developer.
 
 ## Commands
 
@@ -37,8 +35,7 @@ with the shared dev process (Dev process, below).
   mawk 1.3.3: spell out `[[:space:]]`-style classes, which the test's awks take (PR #507).
 - A Dockerfile layer that takes a fixed package over the base asserts the version with `>` or `=`,
   never `<`: `apk version -t` prints nothing for what it can't read (`app/Dockerfile`, PR #520).
-- Run `shellcheck` on a changed script before pushing (the `koalaman/shellcheck:stable` image
-  works): the verify command doesn't, and CI covers only `backup-smoke.yml`'s list.
+- Run `shellcheck` (image: `koalaman/shellcheck:stable`) on a changed script: CI covers only a few.
 - A script that drops or replaces something first checks everything the rebuild needs, with the
   login and server the rebuild uses: `docker exec` asks for no password, so a drop works where the
   migrations then fail. It prints `error.message`, never the error: Node's for a bad URL carries the
@@ -49,6 +46,9 @@ with the shared dev process (Dev process, below).
 - A balance total reads `v_account_balances_daily` (ADR 0012; `daily-balance-reads.test.ts` refuses the
   table). It has no rows after today, or for a day no account counts, so one day is read through
   `cappedAtToday()`, at both ends of a range, never as the last row (`getNetWorthAsOf()`, PR #719).
+- A financial formula is a unit-tested function in `app/lib/metrics/`, never inline in a page,
+  component, or query (docs/project-structure.md, "Where a formula goes"). `percentChange()` is `null`
+  from zero, shown as "—". A share shown to one decimal skips `pct()`, which would round twice (#712).
 - Interest and rates are summed in whole cents and thousandths of a percent, rounded once, and shown by
   `Intl.NumberFormat`: a float or `toFixed(2)` can round an exact half down (`formatAprRate()`, #640).
 - A guard against deleting a parent with `ON DELETE CASCADE` children runs in the delete's
