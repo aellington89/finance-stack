@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { sql, type SQL } from "drizzle-orm";
-import { RESTRICTED_ASSET_CATEGORY } from "@/lib/constants/reference-ids";
+import { cappedAtToday } from "@/lib/queries/_aggregates";
 
 export interface TimeSeriesPoint {
   date: string;
@@ -15,38 +15,43 @@ export interface NetWorthSummary {
   netWorth: number;
 }
 
-export async function getCurrentNetWorth(): Promise<NetWorthSummary> {
-  // All three metrics use today's cumulative_balance snapshot.
-  // Total Assets: categories 1,2,3,4 (all asset types)
-  // Total Liabilities: categories 5,6 (current outstanding debt)
-  // Net Worth: all categories except Restricted Asset (2)
+/**
+ * The totals on a range's last day, and that day: `dateTo`, or today when it's
+ * later than that or there's none.
+ *
+ * All zero on a day when no account counts. v_net_worth_daily has no row then,
+ * so the last point of getNetWorthTimeSeries() can be an earlier day's.
+ */
+export async function getNetWorthAsOf(dateTo?: string): Promise<TimeSeriesPoint> {
+  // The view decides which accounts count, and toward which total (ADR 0012).
+  const lastDay = cappedAtToday(dateTo);
   const result = await db.execute(sql`
-    SELECT
-      SUM(CASE
-        WHEN at.account_type_category_id IN (1, 2, 3, 4)
-        THEN abh.cumulative_balance ELSE 0
-      END) AS total_assets,
-      SUM(CASE
-        WHEN at.account_type_category_id IN (5, 6)
-        THEN abh.cumulative_balance ELSE 0
-      END) AS total_liabilities,
-      SUM(CASE
-        WHEN at.account_type_category_id != ${RESTRICTED_ASSET_CATEGORY.id}
-        THEN abh.cumulative_balance ELSE 0
-      END) AS net_worth
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    WHERE abh.balance_date = CURRENT_DATE
+    SELECT ${lastDay}::text AS date, n.total_assets, n.total_liabilities, n.net_worth
+    FROM (VALUES (1)) one_row
+    LEFT JOIN v_net_worth_daily n ON n.balance_date = ${lastDay}
   `);
 
-  const row = (result.rows as { total_assets: string; total_liabilities: string; net_worth: string }[])[0];
+  const row = (
+    result.rows as {
+      date: string;
+      total_assets: string | null;
+      total_liabilities: string | null;
+      net_worth: string | null;
+    }[]
+  )[0];
 
   return {
-    totalAssets: parseFloat(row?.total_assets) || 0,
-    totalLiabilities: parseFloat(row?.total_liabilities) || 0,
-    netWorth: parseFloat(row?.net_worth) || 0,
+    date: row.date,
+    totalAssets: parseFloat(row.total_assets ?? "0"),
+    totalLiabilities: parseFloat(row.total_liabilities ?? "0"),
+    netWorth: parseFloat(row.net_worth ?? "0"),
   };
+}
+
+/** Today's totals. */
+export async function getCurrentNetWorth(): Promise<NetWorthSummary> {
+  const { totalAssets, totalLiabilities, netWorth } = await getNetWorthAsOf();
+  return { totalAssets, totalLiabilities, netWorth };
 }
 
 export async function getNetWorthTimeSeries(
@@ -56,10 +61,10 @@ export async function getNetWorthTimeSeries(
   const conditions: SQL[] = [];
 
   if (dateFrom) {
-    conditions.push(sql`abh.balance_date >= ${dateFrom}`);
+    conditions.push(sql`balance_date >= ${dateFrom}`);
   }
   if (dateTo) {
-    conditions.push(sql`abh.balance_date <= ${dateTo}`);
+    conditions.push(sql`balance_date <= ${dateTo}`);
   }
 
   const whereClause =
@@ -68,27 +73,10 @@ export async function getNetWorthTimeSeries(
       : sql``;
 
   const result = await db.execute(sql`
-    SELECT
-      abh.balance_date AS date,
-      SUM(CASE
-        WHEN at.account_type_category_id IN (1, 2, 3, 4)
-        THEN abh.cumulative_balance ELSE 0
-      END) AS total_assets,
-      SUM(CASE
-        WHEN at.account_type_category_id IN (5, 6)
-        THEN abh.cumulative_balance ELSE 0
-      END) AS total_liabilities,
-      SUM(CASE
-        WHEN at.account_type_category_id != ${RESTRICTED_ASSET_CATEGORY.id}
-        THEN abh.cumulative_balance ELSE 0
-      END) AS net_worth
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc ON atc.account_type_category_id = at.account_type_category_id
+    SELECT balance_date AS date, total_assets, total_liabilities, net_worth
+    FROM v_net_worth_daily
     ${whereClause}
-    GROUP BY abh.balance_date
-    ORDER BY abh.balance_date ASC
+    ORDER BY balance_date ASC
   `);
 
   return (result.rows as { date: string; total_assets: string; total_liabilities: string; net_worth: string }[]).map(

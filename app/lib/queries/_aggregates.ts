@@ -89,6 +89,31 @@ export function balanceAtDate(date: string | SQL, alias: string): SQL {
 }
 
 /**
+ * The balance on one date, of the accounts that count that day (Issue #711):
+ *
+ *   COALESCE(SUM(b.balance) FILTER (WHERE b.balance_date = (<date>)::date), 0) AS <alias>
+ *
+ * `date` is `string | SQL`, as for balanceAtDate(), which this replaces.
+ *
+ * Assumes `v_account_balances_daily` is aliased `b` in the surrounding query.
+ * The view decides which accounts count (ADR 0012), so the caller adds no rule
+ * of its own.
+ */
+export function balanceOn(date: string | SQL, alias: string): SQL {
+  return sql`COALESCE(SUM(b.balance) FILTER (WHERE b.balance_date = (${date})::date), 0) AS ${sql.identifier(alias)}`;
+}
+
+/**
+ * A range's start or end, as a day that can have balances: `date`, or today when
+ * it's later than that or there's none (Issue #711). The balance views stop at today,
+ * so a single-day read of a later date finds no rows, and shows $0.00.
+ */
+export function cappedAtToday(date?: string): SQL {
+  // LEAST skips a NULL.
+  return sql`LEAST((${date ?? null})::date, CURRENT_DATE)`;
+}
+
+/**
  * Pattern C — join exactly one balance row per account, as `abh`:
  *
  *   FROM accounts a

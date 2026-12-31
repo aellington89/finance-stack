@@ -56,8 +56,9 @@ export default async function NetWorthDrilldownPage({
 
   const { dateFrom, dateTo } = getDateRangeFromParams(params);
 
-  // Today's carry-forward rows must exist before the reads below, and the
-  // layout's call does not guarantee that (Issue #408). See ensureTodayBalances().
+  // An account with no balance yet isn't listed under Drivers until this writes
+  // its first one, and the layout's call does not guarantee that (Issue #408).
+  // See ensureTodayBalances().
   await ensureTodayBalances();
 
   const [summary, timeSeries, waterfall, drivers, decomposition] =

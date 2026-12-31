@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import {
-  getCurrentNetWorth,
+  getNetWorthAsOf,
   getNetWorthTimeSeries,
 } from "@/lib/queries/dashboard";
 import { TimeSeriesChart } from "@/components/charts/net-worth-chart";
@@ -12,6 +12,7 @@ import { DashboardDateRangeFilter } from "@/components/dashboard/date-range-filt
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { DateRangeError } from "@/components/dashboard/date-range-error";
 import { getDateRangeFromParams } from "@/lib/queries/date-range";
+import { formatLongDate } from "@/lib/format/dates";
 import { ensureTodayBalances } from "@/lib/queries/rebuild-balance";
 import { validateDateRange } from "@/lib/validations/date-range";
 import {
@@ -61,27 +62,16 @@ export default async function DashboardSummaryPage({
 
   const { dateFrom, dateTo } = getDateRangeFromParams(params);
 
-  // Today's carry-forward rows must exist before the reads below, and the
-  // layout's call does not guarantee that (Issue #408). See ensureTodayBalances().
+  // No figure here depends on this: the views carry balances forward. It stays
+  // so that every balance page does the same. See ensureTodayBalances().
   await ensureTodayBalances();
 
-  const [currentNetWorth, timeSeries] = await Promise.all([
-    getCurrentNetWorth(),
+  // The date filter drives the whole page, so the headline and its ratios are as
+  // of the range's last day. The trend's last point can be an earlier day.
+  const [summary, timeSeries] = await Promise.all([
+    getNetWorthAsOf(dateTo),
     getNetWorthTimeSeries(dateFrom, dateTo),
   ]);
-
-  // Page-level date filter drives the whole page: the headline snapshot is
-  // taken as of the latest balance within the selected range. With the default
-  // range (no end date) the last point is today, matching the live snapshot.
-  const lastPoint = timeSeries.at(-1);
-  const summary = lastPoint ?? currentNetWorth;
-  const asOfLabel = lastPoint
-    ? new Date(lastPoint.date + "T00:00:00").toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
-    : "Current snapshot";
 
   // KPI ratios — rounded to nearest hundredth
   const absLiabilities = Math.abs(summary.totalLiabilities);
@@ -110,7 +100,7 @@ export default async function DashboardSummaryPage({
       <Card>
         <CardHeader>
           <CardTitle>Key Performance Metrics</CardTitle>
-          <CardDescription>As of {asOfLabel}</CardDescription>
+          <CardDescription>As of {formatLongDate(summary.date)}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex flex-col gap-8 lg:flex-row lg:items-center">

@@ -295,7 +295,7 @@ finance-stack/
 │   │   ├── unit/                         # Unit tests (no DB required)
 │   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction, balance-transfer, budget, budget-month, budget-chart, liability-terms)
 │   │   │   ├── actions/                  #   Action utility tests (buildFieldErrors)
-│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields)
+│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields, Summary's headline)
 │   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff, the pre-commit hook run by real commits, the Makefile and its owner check, what `make db-reset` refuses, the shell scripts' line endings)
 │   │   │   ├── next-config-headers.test.ts  #   Security-header + CSP contract — the CI gate for #182
 │   │   │   └── lib/                      #   Library utility tests
@@ -321,7 +321,7 @@ finance-stack/
 │   │       ├── api/                      #   API route tests (health drift check)
 │   │       ├── scripts/                  #   What `make db-reset` checks on the server before it drops anything, and what it then runs (#133)
 │   │       ├── recurring/                #   The recurring-transaction materializer against Postgres: exactly-once, backfill, ends, closed accounts, date parity, the link pair's constraints (#135)
-│   │       └── queries/                  #   Query function tests (accounting, grouping matrix, rebuild-balance, its lock and its database function, the daily balance views, drilldowns, the recurring-transactions list)
+│   │       └── queries/                  #   Query function tests (accounting, grouping matrix, rebuild-balance, its lock and its database function, the daily balance views, closed accounts in Summary's and Net Worth's totals, drilldowns, the recurring-transactions list)
 │   ├── e2e/                              # Playwright end-to-end suite (#141)
 │   │   ├── money-path.spec.ts            #   The main spec: account → transaction → rebuild → dashboard KPI
 │   │   ├── csp.spec.ts                   #   The nonce CSP in a real browser: Next's scripts run, nothing reports a violation (#237)
