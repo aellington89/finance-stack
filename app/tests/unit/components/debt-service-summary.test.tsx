@@ -73,24 +73,68 @@ describe("DebtServiceSummary", () => {
     expect(screen.getAllByText("75.0%").length).toBeGreaterThan(0);
   });
 
-  // 120.54 of 1200 is 10.045%, which would read 10.1% if it were rounded to two
-  // decimals on the way (Issue #712).
-  it("shows each share in its own column at every level, rounded once", async () => {
+  // Each level has a second child, so every row has its own figures, and a share
+  // worked out from another row's fails. Visa's 120.54 of 1200 is 10.045%, which
+  // would read 10.1% if it were rounded to two decimals on the way (Issue #712).
+  it("shows each row's own shares at every level, rounded once", async () => {
     const user = userEvent.setup();
-    const row = { totalPayments: 1200, interestAccrued: -120.54, principalPaid: 1079.46 };
-    const account = { accountId: 42, accountName: "Visa ...1234", ...row };
-    const type = { accountTypeId: 15, accountTypeName: "Credit Card", ...row, accounts: [account] };
-    const category = { categoryId: 5, categoryName: "Current Liability", ...row, accountTypes: [type] };
-    render(<DebtServiceSummary data={{ ...row, categories: [category] }} />);
+    const figures = (totalPayments: number, interestAccrued: number, principalPaid: number) => ({
+      totalPayments,
+      interestAccrued,
+      principalPaid,
+    });
+    render(
+      <DebtServiceSummary
+        data={{
+          ...figures(4000, -770.54, 3229.46),
+          categories: [
+            {
+              categoryId: 5,
+              categoryName: "Current Liability",
+              ...figures(3000, -720.54, 2279.46),
+              accountTypes: [
+                {
+                  accountTypeId: 15,
+                  accountTypeName: "Credit Card",
+                  ...figures(2000, -320.54, 1679.46),
+                  accounts: [
+                    { accountId: 42, accountName: "Visa ...1234", ...figures(1200, -120.54, 1079.46) },
+                    { accountId: 43, accountName: "Amex ...5678", ...figures(800, -200, 600) },
+                  ],
+                },
+                {
+                  accountTypeId: 16,
+                  accountTypeName: "Line of Credit",
+                  ...figures(1000, -400, 600),
+                  accounts: [],
+                },
+              ],
+            },
+            {
+              categoryId: 6,
+              categoryName: "Long-Term Liability",
+              ...figures(1000, -50, 950),
+              accountTypes: [],
+            },
+          ],
+        }}
+      />
+    );
     await user.click(screen.getByTestId("row-cat:5"));
     await user.click(screen.getByTestId("row-type:5:15"));
 
-    for (const name of ["Current Liability", "Credit Card", "Visa ...1234", "Total"]) {
-      const cells = within(screen.getByText(name).closest("tr")!).getAllByRole("cell");
-      expect(cells.map((cell) => cell.textContent)).toEqual([
-        name, "$1,200.00", "$120.54", "10.0%", "$1,079.46", "90.0%",
-      ]);
-    }
+    const [, ...rows] = screen.getAllByRole("row");
+    expect(
+      rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent))
+    ).toEqual([
+      ["Current Liability", "$3,000.00", "$720.54", "24.0%", "$2,279.46", "76.0%"],
+      ["Credit Card", "$2,000.00", "$320.54", "16.0%", "$1,679.46", "84.0%"],
+      ["Visa ...1234", "$1,200.00", "$120.54", "10.0%", "$1,079.46", "90.0%"],
+      ["Amex ...5678", "$800.00", "$200.00", "25.0%", "$600.00", "75.0%"],
+      ["Line of Credit", "$1,000.00", "$400.00", "40.0%", "$600.00", "60.0%"],
+      ["Long-Term Liability", "$1,000.00", "$50.00", "5.0%", "$950.00", "95.0%"],
+      ["Total", "$4,000.00", "$770.54", "19.3%", "$3,229.46", "80.7%"],
+    ]);
   });
 
   // Interest can accrue in a period with no payments at all, so there's nothing
