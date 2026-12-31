@@ -16,7 +16,7 @@ import {
   categoryIdsWithRoles,
   valueList,
 } from "@/lib/queries/_aggregates";
-import { pct, pctOrNull } from "@/lib/metrics/_percent";
+import { pct, percentChange } from "@/lib/metrics/_percent";
 import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
 import {
   promoBadgeByAccount,
@@ -467,7 +467,7 @@ export async function getLiabilityPerformance(
                 currentValue: a.currentValue,
                 startValue: a.startValue,
                 change,
-                percentChange: pctOrNull(change, Math.abs(a.startValue)),
+                percentChange: percentChange(a.startValue, a.currentValue),
                 percentOfParent: pct(a.currentValue, t.currentValue),
                 percentOfTotal: pct(a.currentValue, totalCurrentValue),
                 ...(a.activePromo && { activePromo: a.activePromo }),
@@ -482,7 +482,7 @@ export async function getLiabilityPerformance(
             currentValue: t.currentValue,
             startValue: t.startValue,
             change: typeChange,
-            percentChange: pctOrNull(typeChange, Math.abs(t.startValue)),
+            percentChange: percentChange(t.startValue, t.currentValue),
             percentOfParent: pct(t.currentValue, cat.currentValue),
             percentOfTotal: pct(t.currentValue, totalCurrentValue),
             accounts,
@@ -496,7 +496,7 @@ export async function getLiabilityPerformance(
         currentValue: cat.currentValue,
         startValue: cat.startValue,
         change: catChange,
-        percentChange: pctOrNull(catChange, Math.abs(cat.startValue)),
+        percentChange: percentChange(cat.startValue, cat.currentValue),
         percentOfTotal: pct(cat.currentValue, totalCurrentValue),
         accountTypes,
       };
@@ -507,7 +507,7 @@ export async function getLiabilityPerformance(
     totalCurrentValue,
     totalStartValue,
     totalChange,
-    totalPercentChange: pctOrNull(totalChange, Math.abs(totalStartValue)),
+    totalPercentChange: percentChange(totalStartValue, totalCurrentValue),
     categories,
   };
 }

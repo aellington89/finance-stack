@@ -242,6 +242,19 @@ describe("getLiabilityPerformance", () => {
         expect(acctSum).toBeCloseTo(type.currentValue, 2);
       }
     }
+
+    // Each % Change divides by the start's size, at every level. The card is
+    // alone in current liabilities and the mortgage in non-current ones, so
+    // each one's category and type read as its account does.
+    for (const [categoryId, percent] of [[5, 20], [6, 2.5]]) {
+      const cat = result.categories.find((c) => c.categoryId === categoryId);
+      expect(cat?.percentChange).toBe(percent);
+      expect(cat?.accountTypes.map((t) => t.percentChange)).toEqual([percent]);
+      expect(
+        cat?.accountTypes[0].accounts.map((a) => a.percentChange)
+      ).toEqual([percent]);
+    }
+    expect(result.totalPercentChange).toBe(2.59);
   });
 
   it("returns null percentChange when start balance is zero", async () => {
