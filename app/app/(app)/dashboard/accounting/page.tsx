@@ -15,6 +15,7 @@ import {
 import { AccountingChart } from "@/components/charts/accounting-chart";
 import { ExpensesCategoryChart } from "@/components/charts/expenses-category-chart";
 import { AccountingKpiCard } from "@/components/dashboard/accounting-kpi-card";
+import { accountingChange } from "@/components/dashboard/accounting-change";
 import { AccountingFilters as AccountingFiltersUI } from "@/components/dashboard/accounting-filters";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { DrilldownTabs } from "@/components/dashboard/drilldown-tabs";
@@ -41,32 +42,6 @@ const formatCurrency = (n: number) =>
     currency: "USD",
     minimumFractionDigits: 2,
   }).format(n);
-
-function computeChange(
-  current: number,
-  previous: number,
-  prevLabel: string
-): {
-  percent: number;
-  direction: "up" | "down" | "none";
-  label: string;
-} {
-  if (previous === 0 && current === 0) {
-    return { percent: 0, direction: "none", label: `vs. ${prevLabel}` };
-  }
-  if (previous === 0) {
-    return { percent: 100, direction: "up", label: `vs. ${prevLabel}: ${formatCurrency(previous)}` };
-  }
-  const pct = ((current - previous) / previous) * 100;
-  if (pct === 0) {
-    return { percent: 0, direction: "none", label: `vs. ${prevLabel}` };
-  }
-  return {
-    percent: Math.abs(pct),
-    direction: pct > 0 ? "up" : "down",
-    label: `vs. ${prevLabel}: ${formatCurrency(previous)}`,
-  };
-}
 
 // Takes the already-validated filter params (Issue #179) and adds the date
 // window plus timeGrouping, which is matched against VALID_GROUPINGS and used
@@ -174,17 +149,17 @@ export default async function AccountingPage({
     getUniqueDescriptions(),
   ]);
 
-  const incomeChange = toDate ? computeChange(
+  const incomeChange = toDate ? accountingChange(
     toDate.currentIncome,
     toDate.previousIncome,
     toDate.previousMonthLabel
   ) : undefined;
-  const expenseChange = toDate ? computeChange(
+  const expenseChange = toDate ? accountingChange(
     toDate.currentExpenses,
     toDate.previousExpenses,
     toDate.previousMonthLabel
   ) : undefined;
-  const investmentChange = toDate ? computeChange(
+  const investmentChange = toDate ? accountingChange(
     toDate.currentInvestments,
     toDate.previousInvestments,
     toDate.previousMonthLabel

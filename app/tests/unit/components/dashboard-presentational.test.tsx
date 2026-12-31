@@ -102,6 +102,26 @@ describe("AccountingKpiCard", () => {
     expect(screen.queryByText(/0\.00%/)).not.toBeInTheDocument();
   });
 
+  // Issue #712. From $0.00 the change is undefined, though its direction is
+  // still "up", so neither a good nor a bad direction may colour it.
+  it.each(["up", "down"] as const)(
+    "shows '—' with no arrow or colour for an unknown percent, when %s is good",
+    (positiveDirection) => {
+      const { container } = render(
+        <AccountingKpiCard
+          title="Income"
+          value="$500.00"
+          positiveDirection={positiveDirection}
+          change={{ percent: null, direction: "up", label: "vs. Feb: $0.00" }}
+        />
+      );
+      expect(screen.getByText("—")).toBeInTheDocument();
+      expect(screen.getByText("vs. Feb: $0.00")).toBeInTheDocument();
+      expect(container).not.toHaveTextContent(/[↑↓%]|No change/);
+      expect(container.innerHTML).not.toMatch(/text-(green|red)-/);
+    }
+  );
+
   it("renders the comparison label alongside any change", () => {
     render(
       <AccountingKpiCard

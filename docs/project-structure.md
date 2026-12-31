@@ -187,6 +187,7 @@ finance-stack/
 │   │   │   ├── coming-soon.tsx           # Placeholder body for scaffolded drill-down pages not yet built out
 │   │   │   ├── accounting-filters.tsx    # Label-less multi-select combobox filter bar for accounting page
 │   │   │   ├── accounting-kpi-card.tsx   # KPI card with change indicator for accounting metrics
+│   │   │   ├── accounting-change.ts      # The arrow, percent and label for a "to Date" card's change from the previous period; unit-tested (#712)
 │   │   │   ├── date-range-filter.tsx     # URL-param-driven date range filter wrapper; its default's label, scrolling, and extra parameters are props (#560)
 │   │   │   ├── latest-address.tsx        # LatestAddressProvider + useLatestAddress() — the address last asked for, so a control keeps another's change that's still loading (#560)
 │   │   │   ├── date-range-error.tsx       # Inline "Invalid date range" error state (rendered when validateDateRange rejects params)
