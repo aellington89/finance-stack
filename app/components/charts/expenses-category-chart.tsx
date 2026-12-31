@@ -16,6 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { formatCurrency } from "@/lib/format/financial";
+import { categoryShare } from "@/lib/metrics/category-share";
 
 // Distinct palette for up to 12 slices + an "Other" gray
 const SLICE_COLORS = [
@@ -149,10 +150,7 @@ export function ExpensesCategoryChart({ data, title = "Total Expenses by Categor
         {/* Legend */}
         <div className="grid w-full grid-cols-2 gap-x-4 gap-y-1 text-xs">
           {chartData.map((entry, i) => {
-            const pct =
-              grandTotal > 0
-                ? ((entry.total / grandTotal) * 100).toFixed(2)
-                : "0.00";
+            const pct = categoryShare(entry.total, grandTotal).toFixed(2);
             return (
               <div key={entry.category} className="flex items-center gap-2">
                 <div

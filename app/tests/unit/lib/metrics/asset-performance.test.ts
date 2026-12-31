@@ -235,6 +235,7 @@ describe("buildAssetPerformance", () => {
       const stock = result.categories[0].accountTypes[0];
       expect(stock.percentChange).toBe(6.67);
       expect(stock.accounts.find((a) => a.accountName === "IRA")?.percentChange).toBe(-20);
+      expect(result.categories.map((c) => c.percentChange)).toEqual([6.11, 32.26]);
     });
 
     it("sorts every level by current value, largest first", () => {

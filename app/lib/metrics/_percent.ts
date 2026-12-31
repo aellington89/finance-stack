@@ -15,16 +15,24 @@ export const round2 = (n: number): number => Math.round(n * 100) / 100;
 /**
  * `num` as a percent of `den`, rounded to 2 dp. A zero denominator yields 0,
  * which is right for a share ("% of Total" when nothing moved) but wrong for a
- * rate of change — use `pctOrNull` for that.
+ * rate of change — use `percentChange` for that.
  */
 export const pct = (num: number, den: number): number =>
   den !== 0 ? round2((num / den) * 100) : 0;
 
-/**
- * As `pct`, but a zero denominator yields `null`. `% Change` is undefined when
- * the start balance is zero (e.g. an account opened mid-period), and `null` is
- * what lets the UI render "—" through formatPercentChange instead of a
- * misleading 0.00%.
- */
-export const pctOrNull = (num: number, den: number): number | null =>
+/** As `pct`, but a zero denominator yields `null`: a rate with no base. */
+const pctOrNull = (num: number, den: number): number | null =>
   den !== 0 ? round2((num / den) * 100) : null;
+
+/**
+ * The change from `start` to `end` as a percent of the start's size, rounded to
+ * 2 dp: the performance tables' `% Change` (Issue #712).
+ *
+ * Dividing by `|start|` gives the percent the sign of the change. Dividing by
+ * the signed start made an overdrawn account's recovery (-$100 → +$50) read
+ * -150% (Issue #143). From a start of zero, such as an account opened
+ * mid-period, the change is undefined: `null`, which the UI shows as "—" rather
+ * than a misleading 0.00%.
+ */
+export const percentChange = (start: number, end: number): number | null =>
+  pctOrNull(end - start, Math.abs(start));

@@ -251,7 +251,7 @@ finance-stack/
 │   │   ├── actions/recurring-transaction.ts # Server actions for recurring transaction create, update, delete; a save adds what is already due (#135)
 │   │   ├── actions/budget.ts             # Server actions for budget and monthly-total create, update, stop; each change starts this month, and budgets must fit the total (#542, #554)
 │   │   ├── actions/liability-terms.ts    # Server actions that add, edit and delete a liability's dated APR and credit limit changes, under the account's lock (#597)
-│   │   ├── metrics/_percent.ts           # Shared percent math (round2, pct, pctOrNull) for the formulas and the drilldown queries
+│   │   ├── metrics/_percent.ts           # Shared percent math (round2, pct, percentChange) for the formulas and the drilldown queries
 │   │   ├── metrics/net-worth-drivers.ts  # Pure builder for the drivers tree (category → type → account), unit-tested
 │   │   ├── metrics/asset-performance.ts  # Pure builder for the asset performance tree, unit-tested
 │   │   ├── metrics/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status, and a projection that charges each of a card's balances its own rate; unit-tested (#417, #427, #599)
@@ -261,6 +261,7 @@ finance-stack/
 │   │   ├── metrics/net-worth-ratios.ts   # Summary's gauges: assets and equity per dollar of debt, and the percent of assets owned; unit-tested (#712)
 │   │   ├── metrics/debt-service.ts       # Interest and principal as shares of the payments made; unit-tested (#712)
 │   │   ├── metrics/reimbursement.ts      # Work expenses still to be reimbursed, and the percent paid back; unit-tested (#712)
+│   │   ├── metrics/category-share.ts     # A category's share of all categories' total; unit-tested (#712)
 │   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, the balance on a day from the daily view, a day capped at today, bound IN-list, promo-active interval)
 │   │   ├── queries/accounts.ts           # Account balance queries (ROLLUP aggregation)
 │   │   ├── queries/accounting.ts         # Accounting queries (time series, period totals, category breakdown, averages)
@@ -300,7 +301,7 @@ finance-stack/
 │   │   ├── unit/                         # Unit tests (no DB required)
 │   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction, balance-transfer, budget, budget-month, budget-chart, liability-terms)
 │   │   │   ├── actions/                  #   Action utility tests (buildFieldErrors)
-│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields, Summary's headline)
+│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields, Summary's headline, the category donut's legend)
 │   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff, the pre-commit hook run by real commits, the Makefile and its owner check, what `make db-reset` refuses, the shell scripts' line endings)
 │   │   │   ├── next-config-headers.test.ts  #   Security-header + CSP contract — the CI gate for #182
 │   │   │   └── lib/                      #   Library utility tests
@@ -312,7 +313,7 @@ finance-stack/
 │   │   │       ├── recurring/            #     Recurring-date math (anchor clamping, due walks, labels, time-zone independence) and the scheduler's timer (#135)
 │   │   │       ├── log.test.ts           #     Structured logger (single-line output, LOG_LEVEL gate, hostile payloads)
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
-│   │   │       ├── metrics/              #     The financial formulas (percent math, net worth drivers, asset performance, balance transfer payoff, debt cost, debt mix split, budget status, net worth ratios, debt service shares, reimbursement) (#712)
+│   │   │       ├── metrics/              #     The financial formulas (percent math, net worth drivers, asset performance, balance transfer payoff, debt cost, debt mix split, budget status, net worth ratios, debt service shares, reimbursement, category share) (#712)
 │   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing), and a check that balances are read only through the views (#711)
 │   │   ├── jsdom/                        # The jsdom project's setup file, and helpers that type before hydration (#296, #614, #625)
 │   │   ├── support/                      # Helpers shared across test files
