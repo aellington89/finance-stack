@@ -79,18 +79,6 @@ describe("AccountingKpiCard", () => {
     expect(screen.getByText("↓ 12.50%")).toBeInTheDocument();
   });
 
-  it("colours a rise green when up is the good direction", () => {
-    render(
-      <AccountingKpiCard
-        title="Income"
-        value="$1,000.00"
-        positiveDirection="up"
-        change={{ percent: 5, direction: "up", label: "vs. Feb" }}
-      />
-    );
-    expect(screen.getByText("↑ 5.00%")).toHaveClass("text-green-500");
-  });
-
   it("colours the same fall red when up is the good direction", () => {
     const { container } = render(
       <AccountingKpiCard
@@ -101,6 +89,22 @@ describe("AccountingKpiCard", () => {
       />
     );
     expect(container.innerHTML).toContain("text-red-500");
+  });
+
+  // A rise in income is green, and a rise in expenses is red.
+  it.each([
+    ["up", "text-green-500"],
+    ["down", "text-red-500"],
+  ] as const)("colours a rise by whether %s is the good direction", (positiveDirection, colour) => {
+    render(
+      <AccountingKpiCard
+        title="Income"
+        value="$1,000.00"
+        positiveDirection={positiveDirection}
+        change={{ percent: 5, direction: "up", label: "vs. Feb" }}
+      />
+    );
+    expect(screen.getByText("↑ 5.00%")).toHaveClass(colour);
   });
 
   it("says 'No change' rather than showing an arrow and 0.00%", () => {
