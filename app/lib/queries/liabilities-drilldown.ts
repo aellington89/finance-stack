@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { sql, type SQL } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   LIABILITY_CATEGORY_IDS,
   LIABILITY_CURRENT_CATEGORY_ID,
@@ -11,8 +11,8 @@ import {
   DEBT_SERVICE_ROLES,
 } from "@/lib/constants/reporting-roles";
 import {
-  balanceAtDate,
-  balanceRowPerAccount,
+  balanceOn,
+  cappedAtToday,
   categoryIdsWithRoles,
   valueList,
 } from "@/lib/queries/_aggregates";
@@ -23,6 +23,10 @@ import {
   promoBalanceByType,
 } from "@/lib/queries/balance-transfer-payoff";
 
+// Every balance here comes from v_account_balances_daily, which decides which
+// accounts count, and which of them are liabilities (ADR 0012), so the totals
+// match getCurrentNetWorth().totalLiabilities.
+//
 // Sign convention: liability balances are stored as negative numbers in
 // account_balance_history. We preserve that sign throughout — this module
 // returns raw cumulative_balance values (negative for outstanding debt).
@@ -33,7 +37,9 @@ import {
 // account_type_categories ids. These stay pinned by id, and legitimately so:
 // that table ships with the application, identical on every install, which the
 // seed-data taxonomy in docs/database.md calls app-owned reference data rather
-// than the defect the transaction_categories pins were.
+// than the defect the transaction_categories pins were. The ids
+// decide which transactions count below, and the view's is_liability which
+// balances do.
 const LIABILITY_IDS = valueList(LIABILITY_CATEGORY_IDS);
 
 // Which categories count as debt activity is now the user's answer, not the
@@ -185,40 +191,32 @@ export interface DebtWaterfallData {
 // ── Queries ────────────────────────────────────────────────────────
 
 /**
- * Snapshot of liability allocation as of `dateTo` (default: latest balance
- * date per account). Returns nested structure (category → account type)
+ * Snapshot of liability allocation as of `dateTo`, or today when it's later than
+ * that or there's none. Returns nested structure (category → account type)
  * suitable for a treemap. Values are negative magnitudes (raw balances).
  */
 export async function getLiabilityAllocation(
   dateTo?: string
 ): Promise<LiabilityAllocationData> {
-  // Accounts closed on or before the as-of date contribute nothing — their
-  // last balance_history row is the day before closure (rebuild-balance.ts:33)
-  // and would otherwise be picked up as the account's latest row.
-  const asOfExpr = dateTo ? sql`${dateTo}::date` : sql`CURRENT_DATE`;
   // The promo split is what is left on each active transfer, which only a
   // replay of the card's balance history can say (Issue #427). On the
   // drilldown, the tracker and the badge read the same request-cached run.
   const [result, { transfers }] = await Promise.all([
     db.execute(sql`
     SELECT
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      at.account_type_id,
-      at.account_type AS account_type_name,
-      MAX(abh.balance_date) AS as_of,
-      COALESCE(SUM(abh.cumulative_balance), 0) AS value
-    FROM accounts a
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
-    ${balanceRowPerAccount(dateTo)}
-    WHERE atc.account_type_category_id IN (${LIABILITY_IDS})
-      AND (a.closed_date IS NULL OR a.closed_date > ${asOfExpr})
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      b.account_type_id,
+      b.account_type AS account_type_name,
+      MAX(b.balance_date) AS as_of,
+      COALESCE(SUM(b.balance), 0) AS value
+    FROM v_account_balances_daily b
+    WHERE b.is_liability
+      AND b.balance_date = ${cappedAtToday(dateTo)}
     GROUP BY
-      atc.account_type_category_id, atc.account_type_category,
-      at.account_type_id, at.account_type
-    ORDER BY atc.account_type_category_id, at.account_type_id
+      b.account_type_category_id, b.account_type_category,
+      b.account_type_id, b.account_type
+    ORDER BY b.account_type_category_id, b.account_type_id
   `),
     getActiveTransferBalances(dateTo),
   ]);
@@ -329,7 +327,9 @@ export async function getLiabilityPerformance(
   dateFrom: string,
   dateTo?: string
 ): Promise<LiabilityPerformanceData> {
-  const endDate = dateTo ?? sql`CURRENT_DATE`;
+  // Both, or a range that starts after today would show every debt as new.
+  const startDate = cappedAtToday(dateFrom);
+  const endDate = cappedAtToday(dateTo);
 
   // The badge names the earliest-ending active transfer that still has a
   // balance (Issue #427), from the same request-cached split the tracker and
@@ -337,26 +337,22 @@ export async function getLiabilityPerformance(
   const [result, { transfers }] = await Promise.all([
     db.execute(sql`
     SELECT
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      at.account_type_id,
-      at.account_type AS account_type_name,
-      a.account_id,
-      a.account_name,
-      ${balanceAtDate(dateFrom, "start_balance")},
-      ${balanceAtDate(endDate, "end_balance")}
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
-    WHERE atc.account_type_category_id IN (${LIABILITY_IDS})
-      AND abh.balance_date IN (${dateFrom}::date, ${endDate}::date)
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      b.account_type_id,
+      b.account_type AS account_type_name,
+      b.account_id,
+      b.account_name,
+      ${balanceOn(startDate, "start_balance")},
+      ${balanceOn(endDate, "end_balance")}
+    FROM v_account_balances_daily b
+    WHERE b.is_liability
+      AND b.balance_date IN (${startDate}, ${endDate})
     GROUP BY
-      atc.account_type_category_id, atc.account_type_category,
-      at.account_type_id, at.account_type,
-      a.account_id, a.account_name
-    ORDER BY atc.account_type_category_id, at.account_type_id, a.account_id
+      b.account_type_category_id, b.account_type_category,
+      b.account_type_id, b.account_type,
+      b.account_id, b.account_name
+    ORDER BY b.account_type_category_id, b.account_type_id, b.account_id
   `),
     getActiveTransferBalances(dateTo),
   ]);
@@ -524,36 +520,30 @@ export async function getLiabilityTrendDecomposition(
   dateFrom?: string,
   dateTo?: string
 ): Promise<LiabilityDecompositionPoint[]> {
-  const conditions: SQL[] = [
-    sql`atc.account_type_category_id IN (${LIABILITY_IDS})`,
-  ];
+  const conditions = [sql`b.is_liability`];
 
   if (dateFrom) {
-    conditions.push(sql`abh.balance_date >= ${dateFrom}`);
+    conditions.push(sql`b.balance_date >= ${dateFrom}`);
   }
   if (dateTo) {
-    conditions.push(sql`abh.balance_date <= ${dateTo}`);
+    conditions.push(sql`b.balance_date <= ${dateTo}`);
   }
 
   const whereClause = sql`WHERE ${sql.join(conditions, sql` AND `)}`;
 
   const result = await db.execute(sql`
     SELECT
-      abh.balance_date AS date,
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      at.account_type_id,
-      at.account_type AS account_type_name,
-      a.account_id,
-      a.account_name,
-      abh.cumulative_balance
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
+      b.balance_date AS date,
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      b.account_type_id,
+      b.account_type AS account_type_name,
+      b.account_id,
+      b.account_name,
+      b.balance AS cumulative_balance
+    FROM v_account_balances_daily b
     ${whereClause}
-    ORDER BY abh.balance_date ASC, atc.account_type_category_id, a.account_id
+    ORDER BY b.balance_date ASC, b.account_type_category_id, b.account_id
   `);
 
   type Row = {
@@ -586,13 +576,14 @@ export async function getLiabilityTrendDecomposition(
  * preserve their natural sign on the liability side: payments are positive
  * (paydown), interest is negative (added debt). `principalPaid =
  * totalPayments + interestAccrued` because the negative interest sum
- * subtracts the interest portion.
+ * subtracts the interest portion. Like the tab's balances, it stops at today,
+ * so a transaction dated later doesn't count until its day.
  */
 export async function getDebtServiceSummary(
   dateFrom: string,
   dateTo?: string
 ): Promise<DebtServiceData> {
-  const endDate = dateTo ?? sql`CURRENT_DATE`;
+  const endDate = cappedAtToday(dateTo);
 
   const result = await db.execute(sql`
     SELECT
@@ -612,7 +603,7 @@ export async function getDebtServiceSummary(
     JOIN account_type_categories atc
       ON atc.account_type_category_id = at.account_type_category_id
     WHERE atc.account_type_category_id IN (${LIABILITY_IDS})
-      AND t.transaction_date BETWEEN ${dateFrom}::date AND ${endDate}::date
+      AND t.transaction_date BETWEEN ${dateFrom}::date AND ${endDate}
       AND t.transaction_category_id IN (${DEBT_SERVICE_CATEGORIES})
     GROUP BY
       atc.account_type_category_id, atc.account_type_category,
@@ -737,17 +728,16 @@ export async function getDebtWaterfall(
   dateFrom: string,
   dateTo?: string
 ): Promise<DebtWaterfallData> {
-  const endDate = dateTo ?? sql`CURRENT_DATE`;
+  const startDate = cappedAtToday(dateFrom);
+  const endDate = cappedAtToday(dateTo);
 
   const balanceResult = await db.execute(sql`
     SELECT
-      ${balanceAtDate(dateFrom, "start_balance")},
-      ${balanceAtDate(endDate, "end_balance")}
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    WHERE at.account_type_category_id IN (${LIABILITY_IDS})
-      AND abh.balance_date IN (${dateFrom}::date, ${endDate}::date)
+      ${balanceOn(startDate, "start_balance")},
+      ${balanceOn(endDate, "end_balance")}
+    FROM v_account_balances_daily b
+    WHERE b.is_liability
+      AND b.balance_date IN (${startDate}, ${endDate})
   `);
 
   const balanceRow = (balanceResult.rows as {
@@ -757,6 +747,8 @@ export async function getDebtWaterfall(
   const startBalance = parseFloat(balanceRow?.start_balance) || 0;
   const endBalance = parseFloat(balanceRow?.end_balance) || 0;
 
+  // From dateFrom, not startDate: in a range that starts after today, today's
+  // payments would count against a balance that doesn't change.
   const txResult = await db.execute(sql`
     SELECT
       COALESCE(SUM(CASE WHEN t.transaction_category_id IN (${PAYMENT_CATEGORIES})
@@ -767,7 +759,7 @@ export async function getDebtWaterfall(
     JOIN accounts a ON a.account_id = t.account_id
     JOIN account_types at ON at.account_type_id = a.account_type_id
     WHERE at.account_type_category_id IN (${LIABILITY_IDS})
-      AND t.transaction_date BETWEEN ${dateFrom}::date AND ${endDate}::date
+      AND t.transaction_date BETWEEN ${dateFrom}::date AND ${endDate}
   `);
 
   const txRow = (txResult.rows as { payments: string; interest: string }[])[0];

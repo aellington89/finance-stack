@@ -2,7 +2,7 @@ import { cache } from "react";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { DEBT_ACCRUAL_ROLES } from "@/lib/constants/reporting-roles";
-import { balanceRowPerAccount, categoryIdsWithRoles, valueList } from "@/lib/queries/_aggregates";
+import { cappedAtToday, categoryIdsWithRoles, valueList } from "@/lib/queries/_aggregates";
 import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
 import { debtCents } from "@/lib/queries/balance-transfer-payoff";
 import {
@@ -14,20 +14,15 @@ import {
   type DebtCostSummary,
   type PromoBalance,
 } from "@/lib/queries/debt-metrics";
-import {
-  LIABILITY_CATEGORY_IDS,
-  LIABILITY_NON_CURRENT_CATEGORY_ID,
-} from "@/lib/queries/liability-categories";
+import { LIABILITY_NON_CURRENT_CATEGORY_ID } from "@/lib/queries/liability-categories";
 import { termsInForceOn } from "@/lib/queries/liability-terms";
 
 // What the debt costs and how much credit is in use (Issue #598): the reads
 // behind the Liabilities drilldown's figures. The math is in debt-metrics.ts.
 
-const LIABILITY_IDS = valueList(LIABILITY_CATEGORY_IDS);
-
 const num = (v: string | null): number | null => (v === null ? null : parseFloat(v));
 
-/** An open liability account on the as-of date: its balance and its terms in force. */
+/** A liability account that counts on the as-of date: its balance and its terms in force. */
 export interface DebtPosition {
   accountId: number;
   accountName: string;
@@ -44,18 +39,15 @@ export interface DebtPosition {
 }
 
 /**
- * Every liability account open on `dateTo` (or today) that has a balance to
- * read, by account id. With `dateTo`, that is a balance row on that very day, so
- * a range that ends in the future lists no accounts. Nor does one that ends today
- * list an account that ensureTodayBalances() hasn't carried forward to today yet,
- * nor a past one an account with no row on its last day, such as one that closed
- * before the dashboard next loaded. Without `dateTo`, the account's latest row
- * counts, whatever its day. An empty list can therefore mean "no balances on that
- * day", not only "no open liabilities". A page awaits ensureTodayBalances() first.
+ * Every liability account that counts on `dateTo`, by account id, or today when
+ * it's later than that or there's none. v_account_balances_daily decides which
+ * do (ADR 0012): an account counts from its opened date until its closed date,
+ * and on a day with no stored balance since its last one, at that one.
  *
- * The rows can start after the account's opened date: a new card gets its first
+ * Its rows can start after the account's opened date: a new card gets its first
  * with its first transaction, or the first time the dashboard loads. Before that
- * it isn't listed, and nor is its limit.
+ * it isn't listed, and nor is its limit, so a page awaits ensureTodayBalances()
+ * first.
  *
  * One statement reads the balances and the terms, so the two are always as of
  * the same day. React's `cache` shares one run between the figures that need
@@ -65,11 +57,7 @@ export interface DebtPosition {
  */
 export const getDebtPositions = cache(
   async (dateTo: string | undefined): Promise<DebtPosition[]> => {
-    const asOfExpr = dateTo ? sql`${dateTo}::date` : sql`CURRENT_DATE`;
-
-    // The closed-account filter matters with and without a `dateTo`. Closing an
-    // account doesn't rebuild its balances, so its rows can run past its closed
-    // date, and without a `dateTo` its latest row counts, however old.
+    const asOf = cappedAtToday(dateTo);
     const result = await db.execute<{
       account_id: number;
       account_name: string;
@@ -80,20 +68,17 @@ export const getDebtPositions = cache(
       as_of: string;
     }>(sql`
       SELECT
-        a.account_id,
-        a.account_name,
-        at.account_type_category_id AS category_id,
-        abh.cumulative_balance AS balance,
+        b.account_id,
+        b.account_name,
+        b.account_type_category_id AS category_id,
+        b.balance,
         t.apr,
         t.credit_limit,
-        (${asOfExpr})::text AS as_of
-      FROM accounts a
-      JOIN account_types at ON at.account_type_id = a.account_type_id
-      ${balanceRowPerAccount(dateTo)}
-      LEFT JOIN ${termsInForceOn(asOfExpr)} t ON t.account_id = a.account_id
-      WHERE at.account_type_category_id IN (${LIABILITY_IDS})
-        AND (a.closed_date IS NULL OR a.closed_date > ${asOfExpr})
-      ORDER BY a.account_id
+        b.balance_date::text AS as_of
+      FROM v_account_balances_daily b
+      LEFT JOIN ${termsInForceOn(asOf)} t ON t.account_id = b.account_id
+      WHERE b.is_liability AND b.balance_date = ${asOf}
+      ORDER BY b.account_id
     `);
 
     return result.rows.map((r) => ({
@@ -114,18 +99,19 @@ export const getDebtPositions = cache(
  * effectiveApr(), has no entry.
  *
  * Interest is what Debt Service counts for the same range, the rows whose
- * category has an accrual role, less any on a day with no balance row. An
- * account has none before its opened date, though it can have transactions
- * then. The average and the days come from the balance rows in the range, one
- * per day, so an account opened partway through is judged on its own days. A
- * day in credit counts as nothing owed, in the average and in the days owed.
+ * category has an accrual role, less any on a day the account doesn't count,
+ * such as one before its opened date. The average and the days come from the
+ * days it counts in the range, one row each, so an account opened partway
+ * through is judged on its own days. A day in credit counts as nothing owed, in
+ * the average and in the days owed.
  */
 async function getEffectiveAprs(
   accountIds: number[],
   dateFrom: string,
   asOf: string
 ): Promise<Map<number, number>> {
-  // The join leaves out an account with no interest, which has no rate.
+  // HAVING leaves out an account with no interest, which has no rate. The
+  // interest is added up by day first, so that a day has one row in the average.
   const result = await db.execute<{
     account_id: number;
     interest: string;
@@ -134,24 +120,24 @@ async function getEffectiveAprs(
     days_owed: number;
   }>(sql`
     SELECT
-      abh.account_id,
-      i.interest,
-      AVG(GREATEST(0, -abh.cumulative_balance)) AS average_owed,
-      MAX(abh.balance_date) - MIN(abh.balance_date) + 1 AS days,
-      (COUNT(*) FILTER (WHERE abh.cumulative_balance < 0))::int AS days_owed
-    FROM account_balance_history abh
-    JOIN (
-      SELECT t.account_id, SUM(-t.amount) AS interest
+      b.account_id,
+      SUM(i.interest) AS interest,
+      AVG(GREATEST(0, -b.balance)) AS average_owed,
+      MAX(b.balance_date) - MIN(b.balance_date) + 1 AS days,
+      (COUNT(*) FILTER (WHERE b.balance < 0))::int AS days_owed
+    FROM v_account_balances_daily b
+    LEFT JOIN (
+      SELECT t.account_id, t.transaction_date, SUM(-t.amount) AS interest
       FROM transactions t
-      JOIN account_balance_history b
-        ON b.account_id = t.account_id AND b.balance_date = t.transaction_date
       WHERE t.account_id IN (${valueList(accountIds)})
         AND t.transaction_date BETWEEN ${dateFrom}::date AND ${asOf}::date
         AND t.transaction_category_id IN (${categoryIdsWithRoles(DEBT_ACCRUAL_ROLES)})
-      GROUP BY t.account_id
-    ) i ON i.account_id = abh.account_id
-    WHERE abh.balance_date BETWEEN ${dateFrom}::date AND ${asOf}::date
-    GROUP BY abh.account_id, i.interest
+      GROUP BY t.account_id, t.transaction_date
+    ) i ON i.account_id = b.account_id AND i.transaction_date = b.balance_date
+    WHERE b.account_id IN (${valueList(accountIds)})
+      AND b.balance_date BETWEEN ${dateFrom}::date AND ${asOf}::date
+    GROUP BY b.account_id
+    HAVING COUNT(i.interest) > 0
   `);
 
   const aprs = new Map<number, number>();
@@ -184,12 +170,12 @@ export interface DebtCost extends DebtCostSummary {
  * `dateFrom`.
  *
  * `null` when no account listed by getDebtPositions() has a stated APR, so also
- * when none has a balance on `dateTo`. An active promo has an APR, but without
+ * when none counts on `dateTo`. An active promo has an APR, but without
  * a stated one it isn't enough: a tab with no terms recorded stays as it was.
  *
- * With no `dateTo`, the positions and the transfers each read CURRENT_DATE, so
- * a load across midnight UTC can mix two days, as the tab's other queries can.
- * Issue #598 accepts that.
+ * With no `dateTo`, or one after today, the positions and the transfers each
+ * read CURRENT_DATE, so a load across midnight UTC can mix two days, as the tab's
+ * other queries can. Issue #598 accepts that.
  */
 export async function getDebtCost(
   dateFrom: string,
@@ -241,9 +227,9 @@ export async function getDebtCost(
  * its limit, over the accounts getDebtPositions() lists that have one, and the
  * overall figures, which leave long-term accounts out.
  *
- * `null` when none of those accounts has a limit, so also when none has a
- * balance on `dateTo`. It runs no query beyond getDebtPositions(), which it
- * shares with getDebtCost().
+ * `null` when none of those accounts has a limit, so also when none counts on
+ * `dateTo`. It runs no query beyond getDebtPositions(), which it shares with
+ * getDebtCost().
  */
 export async function getCreditUtilization(
   dateTo: string | undefined

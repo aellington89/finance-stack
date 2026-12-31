@@ -252,7 +252,7 @@ describe("LiabilityPerformanceTable — APR line", () => {
     }
   });
 
-  // An account not carried forward to today yet can have terms and no row here.
+  // The page reads both lists as of one day, so this doesn't happen there. The table doesn't rely on it.
   it("shows no note when the only rate belongs to an account the table doesn't list", () => {
     render(<LiabilityPerformanceTable data={data} aprs={aprs(21.99, 20.1449, 43)} />);
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();

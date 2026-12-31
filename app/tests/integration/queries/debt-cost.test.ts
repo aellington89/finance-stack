@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   accountBalanceHistory,
@@ -233,16 +233,17 @@ describe("getDebtPositions()", () => {
     expect(await positions(AS_OF)).toEqual([]);
   });
 
-  it("reads the latest balance and today's terms with no end date", CROSSES_MIDNIGHT, async () => {
+  it("reads today's balance and terms, with no end date or one from today on", CROSSES_MIDNIGHT, async () => {
     const { today, yesterday, tomorrow } = await databaseDays();
     const card = await createAccount("Card", {
       ledger: [["2020-01-10", "-500.00"], [today, "-20.00"]],
       terms: [
         [yesterday, "19.990", "4000.00"],
         [today, "22.490", "4500.00"],
+        [tomorrow, "24.990", "9000.00"],
       ],
     });
-    // Its last balance is yesterday's, which is still its latest one.
+    // Its last balance is yesterday's.
     const closed = await createAccount("Closed today", {
       closedDate: today,
       ledger: [["2020-01-10", "-60.00"]],
@@ -251,7 +252,7 @@ describe("getDebtPositions()", () => {
       SELECT MAX(balance_date)::text AS day FROM account_balance_history WHERE account_id = ${closed}
     `);
     expect(lastBalance.rows).toEqual([{ day: yesterday }]);
-    // Open, but not carried forward yet: its latest row is yesterday's too.
+    // Open, but with no row stored for today yet: its latest is yesterday's too.
     const noRowToday = await createAccount("No row today", { ledger: [["2020-01-10", "-75.00"]] });
     const removed = await db
       .delete(accountBalanceHistory)
@@ -264,7 +265,8 @@ describe("getDebtPositions()", () => {
       .returning({ day: accountBalanceHistory.balanceDate });
     expect(removed).toEqual([{ day: today }]);
 
-    expect(await positions()).toEqual([
+    const current = await positions();
+    expect(current).toEqual([
       expect.objectContaining({
         accountId: card,
         balance: -520,
@@ -272,13 +274,13 @@ describe("getDebtPositions()", () => {
         creditLimit: 4500,
         asOf: today,
       }),
-      // As of today, not the day of the balance it was read from.
+      // As of today, not the day of the stored balance.
       expect.objectContaining({ accountId: noRowToday, balance: -75, asOf: today }),
     ]);
 
-    // An end date needs a row on that day, not an earlier one.
-    expect(await positions(today)).toEqual([expect.objectContaining({ accountId: card })]);
-    expect(await positions(tomorrow)).toEqual([]);
+    expect(await positions(today)).toEqual(current);
+    // There are no balances after today, so a later end date reads today's.
+    expect(await positions(tomorrow)).toEqual(current);
   });
 });
 
@@ -483,11 +485,13 @@ const aprs = async () => (await getDebtCost(COST_FROM, COST_AS_OF))?.accounts;
 
 describe("getDebtCost()'s effective APR", () => {
   it("is the interest charged, as a yearly rate on the average owed", async () => {
-    // $1,000 for 33 days, then $635 for 40: $800 on average.
+    // $1,000 for 33 days, then $635 for 40: $800 on average. The first day has two
+    // charges, and still counts once in it.
     const card = await createAccount("Card", {
       ledger: [
         ["2015-01-10", "-960.00"],
-        [COST_FROM, "-40.00", INTEREST_ACCRUED],
+        [COST_FROM, "-25.00", INTEREST_ACCRUED],
+        [COST_FROM, "-15.00", INTEREST_ACCRUED],
         ["2015-05-22", "365.00", INTEREST_PAID],
       ],
       terms: [["2015-01-10", "21.990", null]],
@@ -628,6 +632,40 @@ describe("getDebtCost()'s effective APR", () => {
       statedApr: 21.99,
       effectiveApr: expect.closeTo(36.5, 8),
     });
+  });
+
+  it("doesn't change when the account gets a closed date ahead of time", CROSSES_MIDNIGHT, async () => {
+    const { today, start } = await databaseDays();
+    // $1,000 for the whole range, but for its last days: $2,000 from 10 days ago.
+    const { rows: [days] } = await db.execute<{ tenAgo: string; inThirty: string }>(
+      sql`SELECT (CURRENT_DATE - 10)::text AS "tenAgo", (CURRENT_DATE + 30)::text AS "inThirty"`
+    );
+    const card = await createAccount("Closing", {
+      ledger: [
+        ["2015-01-10", "-980.00"],
+        [start, "-20.00", INTEREST_ACCRUED],
+        [days.tenAgo, "-1000.00"],
+      ],
+      terms: [["2015-01-10", "21.990", null]],
+    });
+    const aprOf = async (dateTo?: string) =>
+      (await getDebtCost(start, dateTo))?.accounts.find((a) => a.accountId === card)?.effectiveApr;
+    // 62 days at $1,000 and 11 at $2,000: 5 x $20 on $1,150.68.
+    const expected = expect.closeTo((100 * 5 * 20) / ((62 * 1000 + 11 * 2000) / 73), 8);
+    expect(await aprOf()).toEqual(expected);
+
+    // Its balances stop where they are, as they did once the date was saved (Issue #641).
+    await db.update(accounts).set({ closedDate: days.inThirty }).where(eq(accounts.accountId, card));
+    await db
+      .delete(accountBalanceHistory)
+      .where(
+        and(
+          eq(accountBalanceHistory.accountId, card),
+          gt(accountBalanceHistory.balanceDate, days.tenAgo)
+        )
+      );
+    expect(await aprOf()).toEqual(expected);
+    expect(await aprOf(today)).toEqual(expected);
   });
 });
 
