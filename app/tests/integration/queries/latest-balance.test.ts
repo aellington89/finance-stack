@@ -2,29 +2,28 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { db } from "@/lib/db";
 import { accounts, accountBalanceHistory } from "@/drizzle/schema";
 import { inArray, sql, type SQL } from "drizzle-orm";
-import { balanceRowPerAccount } from "@/lib/queries/_aggregates";
 import { getAccountBalances, getAccountsList } from "@/lib/queries/accounts";
 import { getAssetAllocation, getLiquidityBreakdown } from "@/lib/queries/assets-drilldown";
 import { getLiabilityAllocation } from "@/lib/queries/liabilities-drilldown";
 
 /**
- * The "latest balance per account" path (Issue #126): every query that, given
- * no `dateTo`, reads each account's newest account_balance_history row.
+ * The "latest balance per account" path (Issue #126): what the app shows as an
+ * account's balance when no `dateTo` is given.
  *
- * Those queries used to pick that row with a correlated
+ * The queries used to pick each account's newest account_balance_history row
+ * with a correlated
  * `balance_date = (SELECT MAX(balance_date) … WHERE account_id = abh.account_id)`,
- * which Postgres evaluates once per history row. They then joined one row per
- * account through balanceRowPerAccount() (a LATERAL probe), and
- * v_account_balances_current has the same shape (migration 0009). Those that
- * read v_account_balances_daily instead (Issue #711) carry that latest row
- * forward to today, and leave out a closed account. The rewrite
- * was meant to move no numbers, so two kinds of test:
+ * which Postgres evaluates once per history row. v_account_balances_current now
+ * finds it with one probe per account (migration 0009), and the Accounts page
+ * reads that. The dashboard's queries read v_account_balances_daily (Issue #711),
+ * which carries that row forward to today and leaves out a closed account. Two
+ * kinds of test:
  *
- *   - Oracles. The old correlated SQL is kept here, and only here, and the new
- *     shape must return exactly its rows across the whole database (the seed
- *     plus the fixtures below).
+ *   - Oracle. The old correlated SQL is kept here, and only here, and
+ *     v_account_balances_current must return exactly its rows across the whole
+ *     database (the seed plus the fixtures below).
  *   - Deltas. Each query function's default path, read before and after the
- *     fixtures are added, must move by exactly the fixtures' latest balances.
+ *     fixtures are added, must move by exactly the balances that count today.
  *     Asserting deltas rather than totals keeps them independent of the mock
  *     seed's own accounts.
  *
@@ -121,50 +120,8 @@ async function rows(query: SQL) {
 }
 
 // ────────────────────────────────────────────────────────────────────
-// Oracles: new shape vs the correlated form it replaced
+// Oracle: the view vs the correlated form it replaced
 // ────────────────────────────────────────────────────────────────────
-
-describe("balanceRowPerAccount oracle", () => {
-  beforeEach(insertFixtures);
-
-  it("picks the same latest row per account as the correlated MAX()", async () => {
-    const actual = await rows(sql`
-      SELECT a.account_id, abh.balance_date::text AS balance_date, abh.cumulative_balance
-      FROM accounts a
-      ${balanceRowPerAccount()}
-      ORDER BY a.account_id
-    `);
-    const expected = await rows(sql`
-      SELECT abh.account_id, abh.balance_date::text AS balance_date, abh.cumulative_balance
-      FROM account_balance_history abh
-      WHERE abh.balance_date = (
-        SELECT MAX(balance_date) FROM account_balance_history
-        WHERE account_id = abh.account_id
-      )
-      ORDER BY abh.account_id
-    `);
-    expect(actual.length).toBeGreaterThan(0);
-    expect(actual).toEqual(expected);
-  });
-
-  it("picks the same rows as an equality filter when given a date", async () => {
-    const date = daysAgo(2);
-    const actual = await rows(sql`
-      SELECT a.account_id, abh.cumulative_balance
-      FROM accounts a
-      ${balanceRowPerAccount(date)}
-      ORDER BY a.account_id
-    `);
-    const expected = await rows(sql`
-      SELECT abh.account_id, abh.cumulative_balance
-      FROM account_balance_history abh
-      WHERE abh.balance_date = ${date}::date
-      ORDER BY abh.account_id
-    `);
-    expect(actual.length).toBeGreaterThan(0);
-    expect(actual).toEqual(expected);
-  });
-});
 
 describe("v_account_balances_current oracle", () => {
   beforeEach(insertFixtures);
@@ -197,7 +154,7 @@ describe("v_account_balances_current oracle", () => {
 });
 
 // ────────────────────────────────────────────────────────────────────
-// Deltas: each default path moves by exactly the fixtures' latest rows
+// Deltas: each default path moves by exactly the balances that count today
 // ────────────────────────────────────────────────────────────────────
 
 const typeValue = (

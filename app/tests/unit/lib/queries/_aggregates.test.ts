@@ -3,7 +3,6 @@ import { sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import {
   sumAmountByType,
-  balanceAtDate,
   balanceOn,
   cappedAtToday,
   valueList,
@@ -45,28 +44,6 @@ describe("sumAmountByType", () => {
     // constants, so this asserts the mechanism, not a reachable input.
     const { sql: text } = render(sumAmountByType(4, 'we"ird'));
     expect(text).toContain('AS "we""ird"');
-  });
-});
-
-describe("balanceAtDate", () => {
-  it("builds a COALESCE'd balance snapshot for a string date", () => {
-    const { sql: text, params } = render(
-      balanceAtDate("2024-01-01", "start_balance")
-    );
-    expect(text).toBe(
-      'COALESCE(SUM(CASE WHEN abh.balance_date = $1::date THEN abh.cumulative_balance ELSE 0 END), 0) AS "start_balance"'
-    );
-    expect(params).toEqual(["2024-01-01"]);
-  });
-
-  it("inlines a SQL date expression like CURRENT_DATE", () => {
-    const { sql: text, params } = render(
-      balanceAtDate(sql`CURRENT_DATE`, "end_balance")
-    );
-    expect(text).toBe(
-      'COALESCE(SUM(CASE WHEN abh.balance_date = CURRENT_DATE::date THEN abh.cumulative_balance ELSE 0 END), 0) AS "end_balance"'
-    );
-    expect(params).toEqual([]);
   });
 });
 
