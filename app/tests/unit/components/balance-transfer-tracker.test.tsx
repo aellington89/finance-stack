@@ -4,7 +4,7 @@ import {
   BalanceTransferTracker,
   statusText,
 } from "@/components/dashboard/balance-transfer-tracker";
-import type { BalanceTransferTrackerRow } from "@/lib/queries/balance-transfer-payoff";
+import type { BalanceTransferTrackerRow } from "@/lib/metrics/balance-transfer-payoff";
 
 // Issues #417, #427, and #599. The math is tested in balance-transfer-payoff.test.ts;
 // this pins what the card shows for it. All figures synthetic.

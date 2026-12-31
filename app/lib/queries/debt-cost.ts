@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { DEBT_ACCRUAL_ROLES } from "@/lib/constants/reporting-roles";
 import { cappedAtToday, categoryIdsWithRoles, valueList } from "@/lib/queries/_aggregates";
 import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
-import { debtCents } from "@/lib/queries/balance-transfer-payoff";
+import { debtCents } from "@/lib/metrics/balance-transfer-payoff";
 import {
   debtByApr,
   effectiveApr,
@@ -13,7 +13,7 @@ import {
   type CreditUtilization,
   type DebtCostSummary,
   type PromoBalance,
-} from "@/lib/queries/debt-metrics";
+} from "@/lib/metrics/debt-metrics";
 import { LIABILITY_NON_CURRENT_CATEGORY_ID } from "@/lib/queries/liability-categories";
 import { termsInForceOn } from "@/lib/queries/liability-terms";
 

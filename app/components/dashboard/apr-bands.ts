@@ -1,4 +1,4 @@
-import type { AprBandKey } from "@/lib/queries/debt-metrics";
+import type { AprBandKey } from "@/lib/metrics/debt-metrics";
 
 /**
  * Each APR band's name and color (Issue #598). The colors are one blue ramp,

@@ -1,5 +1,5 @@
-import { pct } from "@/lib/queries/_percent";
-import { toCents } from "@/lib/queries/balance-transfer-payoff";
+import { pct } from "@/lib/metrics/_percent";
+import { toCents } from "@/lib/metrics/balance-transfer-payoff";
 
 /**
  * What the debt costs and how much credit is in use: the math behind the

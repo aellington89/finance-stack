@@ -23,7 +23,7 @@ import {
   type CardDebt,
   type CardInterest,
   type SplitTransfer,
-} from "@/lib/queries/balance-transfer-payoff";
+} from "@/lib/metrics/balance-transfer-payoff";
 
 // All figures are synthetic (Issues #417 and #427's worked examples, and
 // variations on them).

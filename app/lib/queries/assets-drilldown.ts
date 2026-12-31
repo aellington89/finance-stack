@@ -1,11 +1,11 @@
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { balanceOn, cappedAtToday } from "@/lib/queries/_aggregates";
-import { pct } from "@/lib/queries/_percent";
+import { pct } from "@/lib/metrics/_percent";
 import {
   buildAssetPerformance,
   type AssetPerformanceRow,
-} from "@/lib/queries/asset-performance";
+} from "@/lib/metrics/asset-performance";
 
 // Every query here reads v_account_balances_daily, which decides which accounts
 // count, and which of them are assets (ADR 0012). A restricted asset is one, so

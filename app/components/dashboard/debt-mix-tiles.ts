@@ -1,5 +1,5 @@
 import type { LiabilityAllocationData } from "@/lib/queries/liabilities-drilldown";
-import { pct, round2 } from "@/lib/queries/_percent";
+import { pct, round2 } from "@/lib/metrics/_percent";
 
 // Deterministic palette for type tiles. Indexed by `account_type_id` so the
 // same type always renders in the same color across loads, without

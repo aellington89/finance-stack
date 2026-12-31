@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildAssetPerformance,
   type AssetPerformanceRow,
-} from "@/lib/queries/asset-performance";
+} from "@/lib/metrics/asset-performance";
 
 // One asset account's start/end balances, as getAssetPerformance's query
 // returns them: numeric columns arrive from pg as strings.

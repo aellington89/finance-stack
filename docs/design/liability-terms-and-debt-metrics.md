@@ -30,7 +30,7 @@ original principal, the maturity date, the payment due day) are plain columns on
   transfer's promo APR, `numeric(6,3)` from 0 to 100 (`app/drizzle/schema.ts:259`, `:274`).
 - **The balance-transfer projection guesses.** It projects a card's non-promo debt at the promo
   APR "because the card's standard APR isn't recorded yet (#110)"
-  (`app/lib/queries/balance-transfer-payoff.ts:38-43`, stated again in `docs/database.md:113`).
+  (`app/lib/metrics/balance-transfer-payoff.ts`, stated again in `docs/database.md:113`).
 - **Debt Service estimates principal.** `principalPaid` is `payments + interestAccrued`
   (`app/lib/queries/liabilities-drilldown.ts:660`), labeled "Principal Paid (estimated)" with a
   footnote (`app/components/dashboard/debt-service-summary.tsx:112`, `:286`). Since #111, though,
@@ -41,10 +41,10 @@ original principal, the maturity date, the payment due day) are plain columns on
   (`app/lib/constants/reporting-roles.ts:118-124`). So the per-transaction split column #110 first
   proposed (its Phase 4) isn't needed.
 - **The math exists.** The tracker already has the monthly rate (`monthlyRate`,
-  `app/lib/queries/balance-transfer-payoff.ts:261`), the payment that clears a debt by a date
-  (`requiredPayment`, `:271`), a projected balance (`projectedDebt`, `:291`), a pace from recent
-  payments (`monthlyPace`, `:241`), and the split of a card's balance between its promos and the
-  rest (`splitCardBalance`, `:422`).
+  `app/lib/metrics/balance-transfer-payoff.ts`), the payment that clears a debt by a date
+  (`requiredPayment`), a projected balance (`projectedDebt`), a pace from recent
+  payments (`monthlyPace`), and the split of a card's balance between its promos and the
+  rest (`splitCardBalance`).
 - **Liability accounts are app-owned categories.** An account is a liability when its type's
   category is current or non-current liability (`LIABILITY_CATEGORY_IDS`,
   `app/lib/queries/liability-categories.ts`); the types themselves are user data. Nothing tells a
@@ -80,7 +80,7 @@ original principal, the maturity date, the payment due day) are plain columns on
   figure, not a score. Coloring utilization by threshold was a non-goal here too, until #657
   reversed that and added five bands.
 - **Daily compounding.** Interest figures use APR ÷ 12 on the balance, the planning approximation
-  the tracker already documents (`app/lib/queries/balance-transfer-payoff.ts:264-270`).
+  the tracker already documents (`monthlyRate`, `app/lib/metrics/balance-transfer-payoff.ts`).
 - **Future-dated terms,** such as a rate change scheduled for next month. A change takes effect
   on a date up to today.
 - **Variable-rate indexes** (prime plus a margin). A rate change is entered as a new APR.
@@ -229,11 +229,11 @@ balances and terms as of one date it's given:
 **The metrics,** each defined once in a pure, unit-tested function where it isn't SQL.
 
 - **Owed:** `max(0, −balance)`, the one definition every metric below uses, as the tracker's
-  `debtCents` does (`app/lib/queries/balance-transfer-payoff.ts:383`). A card in credit owes
+  `debtCents` does (`app/lib/metrics/balance-transfer-payoff.ts`). A card in credit owes
   nothing: it adds no debt, no utilization, and no weight to the APR.
 - **The promo rule:** a card with an active balance transfer counts each promo balance at its
   promo APR until its `promo_end_date`, and the rest of its debt at its standard APR, splitting
-  the card through `splitCardBalance` (`:422`). After a promo ends, its balance joins the rest. A
+  the card through `splitCardBalance`. After a promo ends, its balance joins the rest. A
   card with promos but no standard APR in force counts its promo balances, and leaves the rest
   out as having no APR. The weighted APR, the run-rate, the bands, and the payoff plan all apply
   this rule, through one pure function that issue B's first PR adds and F's simulation calls
@@ -243,7 +243,7 @@ balances and terms as of one date it's given:
   sums, and the card says how much debt the figure covers ("Covers $12,400 of $15,000").
 - **Monthly interest run-rate:** Σ(owed × APR) ÷ 12 over the same debt, by the promo rule, summed
   in whole cents and thousandths of a percent and rounded once to the cent
-  (`summarizeDebtCost()`, `app/lib/queries/debt-metrics.ts`). It doesn't go through
+  (`summarizeDebtCost()`, `app/lib/metrics/debt-metrics.ts`). It doesn't go through
   `monthlyRate`, whose float can put an exact half cent just under it, a cent too low once rounded.
 - **Effective APR:** the interest accrued over the range (the `debt_interest_accrued` role), on days
   the account has a balance, ÷ the average daily amount owed, annualized by 365 ÷ the days its
@@ -278,7 +278,7 @@ balances and terms as of one date it's given:
   set. Each account pays its minimum, the extra goes to the target (highest APR first, or smallest
   balance first), and a paid-off account's minimum rolls into the extra. Within a card, promo
   balances follow the promo rule, and the card's payments go to its balances in the tracker's
-  order (`byPayoffOrder`, `app/lib/queries/balance-transfer-payoff.ts:373`). **Each minimum stays
+  order (`byPayoffOrder`, `app/lib/metrics/balance-transfer-payoff.ts`). **Each minimum stays
   at today's amount** for the whole plan, though a card's real minimum falls with its balance; the
   card says so. Capped at 600 months; an account whose minimum doesn't cover its interest is
   flagged and left out. Accounts missing an APR or a minimum are listed as not included, with
@@ -389,7 +389,7 @@ existing charts', and states its figures in text, not color alone.
     paid, and that a category needs a Debt Service payment role for its payments to count.
   - docs/database.md: the table list (`:19`) gains `account_terms`, and a new **Liability terms**
     section beside **Balance transfers** states the in-force rule and the guards (A). `:113` and
-    the comment at `app/lib/queries/balance-transfer-payoff.ts:38-43` become "when the card's
+    the comment at `app/lib/metrics/balance-transfer-payoff.ts` become "when the card's
     standard APR isn't recorded" (C).
   - The Debt Service footnote (`app/components/dashboard/debt-service-summary.tsx:286`) and the
     reporting-roles comment (`app/lib/constants/reporting-roles.ts:118-124`) (I).

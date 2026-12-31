@@ -60,6 +60,35 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Issue #712. lib/metrics/ holds the financial formulas, and never reads the
+  // database (ADR 0012): a query passes in what it read. That lets the unit
+  // tests reach every formula, and keeps the database client out of modules the
+  // browser loads. So a file there takes values only from the folder itself and
+  // from packages other than drizzle-orm, pg, and pg's own (pg-pool).
+  //
+  // The pattern's first half refuses any path that climbs out of the folder,
+  // such as "./../db" or "@/lib/metrics/../db". Types are allowed from anywhere,
+  // since they're gone once compiled, and the tree builders return types the
+  // query files declare. The rule doesn't see a dynamic import(). A formula that
+  // needs another module with no database import adds it to the pattern.
+  {
+    files: ["lib/metrics/**/*.ts"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "(^|/)\\.\\.(/|$)|^(@/(?!lib/metrics/)|drizzle-orm|pg($|[/-]))",
+              allowTypeImports: true,
+              message:
+                "lib/metrics/ never reads the database (Issue #712). Take the value as an argument, or use `import type` for a type.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Issue #148. alert(), confirm() and prompt() hand the page to the browser's
   // own modal, which blocks the thread and ignores the app's theme and focus
   // handling. Confirmations here are Dialogs: the delete dialogs, and

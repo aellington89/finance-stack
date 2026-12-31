@@ -18,7 +18,7 @@ import type {
   BalanceTransferTrackerRow,
   TrackerStatus,
   TransferTerms,
-} from "@/lib/queries/balance-transfer-payoff";
+} from "@/lib/metrics/balance-transfer-payoff";
 import { formatApr, formatCurrency } from "@/lib/format/financial";
 import { formatLongDate } from "@/lib/format/dates";
 
