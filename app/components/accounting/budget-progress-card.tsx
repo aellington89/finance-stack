@@ -12,13 +12,13 @@ import {
   BUDGET_GAUGE_MAX,
   BUDGET_GAUGE_SEGMENTS,
   PERIOD_LABELS,
-  budgetStatus,
   sortByUrgency,
 } from "@/components/accounting/budget-view";
 import { BudgetMonthNav, ThisMonthLink } from "@/components/accounting/budget-month-nav";
 import { DateRangeError } from "@/components/dashboard/date-range-error";
 import { formatCurrency } from "@/lib/format/financial";
 import { formatMonthYear } from "@/lib/format/dates";
+import { budgetStatus } from "@/lib/metrics/budget-status";
 import type { BudgetPeriod } from "@/lib/validations/budget";
 import type { BudgetProgress, BudgetTotalProgress } from "@/lib/queries/budgets";
 
