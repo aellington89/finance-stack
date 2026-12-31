@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { accountBalanceHistory, accounts, transactions } from "@/drizzle/schema";
+import { accountBalanceHistory, accounts, accountTerms, transactions } from "@/drizzle/schema";
 import { getAccountBalances } from "@/lib/queries/accounts";
 import {
   getAssetAllocation,
@@ -9,11 +9,20 @@ import {
   getAssetTrendDecomposition,
   getLiquidityBreakdown,
 } from "@/lib/queries/assets-drilldown";
+import { getActiveBalanceTransfers } from "@/lib/queries/balance-transfers";
 import {
   getCurrentNetWorth,
   getNetWorthAsOf,
   getNetWorthTimeSeries,
 } from "@/lib/queries/dashboard";
+import { getCreditUtilization, getDebtCost, getDebtPositions } from "@/lib/queries/debt-cost";
+import {
+  getDebtServiceSummary,
+  getDebtWaterfall,
+  getLiabilityAllocation,
+  getLiabilityPerformance,
+  getLiabilityTrendDecomposition,
+} from "@/lib/queries/liabilities-drilldown";
 import {
   getNetWorthDrivers,
   getNetWorthTrendDecomposition,
@@ -23,8 +32,8 @@ import { rebuildAccountBalances } from "@/lib/queries/rebuild-balance";
 import { deleteTestAccountsNamed } from "../account-cleanup";
 
 /**
- * The totals on Summary, Net Worth, Assets and Dashboard → Accounts agree on
- * which accounts count (Issue #711). Most cases add a checking account holding
+ * The totals on Summary, Net Worth, Assets, Liabilities and Dashboard → Accounts
+ * agree on which accounts count (Issue #711). Most cases add a checking account holding
  * $70 and a card owing $60, and every figure must move by the same amount. One
  * adds a restricted asset instead, and the last ones check which days Summary's
  * headline and the other tabs' figures are for. The rule itself is tested in
@@ -34,6 +43,8 @@ import { deleteTestAccountsNamed } from "../account-cleanup";
 const TYPE_CHECKING = 2; // Current Asset
 const TYPE_CREDIT_CARD = 15; // Current Liability
 const TYPE_ESCROW = 6; // Restricted Asset
+/** A transaction_categories row vitest-setup.ts guarantees, with a debt payment role. */
+const DEBT_PAYMENT = 13;
 
 const PREFIX = "Closed Account Totals";
 
@@ -136,6 +147,13 @@ async function rangeFigures(dateTo?: string): Promise<Figures> {
     getLiquidityBreakdown(dateTo),
     getAssetTrendDecomposition(dateFrom, dateTo),
   ]);
+  const [debts, debtPerformance, debtTrend, debtWaterfall, positions] = await Promise.all([
+    getLiabilityAllocation(dateTo),
+    getLiabilityPerformance(dateFrom, dateTo),
+    getLiabilityTrendDecomposition(dateFrom, dateTo),
+    getDebtWaterfall(dateFrom, dateTo),
+    getDebtPositions(dateTo),
+  ]);
   const point = trend.find((p) => p.date === lastDay)!;
   const onLastDay = (points: { date: string; cumulativeBalance: number }[]) =>
     points
@@ -150,7 +168,15 @@ async function rangeFigures(dateTo?: string): Promise<Figures> {
       liquidity: liquidity.total,
       "Assets' trend": onLastDay(assetTrend),
     },
-    liabilities: { summary: summary.totalLiabilities, trend: point.totalLiabilities },
+    liabilities: {
+      summary: summary.totalLiabilities,
+      trend: point.totalLiabilities,
+      allocation: debts.totalLiabilities,
+      performance: debtPerformance.totalCurrentValue,
+      "Liabilities' trend": onLastDay(debtTrend),
+      waterfall: debtWaterfall.endBalance,
+      "debt positions": positions.reduce((sum, p) => sum + p.balance, 0),
+    },
     netWorth: {
       summary: summary.netWorth,
       trend: point.netWorth,
@@ -287,10 +313,12 @@ describe("a range that starts while an account is open and ends after it closes"
   it("counts it at the start and not at the end", async () => {
     const dateFrom = await daysAgo(20);
     const read = async () => {
-      const [waterfall, drivers, assets] = await Promise.all([
+      const [waterfall, drivers, assets, debts, debtWaterfall] = await Promise.all([
         getNetWorthWaterfall(dateFrom),
         getNetWorthDrivers(dateFrom),
         getAssetPerformance(dateFrom),
+        getLiabilityPerformance(dateFrom),
+        getDebtWaterfall(dateFrom),
       ]);
       return {
         start: waterfall.startNetWorth,
@@ -299,6 +327,11 @@ describe("a range that starts while an account is open and ends after it closes"
         assetsStart: assets.totalStartValue,
         assetsEnd: assets.totalCurrentValue,
         assetsChange: assets.totalChange,
+        debtsStart: debts.totalStartValue,
+        debtsEnd: debts.totalCurrentValue,
+        debtsChange: debts.totalChange,
+        debtWaterfallStart: debtWaterfall.startBalance,
+        debtWaterfallEnd: debtWaterfall.endBalance,
       };
     };
 
@@ -319,6 +352,11 @@ describe("a range that starts while an account is open and ends after it closes"
       assetsStart: 7000,
       assetsEnd: 0,
       assetsChange: -7000,
+      debtsStart: -6000,
+      debtsEnd: 0,
+      debtsChange: 6000,
+      debtWaterfallStart: -6000,
+      debtWaterfallEnd: 0,
     });
   });
 });
@@ -427,6 +465,71 @@ describe("Assets, for a range past today", CROSSES_MIDNIGHT, () => {
       const { performance } = await figures(tomorrow, dateTo);
       expect(performance.totalStartValue).toBeCloseTo(totalAssets, 2);
       expect(performance.totalCurrentValue).toBeCloseTo(totalAssets, 2);
+    }
+  });
+});
+
+describe("Liabilities, for a range past today", CROSSES_MIDNIGHT, () => {
+  const figures = async (dateFrom: string, dateTo?: string) => {
+    const [allocation, performance, waterfall, debtService, transfers, cost, utilization] =
+      await Promise.all([
+        getLiabilityAllocation(dateTo),
+        getLiabilityPerformance(dateFrom, dateTo),
+        getDebtWaterfall(dateFrom, dateTo),
+        getDebtServiceSummary(dateFrom, dateTo),
+        getActiveBalanceTransfers(dateFrom, dateTo),
+        getDebtCost(dateFrom, dateTo),
+        getCreditUtilization(dateTo),
+      ]);
+    return { allocation, performance, waterfall, debtService, transfers, cost, utilization };
+  };
+
+  /** The usual accounts, and a payment on the card dated `date`. The card's terms go with it. */
+  const addAccountsWithPayment = async (date: string) => {
+    const [, card] = await addAccounts();
+    await db
+      .insert(accountTerms)
+      .values({ accountId: card, effectiveOn: await daysAgo(FIRST_BALANCE), apr: "20", creditLimit: "500.00" });
+    await db.insert(transactions).values({
+      transactionDescription: PREFIX,
+      transactionDate: date,
+      accountId: card,
+      amount: "25.00",
+      transactionTypeId: 1,
+      transactionCategoryId: DEBT_PAYMENT,
+    });
+    await rebuild([card]);
+  };
+
+  it("is through today when it ends after today", async () => {
+    const [today, tomorrow, start] = await Promise.all([0, -1, RANGE_START].map(daysAgo));
+    await addAccountsWithPayment(tomorrow);
+    const { totalLiabilities } = await getCurrentNetWorth();
+
+    const endsToday = await figures(start, today);
+    expect(endsToday.allocation.totalLiabilities).toBeCloseTo(totalLiabilities, 2);
+    expect(endsToday.allocation.totalLiabilities).not.toBeCloseTo(0, 2);
+    // The card's terms give these. balance-transfers.test.ts has its own case for the transfers.
+    expect(endsToday.cost).not.toBeNull();
+    expect(endsToday.utilization).not.toBeNull();
+    expect(await figures(start, tomorrow)).toEqual(endsToday);
+  });
+
+  it("shows no change and no payments when it starts after today", async () => {
+    const [today, tomorrow, dayAfter] = await Promise.all([0, -1, -2].map(daysAgo));
+    // One today, which a range from tomorrow must not count, and one tomorrow.
+    await addAccountsWithPayment(today);
+    await addAccountsWithPayment(tomorrow);
+    const { totalLiabilities } = await getCurrentNetWorth();
+
+    for (const dateTo of [undefined, dayAfter]) {
+      const { performance, waterfall, debtService } = await figures(tomorrow, dateTo);
+      expect(performance.totalStartValue).toBeCloseTo(totalLiabilities, 2);
+      expect(performance.totalCurrentValue).toBeCloseTo(totalLiabilities, 2);
+      expect(waterfall.startBalance).toBeCloseTo(totalLiabilities, 2);
+      expect(waterfall).toMatchObject({ payments: 0, interestAccrued: 0 });
+      expect(waterfall.other).toBeCloseTo(0, 2);
+      expect(debtService.totalPayments).toBe(0);
     }
   });
 });

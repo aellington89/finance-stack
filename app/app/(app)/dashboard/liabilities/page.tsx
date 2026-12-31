@@ -64,8 +64,9 @@ export default async function LiabilitiesDrilldownPage({
 
   const { dateFrom, dateTo } = getDateRangeFromParams(params);
 
-  // Today's carry-forward rows must exist before the reads below, and the
-  // layout's call does not guarantee that (Issue #408). See ensureTodayBalances().
+  // A new card has no balance, so its limit isn't in the available credit, until
+  // this writes its first one, and the layout's call does not guarantee that
+  // (Issue #408). See ensureTodayBalances().
   await ensureTodayBalances();
 
   const [

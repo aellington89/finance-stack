@@ -173,8 +173,7 @@ export async function rebuildAccountBalance(
  *   - Next renders a layout and its page in parallel, so the page's SELECTs
  *     can take their snapshot before the layout's INSERT commits. A page that
  *     reads v_account_balances_daily then leaves out an account that has no
- *     stored balance yet. One that reads this table (Liabilities) finds no rows
- *     for today on the first load of a day, and shows $0.
+ *     stored balance yet.
  *   - A soft navigation between dashboard tabs re-renders only the page
  *     segment. The shared layout is not rendered at all, so a tab left open
  *     across midnight would never carry balances forward.
