@@ -22,7 +22,7 @@ import {
   getLiabilityPerformance,
 } from "@/lib/queries/liabilities-drilldown";
 import { getAccountingPeriodTotals } from "@/lib/queries/accounting";
-import { DAYS_PER_MONTH } from "@/lib/queries/balance-transfer-payoff";
+import { DAYS_PER_MONTH } from "@/lib/metrics/balance-transfer-payoff";
 import { buildDebtMixTiles } from "@/components/dashboard/debt-mix-tiles";
 import { deleteTestAccounts } from "../account-cleanup";
 

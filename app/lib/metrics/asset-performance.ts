@@ -3,7 +3,7 @@ import type {
   PerformanceCategory,
   PerformanceData,
 } from "@/lib/queries/assets-drilldown";
-import { pct, pctOrNull } from "@/lib/queries/_percent";
+import { pct, pctOrNull } from "@/lib/metrics/_percent";
 
 /**
  * One row of getAssetPerformance's query: a single asset account with its

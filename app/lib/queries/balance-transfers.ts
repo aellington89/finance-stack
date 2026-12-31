@@ -21,7 +21,7 @@ import {
   type BalancePoint,
   type BalanceTransferTrackerRow,
   type CardInterest,
-} from "@/lib/queries/balance-transfer-payoff";
+} from "@/lib/metrics/balance-transfer-payoff";
 import { termsInForceOn } from "@/lib/queries/liability-terms";
 
 // Balance transfers (Issue #417). A balance_transfers row holds only the

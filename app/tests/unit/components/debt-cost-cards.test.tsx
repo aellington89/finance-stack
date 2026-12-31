@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { DebtCostCards } from "@/components/dashboard/debt-cost-cards";
-import type { CreditUtilization, DebtCostSummary } from "@/lib/queries/debt-metrics";
+import type { CreditUtilization, DebtCostSummary } from "@/lib/metrics/debt-metrics";
 
 const cost = (over: Partial<DebtCostSummary> = {}): DebtCostSummary => ({
   weightedApr: 17.2296,

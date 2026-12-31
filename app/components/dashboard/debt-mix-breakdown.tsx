@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { DebtCostSummary } from "@/lib/queries/debt-metrics";
+import type { DebtCostSummary } from "@/lib/metrics/debt-metrics";
 import type { LiabilityAllocationData } from "@/lib/queries/liabilities-drilldown";
 import {
   Card,

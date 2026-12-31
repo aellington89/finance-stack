@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildNetWorthDrivers,
   type NetWorthDriverRow,
-} from "@/lib/queries/net-worth-drivers";
+} from "@/lib/metrics/net-worth-drivers";
 
 // One account's start/end balances, as getNetWorthDrivers' query returns
 // them: numeric columns arrive from pg as strings. Liability balances are

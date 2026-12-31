@@ -4,7 +4,7 @@ import type {
   DriverCategory,
   DriversData,
 } from "@/lib/queries/net-worth-drilldown";
-import { pct } from "@/lib/queries/_percent";
+import { pct } from "@/lib/metrics/_percent";
 
 /**
  * One row of getNetWorthDrivers' query: a single account outside the

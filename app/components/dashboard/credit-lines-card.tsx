@@ -12,7 +12,7 @@ import {
   UTILIZATION_GAUGE_MAX,
   utilizationColor,
 } from "@/components/dashboard/utilization-bands";
-import type { CreditLine } from "@/lib/queries/debt-metrics";
+import type { CreditLine } from "@/lib/metrics/debt-metrics";
 import { formatCurrency } from "@/lib/format/financial";
 
 interface CreditLinesCardProps {

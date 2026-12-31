@@ -1,12 +1,12 @@
 /**
- * Percent arithmetic shared by the drilldown queries and their hierarchy
- * builders (Issue #143).
+ * Percent arithmetic, shared by the formulas in this folder and by whatever
+ * else needs a plain share, such as the drilldown queries (Issue #143).
  *
  * These were defined three times, byte for byte: in assets-drilldown.ts,
  * liabilities-drilldown.ts, and inline inside getNetWorthDrivers. Pulling the
  * builders out into pure modules would have made it five, so they live here
- * instead. Like _aggregates.ts this module touches no database, which is what
- * lets the unit project import it.
+ * instead. Like the rest of lib/metrics/, this module touches no database,
+ * which is what lets the unit project import it.
  */
 
 /** Rounds to two decimal places — the precision every percent column shows. */

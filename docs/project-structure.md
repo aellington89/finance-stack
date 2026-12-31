@@ -251,21 +251,21 @@ finance-stack/
 │   │   ├── actions/recurring-transaction.ts # Server actions for recurring transaction create, update, delete; a save adds what is already due (#135)
 │   │   ├── actions/budget.ts             # Server actions for budget and monthly-total create, update, stop; each change starts this month, and budgets must fit the total (#542, #554)
 │   │   ├── actions/liability-terms.ts    # Server actions that add, edit and delete a liability's dated APR and credit limit changes, under the account's lock (#597)
+│   │   ├── metrics/_percent.ts           # Shared percent math (round2, pct, pctOrNull) for the formulas and the drilldown queries
+│   │   ├── metrics/net-worth-drivers.ts  # Pure builder for the drivers tree (category → type → account), unit-tested
+│   │   ├── metrics/asset-performance.ts  # Pure builder for the asset performance tree, unit-tested
+│   │   ├── metrics/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status, and a projection that charges each of a card's balances its own rate; unit-tested (#417, #427, #599)
+│   │   ├── metrics/debt-metrics.ts       # Pure debt cost and utilization math: debt by APR under the promo rule, weighted APR, monthly interest, APR bands, effective APR, credit in use and available; unit-tested (#598)
 │   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, the balance on a day from the daily view, a day capped at today, bound IN-list, promo-active interval)
-│   │   ├── queries/_percent.ts           # Shared percent math (round2, pct, pctOrNull) for the drilldown queries
 │   │   ├── queries/accounts.ts           # Account balance queries (ROLLUP aggregation)
 │   │   ├── queries/accounting.ts         # Accounting queries (time series, period totals, category breakdown, averages)
 │   │   ├── queries/work-expenses.ts      # Work expense queries (period totals, time series, category breakdown)
 │   │   ├── queries/dashboard.ts          # Dashboard queries (net worth, time series)
 │   │   ├── queries/net-worth-drilldown.ts # Net worth drill-down queries (waterfall, drivers, decomposition)
-│   │   ├── queries/net-worth-drivers.ts  # Pure builder for the drivers tree (category → type → account), unit-tested
 │   │   ├── queries/assets-drilldown.ts   # Assets drill-down queries (allocation, performance, liquidity, decomposition)
-│   │   ├── queries/asset-performance.ts  # Pure builder for the asset performance tree, unit-tested
 │   │   ├── queries/liabilities-drilldown.ts # Liabilities drill-down queries (allocation, performance, decomposition, debt service, waterfall)
 │   │   ├── queries/balance-transfers.ts  # Active balance transfers and what's left on each (request-cached); the tracker's rows, with each card's APR and recorded interest; the edit page's list and picker candidates (#417, #427, #599)
-│   │   ├── queries/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status, and a projection that charges each of a card's balances its own rate; unit-tested (#417, #427, #599)
 │   │   ├── queries/debt-cost.ts          # getDebtPositions(): each liability's balance, APR and credit limit on the as-of date, for those that count that day (request-cached); getDebtCost(): what the debt costs, with each account's stated and effective APR; getCreditUtilization(): how much credit is in use (#598)
-│   │   ├── queries/debt-metrics.ts       # Pure debt cost and utilization math: debt by APR under the promo rule, weighted APR, monthly interest, APR bands, effective APR, credit in use and available; unit-tested (#598)
 │   │   ├── queries/liability-categories.ts # The two liability account_type_category ids, current and long-term, and isLiabilityCategory()
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
 │   │   ├── queries/recurring-transactions.ts # The Recurring tab's template list, and the database's today with when it ends (#135)
@@ -307,7 +307,8 @@ finance-stack/
 │   │   │       ├── recurring/            #     Recurring-date math (anchor clamping, due walks, labels, time-zone independence) and the scheduler's timer (#135)
 │   │   │       ├── log.test.ts           #     Structured logger (single-line output, LOG_LEVEL gate, hostile payloads)
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
-│   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing, balance transfer payoff, debt cost), and a check that balances are read only through the views (#711)
+│   │   │       ├── metrics/              #     The financial formulas (percent math, net worth drivers, asset performance, balance transfer payoff, debt cost) (#712)
+│   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing), and a check that balances are read only through the views (#711)
 │   │   ├── jsdom/                        # The jsdom project's setup file, and helpers that type before hydration (#296, #614, #625)
 │   │   ├── support/                      # Helpers shared across test files
 │   │   │   ├── run-reset.ts              #   Runs `make db-reset`'s script with stub docker and npm, so no test can reach a real drop (#133)
@@ -386,3 +387,21 @@ finance-stack/
     ├── verify-db-roles.sh                   # Grant matrix + behavioral privilege check per role (#130) — baked into finance-migrate
     └── dev-process/                         # Synced from the shared dev process: the scripts its workflows and checks run, and release.mjs, the version calculator
 ```
+
+## Where a formula goes
+
+A financial formula, which works out a figure from amounts, goes in `app/lib/metrics/`, with unit
+tests that include what it gives when there's nothing to divide by. A file there never reads the
+database: the query passes in what it read, and lint refuses an import that could
+([Issue #712](https://github.com/aellington89/finance-stack/issues/712)).
+
+What stays out:
+
+- **Which balances count, and adding up rows.** The database's views decide which accounts count on a
+  day, and the queries in `app/lib/queries/` read them and add up transactions
+  ([ADR 0012](decisions/0012-a-database-view-decides-which-balances-count.md)).
+- **Sums of the rows a screen shows,** such as a donut's center total. They're part of what's drawn.
+- **How a figure looks:** its format, color band, and chart shape. Formatting is in
+  `app/lib/format/`, and the rest is beside the component that draws it. So is the order a component
+  shows its rows in, such as `sortByUrgency()`, though a function that builds a table's rows can
+  return them in order.

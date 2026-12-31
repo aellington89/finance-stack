@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { CreditLinesCard } from "@/components/dashboard/credit-lines-card";
-import type { CreditLine } from "@/lib/queries/debt-metrics";
+import type { CreditLine } from "@/lib/metrics/debt-metrics";
 
 // Issue #598, with the bands of Issue #657. All figures synthetic.
 

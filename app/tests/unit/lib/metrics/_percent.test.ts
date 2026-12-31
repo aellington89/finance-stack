@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { round2, pct, pctOrNull } from "@/lib/queries/_percent";
+import { round2, pct, pctOrNull } from "@/lib/metrics/_percent";
 
 describe("round2", () => {
   it("rounds to two decimal places", () => {

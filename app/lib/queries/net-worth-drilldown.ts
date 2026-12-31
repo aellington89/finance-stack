@@ -4,7 +4,7 @@ import { balanceOn, cappedAtToday } from "@/lib/queries/_aggregates";
 import {
   buildNetWorthDrivers,
   type NetWorthDriverRow,
-} from "@/lib/queries/net-worth-drivers";
+} from "@/lib/metrics/net-worth-drivers";
 
 // ── Types ──────────────────────────────────────────────────────────
 

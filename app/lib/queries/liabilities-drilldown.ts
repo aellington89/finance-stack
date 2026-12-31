@@ -16,12 +16,12 @@ import {
   categoryIdsWithRoles,
   valueList,
 } from "@/lib/queries/_aggregates";
-import { pct, pctOrNull } from "@/lib/queries/_percent";
+import { pct, pctOrNull } from "@/lib/metrics/_percent";
 import { getActiveTransferBalances } from "@/lib/queries/balance-transfers";
 import {
   promoBadgeByAccount,
   promoBalanceByType,
-} from "@/lib/queries/balance-transfer-payoff";
+} from "@/lib/metrics/balance-transfer-payoff";
 
 // Every balance here comes from v_account_balances_daily, which decides which
 // accounts count, and which of them are liabilities (ADR 0012), so the totals

@@ -8,7 +8,7 @@ import {
   summarizeUtilization,
   type AprBandKey,
   type CreditLine,
-} from "@/lib/queries/debt-metrics";
+} from "@/lib/metrics/debt-metrics";
 
 // Issue #598. All figures are made up.
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { DebtMixBreakdown } from "@/components/dashboard/debt-mix-breakdown";
-import type { AprBandKey, DebtCostSummary } from "@/lib/queries/debt-metrics";
+import type { AprBandKey, DebtCostSummary } from "@/lib/metrics/debt-metrics";
 import type { LiabilityAllocationData } from "@/lib/queries/liabilities-drilldown";
 
 /** One category holding `count` account types, each -1000 and an even share. */
