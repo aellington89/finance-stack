@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { db } from "@/lib/db";
 import {
   deleteTestAccounts,
@@ -9,7 +9,7 @@ import {
   accountBalanceHistory,
   transactions,
 } from "@/drizzle/schema";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, like } from "drizzle-orm";
 import {
   getDebtServiceSummary,
   getDebtWaterfall,
@@ -64,6 +64,10 @@ const TYPE_CREDIT_CARD = 15; // Current Liability
 const TYPE_MORTGAGE = 17; // Non-current Liability
 const TYPE_AUTO_LOAN = 19; // Non-current Liability
 
+// Starts the name of every account and category this file creates, so the rows
+// a killed run left can be found.
+const PREFIX = "LiabDrill ";
+
 const createdAccountIds: number[] = [];
 const createdCategoryIds: number[] = [];
 
@@ -71,7 +75,7 @@ const createdCategoryIds: number[] = [];
 async function createCategory(name: string, role: string | null): Promise<number> {
   const [row] = await db
     .insert(transactionCategories)
-    .values({ transactionCategory: name, reportingRole: role })
+    .values({ transactionCategory: `${PREFIX}${name}`, reportingRole: role })
     .returning({ id: transactionCategories.transactionCategoryId });
   createdCategoryIds.push(row.id);
   return row.id;
@@ -83,7 +87,7 @@ async function createAccount(
 ): Promise<number> {
   const [row] = await db
     .insert(accounts)
-    .values({ accountName: name, accountTypeId })
+    .values({ accountName: `${PREFIX}${name}`, accountTypeId })
     .returning({ accountId: accounts.accountId });
   createdAccountIds.push(row.accountId);
   return row.accountId;
@@ -118,6 +122,15 @@ async function insertTx(
     transactionCategoryId,
   });
 }
+
+// The totals below sum every liability and every category with a debt role,
+// so a leftover row would count in them.
+beforeEach(async () => {
+  await deleteTestAccountsNamed(PREFIX);
+  await db
+    .delete(transactionCategories)
+    .where(like(transactionCategories.transactionCategory, `${PREFIX}%`));
+});
 
 afterEach(async () => {
   await deleteTestAccounts(createdAccountIds);
@@ -244,8 +257,6 @@ describe("getLiabilityPerformance", () => {
   it("works out each level's percent change from that level's balances", async () => {
     // Two cards of one type, and two loan types in one category, each moving
     // by its own percent.
-    // A killed run's rows would be summed into these levels.
-    await deleteTestAccountsNamed("Level ");
     const balances = [
       ["Card A", TYPE_CREDIT_CARD, "-1000.00", "-800.00"],
       ["Card B", TYPE_CREDIT_CARD, "-500.00", "-450.00"],
@@ -280,12 +291,12 @@ describe("getLiabilityPerformance", () => {
           {
             type: TYPE_MORTGAGE,
             percent: 2.5,
-            accounts: { "Level Mortgage": 2.5 },
+            accounts: { "LiabDrill Level Mortgage": 2.5 },
           },
           {
             type: TYPE_AUTO_LOAN,
             percent: 10,
-            accounts: { "Level Car Loan": 10 },
+            accounts: { "LiabDrill Level Car Loan": 10 },
           },
         ],
       },
@@ -296,7 +307,10 @@ describe("getLiabilityPerformance", () => {
           {
             type: TYPE_CREDIT_CARD,
             percent: 16.67,
-            accounts: { "Level Card A": 20, "Level Card B": 10 },
+            accounts: {
+              "LiabDrill Level Card A": 20,
+              "LiabDrill Level Card B": 10,
+            },
           },
         ],
       },
