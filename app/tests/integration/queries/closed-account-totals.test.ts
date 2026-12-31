@@ -259,6 +259,12 @@ describe("every total counts the same accounts", CROSSES_MIDNIGHT, () => {
     });
   });
 
+  it("opens tomorrow: in no total for today", async () => {
+    await expectMoved(todayFigures, NEITHER, async () => {
+      await setDates(await addAccounts(), { openedDate: await daysAgo(-1) });
+    });
+  });
+
   it("open, no row for today: in every total", async () => {
     await expectMoved(todayFigures, BOTH, async () => {
       await dropLatestBalances(await addAccounts());
