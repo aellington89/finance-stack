@@ -251,7 +251,7 @@ finance-stack/
 │   │   ├── actions/recurring-transaction.ts # Server actions for recurring transaction create, update, delete; a save adds what is already due (#135)
 │   │   ├── actions/budget.ts             # Server actions for budget and monthly-total create, update, stop; each change starts this month, and budgets must fit the total (#542, #554)
 │   │   ├── actions/liability-terms.ts    # Server actions that add, edit and delete a liability's dated APR and credit limit changes, under the account's lock (#597)
-│   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, balance-at-date, bound IN-list, promo-active interval)
+│   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, the balance on a day from the daily view, a day capped at today, bound IN-list, promo-active interval)
 │   │   ├── queries/_percent.ts           # Shared percent math (round2, pct, pctOrNull) for the drilldown queries
 │   │   ├── queries/accounts.ts           # Account balance queries (ROLLUP aggregation)
 │   │   ├── queries/accounting.ts         # Accounting queries (time series, period totals, category breakdown, averages)
@@ -307,7 +307,7 @@ finance-stack/
 │   │   │       ├── recurring/            #     Recurring-date math (anchor clamping, due walks, labels, time-zone independence) and the scheduler's timer (#135)
 │   │   │       ├── log.test.ts           #     Structured logger (single-line output, LOG_LEVEL gate, hostile payloads)
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
-│   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing, balance transfer payoff, debt cost)
+│   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing, balance transfer payoff, debt cost), and a check that balances are read only through the views (#711)
 │   │   ├── jsdom/                        # The jsdom project's setup file, and helpers that type before hydration (#296, #614, #625)
 │   │   ├── support/                      # Helpers shared across test files
 │   │   │   ├── run-reset.ts              #   Runs `make db-reset`'s script with stub docker and npm, so no test can reach a real drop (#133)
