@@ -166,17 +166,19 @@ export async function rebuildAccountBalance(
  * ON CONFLICT DO NOTHING — existing rows (e.g. from rebuildAccountBalance)
  * are never overwritten.
  *
- * Every dashboard page that reads `balance_date = CURRENT_DATE` must await
- * this itself, before its queries, rather than rely on the dashboard layout's
- * call (Issue #408). Two reasons, either of which is enough:
+ * v_account_balances_daily carries stored balances forward to today by itself
+ * (Issue #711), so this is for an open account that has none: it isn't in the
+ * view, or on a page that reads it, until this writes its first $0.00 row.
+ *
+ * Every dashboard page that reads balances must await this itself, before its
+ * queries, rather than rely on the dashboard layout's call (Issue #408). Two
+ * reasons, either of which is enough:
  *
  *   - Next renders a layout and its page in parallel, so the page's SELECTs
- *     can take their snapshot before the layout's INSERT commits. A page that
- *     reads v_account_balances_daily then leaves out an account that has no
- *     stored balance yet.
+ *     can take their snapshot before the layout's INSERT commits.
  *   - A soft navigation between dashboard tabs re-renders only the page
- *     segment. The shared layout is not rendered at all, so a tab left open
- *     across midnight would never carry balances forward.
+ *     segment. The shared layout is not rendered at all, so an account added
+ *     since the dashboard loaded would stay missing.
  *
  * React's `cache` is what makes calling it from both the layout and the page
  * free: within one server request they share a single execution. Outside a
