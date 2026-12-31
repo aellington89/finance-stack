@@ -485,11 +485,13 @@ const aprs = async () => (await getDebtCost(COST_FROM, COST_AS_OF))?.accounts;
 
 describe("getDebtCost()'s effective APR", () => {
   it("is the interest charged, as a yearly rate on the average owed", async () => {
-    // $1,000 for 33 days, then $635 for 40: $800 on average.
+    // $1,000 for 33 days, then $635 for 40: $800 on average. The first day has two
+    // charges, and still counts once in it.
     const card = await createAccount("Card", {
       ledger: [
         ["2015-01-10", "-960.00"],
-        [COST_FROM, "-40.00", INTEREST_ACCRUED],
+        [COST_FROM, "-25.00", INTEREST_ACCRUED],
+        [COST_FROM, "-15.00", INTEREST_ACCRUED],
         ["2015-05-22", "365.00", INTEREST_PAID],
       ],
       terms: [["2015-01-10", "21.990", null]],
