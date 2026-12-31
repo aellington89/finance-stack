@@ -75,7 +75,8 @@ describe("AccountingKpiCard", () => {
       />
     );
     expect(container.innerHTML).toContain("text-green-500");
-    expect(screen.getByText(/12\.50%/)).toBeInTheDocument();
+    // The whole figure: the arrow gives the sign, so the percent has none.
+    expect(screen.getByText("↓ 12.50%")).toBeInTheDocument();
   });
 
   it("colours the same fall red when up is the good direction", () => {
@@ -90,6 +91,22 @@ describe("AccountingKpiCard", () => {
     expect(container.innerHTML).toContain("text-red-500");
   });
 
+  // A rise in income is green, and a rise in expenses is red.
+  it.each([
+    ["up", "text-green-500"],
+    ["down", "text-red-500"],
+  ] as const)("colors a rise by whether %s is the good direction", (positiveDirection, color) => {
+    render(
+      <AccountingKpiCard
+        title="Income"
+        value="$1,000.00"
+        positiveDirection={positiveDirection}
+        change={{ percent: 5, direction: "up", label: "vs. Feb" }}
+      />
+    );
+    expect(screen.getByText("↑ 5.00%")).toHaveClass(color);
+  });
+
   it("says 'No change' rather than showing an arrow and 0.00%", () => {
     render(
       <AccountingKpiCard
@@ -101,6 +118,26 @@ describe("AccountingKpiCard", () => {
     expect(screen.getByText("No change")).toBeInTheDocument();
     expect(screen.queryByText(/0\.00%/)).not.toBeInTheDocument();
   });
+
+  // Issue #712. From $0.00 the change is undefined, though its direction is
+  // still "up", so neither a good nor a bad direction may colour it.
+  it.each(["up", "down"] as const)(
+    "shows '—' with no arrow or colour for an unknown percent, when %s is good",
+    (positiveDirection) => {
+      const { container } = render(
+        <AccountingKpiCard
+          title="Income"
+          value="$500.00"
+          positiveDirection={positiveDirection}
+          change={{ percent: null, direction: "up", label: "vs. Feb: $0.00" }}
+        />
+      );
+      expect(screen.getByText("—")).toBeInTheDocument();
+      expect(screen.getByText("vs. Feb: $0.00")).toBeInTheDocument();
+      expect(container).not.toHaveTextContent(/[↑↓%]|No change/);
+      expect(container.innerHTML).not.toMatch(/text-(green|red)-/);
+    }
+  );
 
   it("renders the comparison label alongside any change", () => {
     render(

@@ -81,6 +81,10 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       A prototype's line count runs low: add about two thirds before the fifth for review. #711's
       six parts were counted from prototypes at 1,600 lines and opened at 2,662, each over its count.
       Review then added 15%.
+      A change to a figure that a table shows at several levels counts a fixture whose levels all
+      differ (Code review additions, Tests), at about 70 lines, even when no figure changes.
+      #712's Parts 3 and 4 planned to extend cases whose levels matched, at 340 and 160 lines, and
+      shipped 391 and 346. Its other three parts came in under their estimates, or within 11 lines.
 - [ ] A change to what a date range shows says what it gives when the range ends after today, starts
       after today, and ends on a day with no data, and compares the pages there. A criterion that
       results stay as they were checks those ranges for a result that's already wrong. #711's
@@ -172,6 +176,11 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       from the issue. #641's said that the view with no range was right, which wasn't so for
       Summary's totals, and the entry repeated it. It also said that missed days are filled in,
       which isn't so once the account has closed (PR #717).
+- [ ] Before the PR opens, its diff is checked against each of the Code review additions below that
+      applies, the Tests ones above all, and the test plan names the ones checked. `/implement` isn't
+      told to read them (aellington89/dev_process#114), so PRs keep opening with a gap that a written
+      rule covers: #712's Part 3 broke two and its Part 4 one, and each cost a fix round (PR #735,
+      PR #736).
 - [ ] A new guide in `docs/` is listed in both indexes, docs/README.md and README.md.
 - [ ] A change to what the app shows or does has its topic in docs/using-the-app.md, added or
       updated, and the topic was walked through in the running app, step by step. A change only
@@ -251,6 +260,14 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 - A fixture's rows differ in whatever the code chooses by. Both categories in #560's had the same
   months, so a version that looked for the chosen one only in the latest month, and one that dropped
   the gap before its first month, passed all 52 tests (`budget-chart-view.test.ts`, PR #675).
+  In a table with levels, each level needs a sibling, or an account, its type and its category all
+  have the same figures, and a type's row can read its category's with every test passing. Feed each
+  level's call the other levels' values, and see a test fail (`debt-service-summary.test.tsx`,
+  PR #735; `liabilities-drilldown.test.ts`, PR #736).
+- A figure on screen is matched whole, as a string with its sign, arrow and unit. `/12\.50%/` also
+  matches "-12.50%", so all 2,337 unit and component tests passed with the card's `Math.abs()`
+  removed or its arrows swapped (`dashboard-presentational.test.tsx`, PR #740). Look for this when
+  a formula moves: `Math.abs()` did nothing until the new function returned a signed percent.
 - A page's choice among reads (by a search parameter, say) sits in a pure helper with unit
   tests, not inline in `page.tsx`: few tests render a page (`dashboard-summary-page.test.tsx`
   does), so swapping its branches passes (`readBudgetFigures()` and `budgetHistoryBounds()` in
