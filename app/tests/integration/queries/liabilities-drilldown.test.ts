@@ -1,6 +1,10 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { db } from "@/lib/db";
 import {
+  deleteTestAccounts,
+  deleteTestAccountsNamed,
+} from "../account-cleanup";
+import {
   accounts,
   accountBalanceHistory,
   transactions,
@@ -61,7 +65,6 @@ const TYPE_MORTGAGE = 17; // Non-current Liability
 const TYPE_AUTO_LOAN = 19; // Non-current Liability
 
 const createdAccountIds: number[] = [];
-const createdTxIds: number[] = [];
 const createdCategoryIds: number[] = [];
 
 // A category the user invents, of the kind the pinned-id era could never count.
@@ -105,38 +108,19 @@ async function insertTx(
   amount: string,
   transactionCategoryId: number,
   transactionTypeId = 2
-): Promise<number> {
-  const [row] = await db
-    .insert(transactions)
-    .values({
-      transactionDescription: "test",
-      transactionDate: date,
-      accountId,
-      amount,
-      transactionTypeId,
-      transactionCategoryId,
-    })
-    .returning({ transactionId: transactions.transactionId });
-  createdTxIds.push(row.transactionId);
-  return row.transactionId;
+): Promise<void> {
+  await db.insert(transactions).values({
+    transactionDescription: "test",
+    transactionDate: date,
+    accountId,
+    amount,
+    transactionTypeId,
+    transactionCategoryId,
+  });
 }
 
 afterEach(async () => {
-  if (createdTxIds.length > 0) {
-    await db
-      .delete(transactions)
-      .where(inArray(transactions.transactionId, createdTxIds));
-    createdTxIds.length = 0;
-  }
-  if (createdAccountIds.length > 0) {
-    await db
-      .delete(accountBalanceHistory)
-      .where(inArray(accountBalanceHistory.accountId, createdAccountIds));
-    await db
-      .delete(accounts)
-      .where(inArray(accounts.accountId, createdAccountIds));
-    createdAccountIds.length = 0;
-  }
+  await deleteTestAccounts(createdAccountIds);
   if (createdCategoryIds.length > 0) {
     await db
       .delete(transactionCategories)
@@ -255,6 +239,69 @@ describe("getLiabilityPerformance", () => {
       ).toEqual([percent]);
     }
     expect(result.totalPercentChange).toBe(2.59);
+  });
+
+  it("works out each level's percent change from that level's balances", async () => {
+    // Two cards of one type, and two loan types in one category, each moving
+    // by its own percent.
+    // A killed run's rows would be summed into these levels.
+    await deleteTestAccountsNamed("Level ");
+    const balances = [
+      ["Card A", TYPE_CREDIT_CARD, "-1000.00", "-800.00"],
+      ["Card B", TYPE_CREDIT_CARD, "-500.00", "-450.00"],
+      ["Mortgage", TYPE_MORTGAGE, "-200000.00", "-195000.00"],
+      ["Car Loan", TYPE_AUTO_LOAN, "-10000.00", "-9000.00"],
+    ] as const;
+    for (const [name, typeId, start, end] of balances) {
+      const id = await createAccount(`Level ${name}`, typeId);
+      await insertBalance(id, PERF_START, start);
+      await insertBalance(id, PERF_END, end);
+    }
+
+    const result = await getLiabilityPerformance(PERF_START, PERF_END);
+
+    const percents = result.categories.map((cat) => ({
+      category: cat.categoryId,
+      percent: cat.percentChange,
+      types: cat.accountTypes.map((type) => ({
+        type: type.accountTypeId,
+        percent: type.percentChange,
+        accounts: Object.fromEntries(
+          type.accounts.map((a) => [a.accountName, a.percentChange])
+        ),
+      })),
+    }));
+    // Largest debt first, at every level.
+    expect(percents).toEqual([
+      {
+        category: 6,
+        percent: 2.86,
+        types: [
+          {
+            type: TYPE_MORTGAGE,
+            percent: 2.5,
+            accounts: { "Level Mortgage": 2.5 },
+          },
+          {
+            type: TYPE_AUTO_LOAN,
+            percent: 10,
+            accounts: { "Level Car Loan": 10 },
+          },
+        ],
+      },
+      {
+        category: 5,
+        percent: 16.67,
+        types: [
+          {
+            type: TYPE_CREDIT_CARD,
+            percent: 16.67,
+            accounts: { "Level Card A": 20, "Level Card B": 10 },
+          },
+        ],
+      },
+    ]);
+    expect(result.totalPercentChange).toBe(2.96);
   });
 
   it("returns null percentChange when start balance is zero", async () => {
