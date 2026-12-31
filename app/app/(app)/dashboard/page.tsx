@@ -13,6 +13,7 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { DateRangeError } from "@/components/dashboard/date-range-error";
 import { getDateRangeFromParams } from "@/lib/queries/date-range";
 import { formatLongDate } from "@/lib/format/dates";
+import { netWorthRatios } from "@/lib/metrics/net-worth-ratios";
 import { ensureTodayBalances } from "@/lib/queries/rebuild-balance";
 import { validateDateRange } from "@/lib/validations/date-range";
 import {
@@ -73,20 +74,7 @@ export default async function DashboardSummaryPage({
     getNetWorthTimeSeries(dateFrom, dateTo),
   ]);
 
-  // KPI ratios — rounded to nearest hundredth
-  const absLiabilities = Math.abs(summary.totalLiabilities);
-  const assetToLiability =
-    absLiabilities > 0
-      ? Math.round((summary.totalAssets / absLiabilities) * 100) / 100
-      : 0;
-  const nwToAsset =
-    summary.totalAssets > 0
-      ? Math.round((summary.netWorth / summary.totalAssets) * 10000) / 100
-      : 0;
-  const nwToLiability =
-    absLiabilities > 0
-      ? Math.round((summary.netWorth / absLiabilities) * 100) / 100
-      : 0;
+  const { assetsPerDebt, ownedAssetsPercent, equityPerDebt } = netWorthRatios(summary);
 
   return (
     <div className="space-y-6">
@@ -130,8 +118,8 @@ export default async function DashboardSummaryPage({
             <div className="flex flex-1 items-center justify-evenly gap-4">
               <GaugeBadge
                 title="Assets per $ of Debt"
-                label={`$${assetToLiability.toFixed(2)}`}
-                value={assetToLiability}
+                label={`$${assetsPerDebt.toFixed(2)}`}
+                value={assetsPerDebt}
                 min={0}
                 max={3}
                 segments={[
@@ -143,8 +131,8 @@ export default async function DashboardSummaryPage({
               />
               <GaugeBadge
                 title="% Owned Assets"
-                label={`${nwToAsset.toFixed(2)}%`}
-                value={nwToAsset}
+                label={`${ownedAssetsPercent.toFixed(2)}%`}
+                value={ownedAssetsPercent}
                 min={-33}
                 max={100}
                 segments={[
@@ -156,8 +144,8 @@ export default async function DashboardSummaryPage({
               />
               <GaugeBadge
                 title="Equity per $ of Debt"
-                label={`$${nwToLiability.toFixed(2)}`}
-                value={nwToLiability}
+                label={`$${equityPerDebt.toFixed(2)}`}
+                value={equityPerDebt}
                 min={-1}
                 max={2}
                 segments={[

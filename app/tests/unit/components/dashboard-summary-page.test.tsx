@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import DashboardSummaryPage from "@/app/(app)/dashboard/page";
+import { RANGE_COLORS } from "@/components/charts/range-colors";
 import { getNetWorthAsOf, getNetWorthTimeSeries } from "@/lib/queries/dashboard";
 
 // The queries reach the database, the header's tabs and filter need a router, and
@@ -49,5 +50,43 @@ describe("Summary's headline (Issue #711)", () => {
     await renderPage({ dateFrom: "2026-03-01" });
 
     expect(getNetWorthAsOf).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe("Summary's gauges (Issue #712)", () => {
+  // By name, so two labels swapped between gauges fail. The name doesn't show
+  // which value a gauge points at: the next case does.
+  it("shows each ratio in its own gauge", async () => {
+    vi.mocked(getNetWorthAsOf).mockResolvedValue({
+      date: "2026-03-20",
+      totalAssets: 200,
+      totalLiabilities: -140.79,
+      netWorth: 59.21,
+    });
+    await renderPage({ dateFrom: "2026-03-01", dateTo: "2026-03-20" });
+
+    for (const name of [
+      "Assets per $ of Debt: $1.42",
+      "% Owned Assets: 29.61%",
+      "Equity per $ of Debt: $0.42",
+    ]) {
+      expect(screen.getByRole("img", { name })).toBeInTheDocument();
+    }
+  });
+
+  // A label takes its color from the gauge's value, and each of these ratios is
+  // green only in its own gauge.
+  it("points each gauge at its own ratio", async () => {
+    vi.mocked(getNetWorthAsOf).mockResolvedValue({
+      date: "2026-03-20",
+      totalAssets: 700,
+      totalLiabilities: -400,
+      netWorth: 300,
+    });
+    await renderPage({ dateFrom: "2026-03-01", dateTo: "2026-03-20" });
+
+    for (const label of ["$1.75", "42.86%", "$0.75"]) {
+      expect(screen.getByText(label)).toHaveAttribute("fill", RANGE_COLORS.green);
+    }
   });
 });
