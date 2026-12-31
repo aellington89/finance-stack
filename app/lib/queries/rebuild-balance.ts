@@ -171,8 +171,10 @@ export async function rebuildAccountBalance(
  * call (Issue #408). Two reasons, either of which is enough:
  *
  *   - Next renders a layout and its page in parallel, so the page's SELECTs
- *     can take their snapshot before the layout's INSERT commits. On the first
- *     load of a day that reads no rows for today and shows $0.
+ *     can take their snapshot before the layout's INSERT commits. A page that
+ *     reads v_account_balances_daily then leaves out an account that has no
+ *     stored balance yet. One that reads this table (Liabilities) finds no rows
+ *     for today on the first load of a day, and shows $0.
  *   - A soft navigation between dashboard tabs re-renders only the page
  *     segment. The shared layout is not rendered at all, so a tab left open
  *     across midnight would never carry balances forward.

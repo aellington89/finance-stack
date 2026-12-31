@@ -1,17 +1,16 @@
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
-import { balanceAtDate, balanceRowPerAccount } from "@/lib/queries/_aggregates";
+import { balanceOn, cappedAtToday } from "@/lib/queries/_aggregates";
 import { pct } from "@/lib/queries/_percent";
 import {
   buildAssetPerformance,
   type AssetPerformanceRow,
 } from "@/lib/queries/asset-performance";
 
-// Asset categories: Current Asset (1), Restricted Asset (2), Fixed Asset (3),
-// Investment (4). Liabilities (5, 6) are excluded. Restricted is kept in the
-// asset total to match getCurrentNetWorth().totalAssets, and surfaced as its
-// own bucket by the liquidity breakdown.
-const ASSET_CATEGORY_IDS = [1, 2, 3, 4] as const;
+// Every query here reads v_account_balances_daily, which decides which accounts
+// count, and which of them are assets (ADR 0012). A restricted asset is one, so
+// these totals match getCurrentNetWorth().totalAssets, and the liquidity
+// breakdown shows it as its own bucket.
 
 export type LiquidityClass =
   | "liquid"
@@ -127,8 +126,8 @@ const normalizeLiquidity = (raw: string | null): LiquidityClass => {
 // ── Queries ────────────────────────────────────────────────────────
 
 /**
- * Snapshot of asset allocation as of `dateTo` (default: latest balance date
- * per account). Returns nested structure suitable for feeding a treemap
+ * Snapshot of asset allocation as of `dateTo`, or today when it's later than
+ * that or there's none. Returns nested structure suitable for feeding a treemap
  * (category → account type).
  */
 export async function getAssetAllocation(
@@ -136,22 +135,19 @@ export async function getAssetAllocation(
 ): Promise<AllocationData> {
   const result = await db.execute(sql`
     SELECT
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      at.account_type_id,
-      at.account_type AS account_type_name,
-      MAX(abh.balance_date) AS as_of,
-      COALESCE(SUM(abh.cumulative_balance), 0) AS value
-    FROM accounts a
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
-    ${balanceRowPerAccount(dateTo)}
-    WHERE atc.account_type_category_id IN (1, 2, 3, 4)
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      b.account_type_id,
+      b.account_type AS account_type_name,
+      MAX(b.balance_date) AS as_of,
+      COALESCE(SUM(b.balance), 0) AS value
+    FROM v_account_balances_daily b
+    WHERE b.is_asset
+      AND b.balance_date = ${cappedAtToday(dateTo)}
     GROUP BY
-      atc.account_type_category_id, atc.account_type_category,
-      at.account_type_id, at.account_type
-    ORDER BY atc.account_type_category_id, at.account_type_id
+      b.account_type_category_id, b.account_type_category,
+      b.account_type_id, b.account_type
+    ORDER BY b.account_type_category_id, b.account_type_id
   `);
 
   type Row = {
@@ -249,56 +245,51 @@ export async function getAssetPerformance(
   dateFrom: string,
   dateTo?: string
 ): Promise<PerformanceData> {
-  const endDate = dateTo ?? sql`CURRENT_DATE`;
+  // Both, or a range that starts after today would show every asset as gained.
+  const startDate = cappedAtToday(dateFrom);
+  const endDate = cappedAtToday(dateTo);
 
   const result = await db.execute(sql`
     SELECT
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      at.account_type_id,
-      at.account_type AS account_type_name,
-      a.account_id,
-      a.account_name,
-      ${balanceAtDate(dateFrom, "start_balance")},
-      ${balanceAtDate(endDate, "end_balance")}
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
-    WHERE atc.account_type_category_id IN (1, 2, 3, 4)
-      AND abh.balance_date IN (${dateFrom}::date, ${endDate}::date)
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      b.account_type_id,
+      b.account_type AS account_type_name,
+      b.account_id,
+      b.account_name,
+      ${balanceOn(startDate, "start_balance")},
+      ${balanceOn(endDate, "end_balance")}
+    FROM v_account_balances_daily b
+    WHERE b.is_asset
+      AND b.balance_date IN (${startDate}, ${endDate})
     GROUP BY
-      atc.account_type_category_id, atc.account_type_category,
-      at.account_type_id, at.account_type,
-      a.account_id, a.account_name
-    ORDER BY atc.account_type_category_id, at.account_type_id, a.account_id
+      b.account_type_category_id, b.account_type_category,
+      b.account_type_id, b.account_type,
+      b.account_id, b.account_name
+    ORDER BY b.account_type_category_id, b.account_type_id, b.account_id
   `);
 
   return buildAssetPerformance(result.rows as AssetPerformanceRow[]);
 }
 
 /**
- * Buckets current asset balances by effective liquidity class, using
- * COALESCE(a.liquidity_class, at.liquidity_class) so per-account overrides
- * take precedence over the type default. Accounts with no classification
- * at either level roll up into the "unclassified" bucket.
+ * Buckets asset balances by effective liquidity class, on the same day as
+ * getAssetAllocation(). The view gives the account's own class, or else its
+ * type's. Accounts with no classification at either level roll up into the
+ * "unclassified" bucket.
  */
 export async function getLiquidityBreakdown(
   dateTo?: string
 ): Promise<LiquidityData> {
   const result = await db.execute(sql`
     SELECT
-      COALESCE(a.liquidity_class, at.liquidity_class) AS liquidity_class,
-      MAX(abh.balance_date) AS as_of,
-      COALESCE(SUM(abh.cumulative_balance), 0) AS value
-    FROM accounts a
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
-    ${balanceRowPerAccount(dateTo)}
-    WHERE atc.account_type_category_id IN (1, 2, 3, 4)
-    GROUP BY COALESCE(a.liquidity_class, at.liquidity_class)
+      b.liquidity_class,
+      MAX(b.balance_date) AS as_of,
+      COALESCE(SUM(b.balance), 0) AS value
+    FROM v_account_balances_daily b
+    WHERE b.is_asset
+      AND b.balance_date = ${cappedAtToday(dateTo)}
+    GROUP BY b.liquidity_class
   `);
 
   type Row = {
@@ -351,43 +342,37 @@ export async function getLiquidityBreakdown(
 
 /**
  * Daily cumulative balance per account, for the stacked time-series
- * decomposition chart. Scoped to asset categories (1,2,3,4).
+ * decomposition chart. Assets only.
  */
 export async function getAssetTrendDecomposition(
   dateFrom?: string,
   dateTo?: string
 ): Promise<AssetDecompositionPoint[]> {
-  const conditions = [
-    sql`atc.account_type_category_id IN (1, 2, 3, 4)`,
-  ];
+  const conditions = [sql`b.is_asset`];
 
   if (dateFrom) {
-    conditions.push(sql`abh.balance_date >= ${dateFrom}`);
+    conditions.push(sql`b.balance_date >= ${dateFrom}`);
   }
   if (dateTo) {
-    conditions.push(sql`abh.balance_date <= ${dateTo}`);
+    conditions.push(sql`b.balance_date <= ${dateTo}`);
   }
 
   const whereClause = sql`WHERE ${sql.join(conditions, sql` AND `)}`;
 
   const result = await db.execute(sql`
     SELECT
-      abh.balance_date AS date,
-      atc.account_type_category_id AS category_id,
-      atc.account_type_category AS category_name,
-      at.account_type_id,
-      at.account_type AS account_type_name,
-      a.account_id,
-      a.account_name,
-      COALESCE(a.liquidity_class, at.liquidity_class) AS liquidity_class,
-      abh.cumulative_balance
-    FROM account_balance_history abh
-    JOIN accounts a ON a.account_id = abh.account_id
-    JOIN account_types at ON at.account_type_id = a.account_type_id
-    JOIN account_type_categories atc
-      ON atc.account_type_category_id = at.account_type_category_id
+      b.balance_date AS date,
+      b.account_type_category_id AS category_id,
+      b.account_type_category AS category_name,
+      b.account_type_id,
+      b.account_type AS account_type_name,
+      b.account_id,
+      b.account_name,
+      b.liquidity_class,
+      b.balance AS cumulative_balance
+    FROM v_account_balances_daily b
     ${whereClause}
-    ORDER BY abh.balance_date ASC, atc.account_type_category_id, a.account_id
+    ORDER BY b.balance_date ASC, b.account_type_category_id, b.account_id
   `);
 
   type Row = {
@@ -414,6 +399,3 @@ export async function getAssetTrendDecomposition(
     cumulativeBalance: parseFloat(row.cumulative_balance) || 0,
   }));
 }
-
-// Exported for consumers that want to iterate on a known-exhaustive list.
-export const ASSET_CATEGORY_ID_LIST = ASSET_CATEGORY_IDS;

@@ -44,41 +44,38 @@ const currencyFormatter = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
 });
 
-const ASSET_CATEGORIES = [
-  "Current Asset",
-  "Fixed Asset",
-  "Investment",
-  "Restricted Asset",
-];
-const LIABILITY_CATEGORIES = ["Current Liability", "Non-current Liability"];
+interface Section {
+  total: number;
+  categories: CategoryGroup[];
+}
 
-function buildCategoryGroups(data: AccountBalanceRow[]): {
-  assets: CategoryGroup[];
-  liabilities: CategoryGroup[];
+/**
+ * Sorts the rollup's rows into the two sections by their flags, in the order the
+ * query gives them. A category the user added is in neither.
+ */
+function buildSections(data: AccountBalanceRow[]): {
+  assets: Section;
+  liabilities: Section;
 } {
+  const assets: Section = { total: 0, categories: [] };
+  const liabilities: Section = { total: 0, categories: [] };
   const categoryMap = new Map<string, CategoryGroup>();
   const accountTypeMap = new Map<string, AccountTypeGroup>();
 
   for (const row of data) {
+    const section = row.isAsset ? assets : row.isLiability ? liabilities : null;
+    if (!section) continue;
+
     if (
       row.accountTypeCategory === null &&
       row.accountType === null &&
       row.accountName === null
     ) {
-      // Grand total — skip
+      section.total = row.balance;
     } else if (row.accountType === null && row.accountName === null) {
-      if (row.accountTypeCategory) {
-        const existing = categoryMap.get(row.accountTypeCategory);
-        if (existing) {
-          existing.subtotal = row.balance;
-        } else {
-          categoryMap.set(row.accountTypeCategory, {
-            category: row.accountTypeCategory,
-            subtotal: row.balance,
-            accountTypes: [],
-          });
-        }
-      }
+      // The query puts a category's accounts before its subtotal.
+      const existing = categoryMap.get(row.accountTypeCategory!);
+      if (existing) existing.subtotal = row.balance;
     } else if (row.accountName === null && row.accountType !== null) {
       const key = `${row.accountTypeCategory}::${row.accountType}`;
       const existing = accountTypeMap.get(key);
@@ -108,23 +105,12 @@ function buildCategoryGroups(data: AccountBalanceRow[]): {
             accountTypes: [],
           };
           categoryMap.set(row.accountTypeCategory, catGroup);
+          section.categories.push(catGroup);
         }
         catGroup.accountTypes.push(atGroup);
       }
       atGroup.accounts.push({ name: row.accountName, balance: row.balance });
     }
-  }
-
-  const assets: CategoryGroup[] = [];
-  const liabilities: CategoryGroup[] = [];
-
-  for (const cat of ASSET_CATEGORIES) {
-    const group = categoryMap.get(cat);
-    if (group) assets.push(group);
-  }
-  for (const cat of LIABILITY_CATEGORIES) {
-    const group = categoryMap.get(cat);
-    if (group) liabilities.push(group);
   }
 
   return { assets, liabilities };
@@ -147,17 +133,14 @@ function getAllExpandableKeys(categories: CategoryGroup[]): string[] {
 }
 
 export function AccountsTable({ data }: { data: AccountBalanceRow[] }) {
-  const { assets, liabilities } = buildCategoryGroups(data);
+  const { assets, liabilities } = useMemo(() => buildSections(data), [data]);
 
-  const totalAssets = assets.reduce((sum, g) => sum + g.subtotal, 0);
-  const totalLiabilities = liabilities.reduce(
-    (sum, g) => sum + g.subtotal,
-    0
+  const allAssetKeys = useMemo(
+    () => getAllExpandableKeys(assets.categories),
+    [assets]
   );
-
-  const allAssetKeys = useMemo(() => getAllExpandableKeys(assets), [assets]);
   const allLiabilityKeys = useMemo(
-    () => getAllExpandableKeys(liabilities),
+    () => getAllExpandableKeys(liabilities.categories),
     [liabilities]
   );
 
@@ -195,8 +178,8 @@ export function AccountsTable({ data }: { data: AccountBalanceRow[] }) {
     <div className="grid gap-6 lg:grid-cols-2 items-start lg:items-stretch">
       <BalanceSheetSection
         title="Assets"
-        categories={assets}
-        total={totalAssets}
+        categories={assets.categories}
+        total={assets.total}
         totalLabel="Total Assets"
         expanded={expanded}
         onToggle={toggle}
@@ -205,8 +188,8 @@ export function AccountsTable({ data }: { data: AccountBalanceRow[] }) {
       />
       <BalanceSheetSection
         title="Liabilities"
-        categories={liabilities}
-        total={totalLiabilities}
+        categories={liabilities.categories}
+        total={liabilities.total}
         totalLabel="Total Liabilities"
         expanded={expanded}
         onToggle={toggle}

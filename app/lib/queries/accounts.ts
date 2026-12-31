@@ -1,6 +1,5 @@
 import { db } from "@/lib/db";
 import { eq, or, sql } from "drizzle-orm";
-import { balanceRowPerAccount } from "@/lib/queries/_aggregates";
 import {
   accounts,
   accountTypes,
@@ -9,42 +8,58 @@ import {
 } from "@/drizzle/schema";
 
 export interface AccountBalanceRow {
+  /**
+   * The section the row belongs in, from the view's flags. Both are false for a
+   * category the user added, which counts toward neither total.
+   */
+  isAsset: boolean;
+  isLiability: boolean;
   accountTypeCategory: string | null;
   accountType: string | null;
   accountName: string | null;
   balance: number;
 }
 
+/**
+ * Today's balance of each account that counts today, with subtotals. The view
+ * decides which do (ADR 0012), so an account is listed until its closed date.
+ */
 export async function getAccountBalances(): Promise<AccountBalanceRow[]> {
   // GROUP BY ROLLUP produces subtotal rows (account_type_category + account_type
-  // subtotals) and a grand-total row. Those rows have NULL in the grouped columns,
-  // which the caller uses to distinguish summary rows from leaf rows.
+  // subtotals) and, within each pair of flags, a total row for the section. Those
+  // rows have NULL in the grouped columns, which the caller uses to distinguish
+  // summary rows from leaf rows.
   const result = await db.execute(sql`
     SELECT
-      atc.account_type_category,
-      at.account_type,
-      a.account_name,
-      SUM(abh.cumulative_balance) AS balance
-    FROM accounts a
-    JOIN account_types at USING (account_type_id)
-    JOIN account_type_categories atc USING (account_type_category_id)
-    ${balanceRowPerAccount()}
-    WHERE a.closed_date IS NULL
-    GROUP BY ROLLUP(atc.account_type_category, at.account_type, a.account_name)
+      b.is_asset,
+      b.is_liability,
+      b.account_type_category,
+      b.account_type,
+      b.account_name,
+      SUM(b.balance) AS balance
+    FROM v_account_balances_daily b
+    WHERE b.balance_date = CURRENT_DATE
+    GROUP BY
+      b.is_asset, b.is_liability,
+      ROLLUP(b.account_type_category, b.account_type, b.account_name)
     ORDER BY
-      atc.account_type_category NULLS LAST,
-      at.account_type NULLS LAST,
-      a.account_name NULLS LAST
+      b.account_type_category NULLS LAST,
+      b.account_type NULLS LAST,
+      b.account_name NULLS LAST
   `);
 
   return (
     result.rows as {
+      is_asset: boolean;
+      is_liability: boolean;
       account_type_category: string | null;
       account_type: string | null;
       account_name: string | null;
       balance: string;
     }[]
   ).map((row) => ({
+    isAsset: row.is_asset,
+    isLiability: row.is_liability,
     accountTypeCategory: row.account_type_category,
     accountType: row.account_type,
     accountName: row.account_name,

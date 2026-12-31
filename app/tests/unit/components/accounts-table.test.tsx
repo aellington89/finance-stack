@@ -4,55 +4,83 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { AccountsTable } from "@/components/accounts/accounts-table";
 import type { AccountBalanceRow } from "@/lib/queries/accounts";
 
-// The query is a GROUP BY ROLLUP, so the row set interleaves leaf rows with
-// subtotal rows (account type subtotal = accountName null, category subtotal =
-// accountType and accountName null) and one grand total with all three null.
-// buildCategoryGroups is the thing that untangles that, so the fixture has to
-// carry every row kind or the test proves nothing.
+const ASSET = { isAsset: true, isLiability: false };
+const LIABILITY = { isAsset: false, isLiability: true };
+/** A category the user added counts toward neither total. */
+const NEITHER = { isAsset: false, isLiability: false };
+
+// The query is a GROUP BY ROLLUP per section, so the row set interleaves leaf
+// rows with subtotal rows (account type subtotal = accountName null, category
+// subtotal = accountType and accountName null) and a total per section with all
+// three null. buildSections is the thing that untangles that, so the
+// fixture has to carry every row kind or the test proves nothing.
+//
+// The section totals are a cent off the sum of their categories, which the query
+// never gives, so a table that adds them up again fails.
 const rows: AccountBalanceRow[] = [
   {
+    ...ASSET,
     accountTypeCategory: "Current Asset",
     accountType: "Checking",
     accountName: "Everyday",
     balance: 1500,
   },
   {
+    ...ASSET,
     accountTypeCategory: "Current Asset",
     accountType: "Checking",
     accountName: "Bills",
     balance: 500,
   },
   {
+    ...ASSET,
     accountTypeCategory: "Current Asset",
     accountType: "Checking",
     accountName: null,
     balance: 2000,
   },
   {
+    ...ASSET,
     accountTypeCategory: "Current Asset",
     accountType: null,
     accountName: null,
     balance: 2000,
   },
   {
+    ...LIABILITY,
     accountTypeCategory: "Current Liability",
     accountType: "Credit Card",
     accountName: "Visa",
     balance: -300,
   },
   {
+    ...LIABILITY,
     accountTypeCategory: "Current Liability",
     accountType: "Credit Card",
     accountName: null,
     balance: -300,
   },
   {
+    ...LIABILITY,
     accountTypeCategory: "Current Liability",
     accountType: null,
     accountName: null,
     balance: -300,
   },
-  { accountTypeCategory: null, accountType: null, accountName: null, balance: 1700 },
+  {
+    ...ASSET,
+    accountTypeCategory: null,
+    accountType: null,
+    accountName: null,
+    balance: 2000.01,
+  },
+  {
+    ...LIABILITY,
+    accountTypeCategory: null,
+    accountType: null,
+    accountName: null,
+    balance: -300.01,
+  },
 ];
 
 // Tabs forward until `target` has focus, or gives up after `limit` presses.
@@ -69,6 +97,10 @@ async function tabTo(user: UserEvent, target: HTMLElement, limit = 10) {
 const section = (title: string): HTMLElement =>
   screen.getByText(title).closest("[data-slot='card']") as HTMLElement;
 
+// The footer's figure, found from its label.
+const total = (label: string) =>
+  screen.getByText(label).parentElement!.lastElementChild;
+
 describe("AccountsTable", () => {
   it("splits the rollup into an asset and a liability section", () => {
     render(<AccountsTable data={rows} />);
@@ -77,16 +109,11 @@ describe("AccountsTable", () => {
     expect(section("Liabilities")).toBeInTheDocument();
   });
 
-  it("uses the subtotal rows for the section totals rather than re-summing", () => {
+  it("uses each section's total row rather than re-summing", () => {
     render(<AccountsTable data={rows} />);
 
-    // Scoped to the footer: the category subtotal row shows the same figure,
-    // so an unscoped getByText matches twice.
-    const total = (label: string) =>
-      screen.getByText(label).parentElement!.lastElementChild;
-
-    expect(total("Total Assets")).toHaveTextContent("$2,000.00");
-    expect(total("Total Liabilities")).toHaveTextContent("-$300.00");
+    expect(total("Total Assets")).toHaveTextContent("$2,000.01");
+    expect(total("Total Liabilities")).toHaveTextContent("-$300.01");
   });
 
   it("keeps leaf accounts hidden until their group is expanded", () => {
@@ -181,21 +208,37 @@ describe("AccountsTable", () => {
     expect(screen.queryByText("Visa")).not.toBeInTheDocument();
   });
 
-  it("renders nothing but empty sections for a rollup with only a grand total", () => {
+  it("leaves out a category that counts toward neither total", () => {
+    const custom = { ...NEITHER, accountTypeCategory: "Collectibles", accountType: "Coins" };
     render(
       <AccountsTable
         data={[
+          ...rows,
+          { ...custom, accountName: "Coin jar", balance: 40 },
+          { ...custom, accountName: null, balance: 40 },
+          { ...custom, accountType: null, accountName: null, balance: 40 },
           {
+            ...NEITHER,
             accountTypeCategory: null,
             accountType: null,
             accountName: null,
-            balance: 0,
+            balance: 40,
           },
         ]}
       />
     );
 
-    expect(section("Assets")).toBeInTheDocument();
-    expect(screen.queryByText("Current Asset")).not.toBeInTheDocument();
+    expect(screen.queryByText("Collectibles")).not.toBeInTheDocument();
+    expect(total("Total Assets")).toHaveTextContent("$2,000.01");
+    expect(total("Total Liabilities")).toHaveTextContent("-$300.01");
+  });
+
+  it("shows $0.00 for a section with no accounts", () => {
+    render(<AccountsTable data={rows.filter((row) => row.isAsset)} />);
+
+    expect(section("Liabilities")).toBeInTheDocument();
+    expect(screen.queryByText("Current Liability")).not.toBeInTheDocument();
+    expect(total("Total Liabilities")).toHaveTextContent("$0.00");
+    expect(total("Total Assets")).toHaveTextContent("$2,000.01");
   });
 });

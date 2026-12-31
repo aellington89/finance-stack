@@ -2,6 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accountBalanceHistory, accounts, transactions } from "@/drizzle/schema";
+import { getAccountBalances } from "@/lib/queries/accounts";
+import {
+  getAssetAllocation,
+  getAssetPerformance,
+  getAssetTrendDecomposition,
+  getLiquidityBreakdown,
+} from "@/lib/queries/assets-drilldown";
 import {
   getCurrentNetWorth,
   getNetWorthAsOf,
@@ -16,11 +23,12 @@ import { rebuildAccountBalances } from "@/lib/queries/rebuild-balance";
 import { deleteTestAccountsNamed } from "../account-cleanup";
 
 /**
- * Summary's and Net Worth's totals agree on which accounts count (Issue #711).
- * Most cases add a checking account holding $70 and a card owing $60, and every
- * figure must move by the same amount. One adds a restricted asset instead, and
- * the last four check which days Summary's headline and Net Worth's changes are
- * for. The rule itself is tested in daily-balance-views.test.ts.
+ * The totals on Summary, Net Worth, Assets and Dashboard → Accounts agree on
+ * which accounts count (Issue #711). Most cases add a checking account holding
+ * $70 and a card owing $60, and every figure must move by the same amount. One
+ * adds a restricted asset instead, and the last ones check which days Summary's
+ * headline and the other tabs' figures are for. The rule itself is tested in
+ * daily-balance-views.test.ts.
  */
 
 const TYPE_CHECKING = 2; // Current Asset
@@ -122,9 +130,26 @@ async function rangeFigures(dateTo?: string): Promise<Figures> {
     getNetWorthDrivers(dateFrom, dateTo),
     getNetWorthTrendDecomposition(dateFrom, dateTo),
   ]);
+  const [allocation, performance, liquidity, assetTrend] = await Promise.all([
+    getAssetAllocation(dateTo),
+    getAssetPerformance(dateFrom, dateTo),
+    getLiquidityBreakdown(dateTo),
+    getAssetTrendDecomposition(dateFrom, dateTo),
+  ]);
   const point = trend.find((p) => p.date === lastDay)!;
+  const onLastDay = (points: { date: string; cumulativeBalance: number }[]) =>
+    points
+      .filter((p) => p.date === lastDay)
+      .reduce((sum, p) => sum + p.cumulativeBalance, 0);
   return {
-    assets: { summary: summary.totalAssets, trend: point.totalAssets },
+    assets: {
+      summary: summary.totalAssets,
+      trend: point.totalAssets,
+      allocation: allocation.totalAssets,
+      performance: performance.totalCurrentValue,
+      liquidity: liquidity.total,
+      "Assets' trend": onLastDay(assetTrend),
+    },
     liabilities: { summary: summary.totalLiabilities, trend: point.totalLiabilities },
     netWorth: {
       summary: summary.netWorth,
@@ -132,20 +157,22 @@ async function rangeFigures(dateTo?: string): Promise<Figures> {
       waterfall: waterfall.endNetWorth,
       // The accounts had no balance when the range starts, so all of theirs is change.
       drivers: drivers.totalChange,
-      decomposition: decomposition
-        .filter((p) => p.date === lastDay)
-        .reduce((sum, p) => sum + p.cumulativeBalance, 0),
+      decomposition: onLastDay(decomposition),
     },
   };
 }
 
 /** Every figure for today: with no end date, and in a range that ends today. */
 async function todayFigures(): Promise<Figures> {
-  const [current, noEnd, endsToday] = await Promise.all([
+  const [current, noEnd, endsToday, accountRows] = await Promise.all([
     getCurrentNetWorth(),
     rangeFigures(),
     daysAgo(0).then(rangeFigures),
+    getAccountBalances(),
   ]);
+  /** A section's total row on Dashboard → Accounts. */
+  const sectionTotal = (section: "isAsset" | "isLiability") =>
+    accountRows.find((row) => row[section] && row.accountTypeCategory === null)!.balance;
   const figures = (total: keyof typeof BOTH, headline: number) => ({
     "Net Worth's headline": headline,
     ...noEnd[total],
@@ -154,8 +181,14 @@ async function todayFigures(): Promise<Figures> {
     ),
   });
   return {
-    assets: figures("assets", current.totalAssets),
-    liabilities: figures("liabilities", current.totalLiabilities),
+    assets: {
+      ...figures("assets", current.totalAssets),
+      "Dashboard → Accounts": sectionTotal("isAsset"),
+    },
+    liabilities: {
+      ...figures("liabilities", current.totalLiabilities),
+      "Dashboard → Accounts": sectionTotal("isLiability"),
+    },
     netWorth: figures("netWorth", current.netWorth),
   };
 }
@@ -226,6 +259,12 @@ describe("every total counts the same accounts", CROSSES_MIDNIGHT, () => {
     });
   });
 
+  it("opens tomorrow: in no total for today", async () => {
+    await expectMoved(todayFigures, NEITHER, async () => {
+      await setDates(await addAccounts(), { openedDate: await daysAgo(-1) });
+    });
+  });
+
   it("open, no row for today: in every total", async () => {
     await expectMoved(todayFigures, BOTH, async () => {
       await dropLatestBalances(await addAccounts());
@@ -248,19 +287,39 @@ describe("a range that starts while an account is open and ends after it closes"
   it("counts it at the start and not at the end", async () => {
     const dateFrom = await daysAgo(20);
     const read = async () => {
-      const [waterfall, drivers] = await Promise.all([
+      const [waterfall, drivers, assets] = await Promise.all([
         getNetWorthWaterfall(dateFrom),
         getNetWorthDrivers(dateFrom),
+        getAssetPerformance(dateFrom),
       ]);
-      return [waterfall.startNetWorth, waterfall.endNetWorth, drivers.totalChange];
+      return {
+        start: waterfall.startNetWorth,
+        end: waterfall.endNetWorth,
+        change: drivers.totalChange,
+        assetsStart: assets.totalStartValue,
+        assetsEnd: assets.totalCurrentValue,
+        assetsChange: assets.totalChange,
+      };
     };
 
     const before = await read();
     await setDates(await addAccounts(), { closedDate: await daysAgo(10) });
     const after = await read();
 
-    const [start, end, change] = after.map((n, i) => Math.round((n - before[i]) * 100) + 0);
-    expect({ start, end, change }).toEqual({ start: 1000, end: 0, change: -1000 });
+    const moved = Object.fromEntries(
+      (Object.keys(before) as (keyof typeof before)[]).map((name) => [
+        name,
+        Math.round((after[name] - before[name]) * 100) + 0,
+      ])
+    );
+    expect(moved).toEqual({
+      start: 1000,
+      end: 0,
+      change: -1000,
+      assetsStart: 7000,
+      assetsEnd: 0,
+      assetsChange: -7000,
+    });
   });
 });
 
@@ -334,6 +393,40 @@ describe("Net Worth's changes, for a range past today", CROSSES_MIDNIGHT, () => 
       expect(waterfall.startNetWorth).toBeCloseTo(netWorth, 2);
       expect(waterfall.endNetWorth).toBeCloseTo(netWorth, 2);
       expect(drivers.totalChange).toBeCloseTo(0, 2);
+    }
+  });
+});
+
+describe("Assets, for a range past today", CROSSES_MIDNIGHT, () => {
+  const figures = async (dateFrom: string, dateTo?: string) => {
+    const [allocation, performance, liquidity] = await Promise.all([
+      getAssetAllocation(dateTo),
+      getAssetPerformance(dateFrom, dateTo),
+      getLiquidityBreakdown(dateTo),
+    ]);
+    return { allocation, performance, liquidity };
+  };
+
+  it("is through today when it ends after today", async () => {
+    const [today, tomorrow, start] = await Promise.all([0, -1, RANGE_START].map(daysAgo));
+    await addAccounts();
+    const { totalAssets } = await getCurrentNetWorth();
+
+    const endsToday = await figures(start, today);
+    expect(endsToday.allocation.totalAssets).toBeCloseTo(totalAssets, 2);
+    expect(endsToday.allocation.totalAssets).not.toBeCloseTo(0, 2);
+    expect(await figures(start, tomorrow)).toEqual(endsToday);
+  });
+
+  it("shows no change when it starts after today", async () => {
+    const [tomorrow, dayAfter] = await Promise.all([-1, -2].map(daysAgo));
+    await addAccounts();
+    const { totalAssets } = await getCurrentNetWorth();
+
+    for (const dateTo of [undefined, dayAfter]) {
+      const { performance } = await figures(tomorrow, dateTo);
+      expect(performance.totalStartValue).toBeCloseTo(totalAssets, 2);
+      expect(performance.totalCurrentValue).toBeCloseTo(totalAssets, 2);
     }
   });
 });

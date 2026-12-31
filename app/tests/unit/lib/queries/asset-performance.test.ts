@@ -85,7 +85,7 @@ describe("buildAssetPerformance", () => {
     });
 
     it("reports no change when start and end are the same date", () => {
-      // dateFrom === dateTo: both balanceAtDate columns read the same row.
+      // dateFrom === dateTo: both balanceOn columns read the same row.
       const account = onlyAccount([
         row({ start_balance: "250.00", end_balance: "250.00" }),
       ]);

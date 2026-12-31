@@ -54,8 +54,9 @@ export default async function AssetsDrilldownPage({
 
   const { dateFrom, dateTo } = getDateRangeFromParams(params);
 
-  // Today's carry-forward rows must exist before the reads below, and the
-  // layout's call does not guarantee that (Issue #408). See ensureTodayBalances().
+  // An account with no balance yet isn't in the performance table until this
+  // writes its first one, and the layout's call does not guarantee that
+  // (Issue #408). See ensureTodayBalances().
   await ensureTodayBalances();
 
   const [allocation, performance, liquidity, decomposition] = await Promise.all(
