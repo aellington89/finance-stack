@@ -19,9 +19,10 @@ import {
 } from "@/components/ui/table";
 import { ExpandToggle } from "@/components/dashboard/expand-toggle";
 import { formatCurrency } from "@/lib/format/financial";
+import { debtServiceShares } from "@/lib/metrics/debt-service";
 
-const formatPctOfPayment = (numerator: number, payments: number) =>
-  payments === 0 ? "—" : `${((numerator / payments) * 100).toFixed(1)}%`;
+const formatShare = (share: number | null) =>
+  share === null ? "—" : `${share.toFixed(1)}%`;
 
 interface DebtServiceSummaryProps {
   data: DebtServiceData;
@@ -156,19 +157,13 @@ export function DebtServiceSummary({ data }: DebtServiceSummaryProps) {
                             {formatCurrency(Math.abs(cat.interestAccrued))}
                           </TableCell>
                           <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {formatPctOfPayment(
-                              Math.abs(cat.interestAccrued),
-                              cat.totalPayments
-                            )}
+                            {formatShare(debtServiceShares(cat).interest)}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
                             {formatCurrency(cat.principalPaid)}
                           </TableCell>
                           <TableCell className="text-right tabular-nums text-muted-foreground">
-                            {formatPctOfPayment(
-                              cat.principalPaid,
-                              cat.totalPayments
-                            )}
+                            {formatShare(debtServiceShares(cat).principal)}
                           </TableCell>
                         </TableRow>
                         {catOpen &&
@@ -200,19 +195,13 @@ export function DebtServiceSummary({ data }: DebtServiceSummaryProps) {
                                     )}
                                   </TableCell>
                                   <TableCell className="text-right tabular-nums text-muted-foreground">
-                                    {formatPctOfPayment(
-                                      Math.abs(type.interestAccrued),
-                                      type.totalPayments
-                                    )}
+                                    {formatShare(debtServiceShares(type).interest)}
                                   </TableCell>
                                   <TableCell className="text-right tabular-nums">
                                     {formatCurrency(type.principalPaid)}
                                   </TableCell>
                                   <TableCell className="text-right tabular-nums text-muted-foreground">
-                                    {formatPctOfPayment(
-                                      type.principalPaid,
-                                      type.totalPayments
-                                    )}
+                                    {formatShare(debtServiceShares(type).principal)}
                                   </TableCell>
                                 </TableRow>
                                 {typeOpen &&
@@ -233,19 +222,13 @@ export function DebtServiceSummary({ data }: DebtServiceSummaryProps) {
                                         )}
                                       </TableCell>
                                       <TableCell className="text-right tabular-nums text-muted-foreground">
-                                        {formatPctOfPayment(
-                                          Math.abs(acc.interestAccrued),
-                                          acc.totalPayments
-                                        )}
+                                        {formatShare(debtServiceShares(acc).interest)}
                                       </TableCell>
                                       <TableCell className="text-right tabular-nums">
                                         {formatCurrency(acc.principalPaid)}
                                       </TableCell>
                                       <TableCell className="text-right tabular-nums text-muted-foreground">
-                                        {formatPctOfPayment(
-                                          acc.principalPaid,
-                                          acc.totalPayments
-                                        )}
+                                        {formatShare(debtServiceShares(acc).principal)}
                                       </TableCell>
                                     </TableRow>
                                   ))}
@@ -266,16 +249,13 @@ export function DebtServiceSummary({ data }: DebtServiceSummaryProps) {
                       {formatCurrency(interestCost)}
                     </TableCell>
                     <TableCell className="text-right font-bold tabular-nums text-muted-foreground">
-                      {formatPctOfPayment(interestCost, data.totalPayments)}
+                      {formatShare(debtServiceShares(data).interest)}
                     </TableCell>
                     <TableCell className="text-right font-bold tabular-nums">
                       {formatCurrency(data.principalPaid)}
                     </TableCell>
                     <TableCell className="text-right font-bold tabular-nums text-muted-foreground">
-                      {formatPctOfPayment(
-                        data.principalPaid,
-                        data.totalPayments
-                      )}
+                      {formatShare(debtServiceShares(data).principal)}
                     </TableCell>
                   </TableRow>
                 </TableFooter>

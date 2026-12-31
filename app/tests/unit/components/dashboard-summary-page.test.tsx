@@ -51,3 +51,24 @@ describe("Summary's headline (Issue #711)", () => {
     expect(getNetWorthAsOf).toHaveBeenCalledWith(undefined);
   });
 });
+
+describe("Summary's gauges (Issue #712)", () => {
+  // By name, so two ratios swapped between gauges fail.
+  it("shows each ratio in its own gauge", async () => {
+    vi.mocked(getNetWorthAsOf).mockResolvedValue({
+      date: "2026-03-20",
+      totalAssets: 200,
+      totalLiabilities: -140.79,
+      netWorth: 59.21,
+    });
+    await renderPage({ dateFrom: "2026-03-01", dateTo: "2026-03-20" });
+
+    for (const name of [
+      "Assets per $ of Debt: $1.42",
+      "% Owned Assets: 29.61%",
+      "Equity per $ of Debt: $0.42",
+    ]) {
+      expect(screen.getByRole("img", { name })).toBeInTheDocument();
+    }
+  });
+});

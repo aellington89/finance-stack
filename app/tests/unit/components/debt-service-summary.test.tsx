@@ -73,8 +73,28 @@ describe("DebtServiceSummary", () => {
     expect(screen.getAllByText("75.0%").length).toBeGreaterThan(0);
   });
 
-  // formatPctOfPayment guards a divide-by-zero: interest can accrue in a
-  // period with no payments at all, and 0/0 must not render as NaN%.
+  // 120.54 of 1200 is 10.045%, which would read 10.1% if it were rounded to two
+  // decimals on the way (Issue #712).
+  it("shows each share in its own column at every level, rounded once", async () => {
+    const user = userEvent.setup();
+    const row = { totalPayments: 1200, interestAccrued: -120.54, principalPaid: 1079.46 };
+    const account = { accountId: 42, accountName: "Visa ...1234", ...row };
+    const type = { accountTypeId: 15, accountTypeName: "Credit Card", ...row, accounts: [account] };
+    const category = { categoryId: 5, categoryName: "Current Liability", ...row, accountTypes: [type] };
+    render(<DebtServiceSummary data={{ ...row, categories: [category] }} />);
+    await user.click(screen.getByTestId("row-cat:5"));
+    await user.click(screen.getByTestId("row-type:5:15"));
+
+    for (const name of ["Current Liability", "Credit Card", "Visa ...1234", "Total"]) {
+      const cells = within(screen.getByText(name).closest("tr")!).getAllByRole("cell");
+      expect(cells.map((cell) => cell.textContent)).toEqual([
+        name, "$1,200.00", "$120.54", "10.0%", "$1,079.46", "90.0%",
+      ]);
+    }
+  });
+
+  // Interest can accrue in a period with no payments at all, so there's nothing
+  // to take a share of, and it must not render as NaN%.
   it("renders an em-dash rather than NaN when there were no payments", () => {
     render(
       <DebtServiceSummary

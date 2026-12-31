@@ -8,6 +8,7 @@ import { DashboardDateRangeFilter } from "@/components/dashboard/date-range-filt
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { DrilldownTabs } from "@/components/dashboard/drilldown-tabs";
 import { DateRangeError } from "@/components/dashboard/date-range-error";
+import { reimbursement } from "@/lib/metrics/reimbursement";
 import { getDateRangeFromParams } from "@/lib/queries/date-range";
 import { validateDateRange } from "@/lib/validations/date-range";
 import { WorkExpensesChart } from "@/components/charts/work-expenses-chart";
@@ -51,10 +52,7 @@ export default async function WorkExpensesPage({
     getWorkExpenseCategoryBreakdown(filters),
   ]);
 
-  const netUnreimbursed = totals.totalWorkExpenses - totals.totalReimbursements;
-  const reimbursementRate = totals.totalWorkExpenses > 0
-    ? (totals.totalReimbursements / totals.totalWorkExpenses) * 100
-    : 0;
+  const { netUnreimbursed, rate } = reimbursement(totals);
 
   return (
     <div className="space-y-6">
@@ -79,7 +77,7 @@ export default async function WorkExpensesPage({
         />
         <AccountingKpiCard
           title="Reimbursement Rate"
-          value={`${reimbursementRate.toFixed(1)}%`}
+          value={`${rate.toFixed(1)}%`}
           positiveDirection="up"
         />
       </div>
