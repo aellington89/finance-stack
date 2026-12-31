@@ -19,6 +19,13 @@ describe("reimbursement", () => {
     });
   });
 
+  it("divides by expenses of one cent", () => {
+    expect(reimbursement({ totalWorkExpenses: 0.01, totalReimbursements: 0.01 })).toEqual({
+      netUnreimbursed: 0,
+      rate: 100,
+    });
+  });
+
   it("goes negative, and past 100%, when more was paid back than spent", () => {
     expect(reimbursement({ totalWorkExpenses: 300, totalReimbursements: 450 })).toEqual({
       netUnreimbursed: -150,

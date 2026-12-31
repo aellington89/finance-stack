@@ -27,6 +27,18 @@ describe("netWorthRatios", () => {
     ).toEqual({ assetsPerDebt: -0.25, ownedAssetsPercent: 0, equityPerDebt: -1.25 });
   });
 
+  it("divides by a debt of one cent", () => {
+    expect(
+      netWorthRatios({ totalAssets: 0.02, totalLiabilities: -0.01, netWorth: 0.01 })
+    ).toEqual({ assetsPerDebt: 2, ownedAssetsPercent: 50, equityPerDebt: 1 });
+  });
+
+  it("divides by assets of one cent", () => {
+    expect(
+      netWorthRatios({ totalAssets: 0.01, totalLiabilities: -0.02, netWorth: -0.01 })
+    ).toEqual({ assetsPerDebt: 0.5, ownedAssetsPercent: -100, equityPerDebt: -0.5 });
+  });
+
   it("goes negative with net worth", () => {
     expect(
       netWorthRatios({ totalAssets: 200, totalLiabilities: -250, netWorth: -50 })

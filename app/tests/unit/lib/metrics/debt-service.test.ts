@@ -16,6 +16,12 @@ describe("debtServiceShares", () => {
     ).toEqual({ interest: null, principal: null });
   });
 
+  it("divides by payments of one cent", () => {
+    expect(
+      debtServiceShares({ totalPayments: 0.01, interestAccrued: -0.01, principalPaid: 0 })
+    ).toEqual({ interest: 100, principal: 0 });
+  });
+
   it("gives a negative principal share when interest is more than the payments", () => {
     expect(
       debtServiceShares({ totalPayments: 100, interestAccrued: -150, principalPaid: -50 })
