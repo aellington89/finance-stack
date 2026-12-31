@@ -8,8 +8,9 @@ import { describe, expect, it } from "vitest";
  * which decide which accounts count (ADR 0012). A query that reads the table, or
  * adds a rule of its own, can disagree with the other pages (Issue #711), so this
  * reads the source and fails on one. It matches text, so it can't see a rule
- * built from pieces, or an account's dates filtered with Drizzle's operators,
- * which is how the account pickers list open accounts.
+ * built from pieces or inside a function call, rows filtered after they're read,
+ * or an account's dates filtered with Drizzle's operators, which is how the
+ * account pickers list open accounts.
  */
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -21,6 +22,13 @@ const LIABILITIES = "lib/queries/liabilities-drilldown.ts";
 
 /** Deletes an account's rows with the account: its import, the delete and its filter. */
 const ACCOUNT_ACTIONS = "lib/actions/account.ts";
+
+/**
+ * The category id as a Drizzle column: `filters.accountTypeCategoryId` is a value.
+ * A join through a table that isn't listed fails the test, so list it here.
+ */
+const CATEGORY_COLUMN = String.raw`\b(?:accountTypes|accountTypeCategories|vAccountBalances(?:Daily|Current))\.accountTypeCategoryId\b`;
+const DRIZZLE_OPERATOR = String.raw`\b(?:eq|ne|gte?|lte?|inArray|notInArray|between|notBetween)`;
 
 const RULES = {
   /** Any use of the table, so that no way of writing a read gets past. */
@@ -38,14 +46,15 @@ const RULES = {
       .join("|"),
     "gi"
   ),
-  /** The category id beside a value. The joins compare it with a column. */
+  /** The category id beside a value, on either side. The joins compare it with a column, by `=`. */
   category: new RegExp(
     [
-      /\baccount_type_category_id\b"?\s*(?:[<>]|!=|(?:NOT\s+)?(?:IN|BETWEEN)\b|IS\b|=\s*(?:\d|\$\{|ANY\b))/,
-      /[\d}]\s*(?:[=<>]|!=)\s*(?:\w+\.)?"?account_type_category_id\b/,
-    ]
-      .map((part) => part.source)
-      .join("|"),
+      String.raw`(?:\baccount_type_category_id\b"?|\$\{\s*\w+\.accountTypeCategoryId\s*\})(?:::\w+)?\s*(?:[<>]|!=|(?:NOT\s+)?(?:IN|BETWEEN)\b|IS\b|=\s*[('"]*(?:\d|\$\{(?!\s*${CATEGORY_COLUMN})|ANY\b))`,
+      String.raw`(?:\d|(?<!${CATEGORY_COLUMN}\s*)\})[)'"]*(?:::\w+)?\s*(?:[<>]=?|<>|!=|=)\s*(?:(?:\w+\.)?"?account_type_category_id\b|\$\{\s*\w+\.accountTypeCategoryId\b)`,
+      // The same with Drizzle's operators.
+      String.raw`${DRIZZLE_OPERATOR}\(\s*\w+\.accountTypeCategoryId\s*,(?!\s*${CATEGORY_COLUMN})`,
+      String.raw`${DRIZZLE_OPERATOR}\((?!\s*${CATEGORY_COLUMN})[^,]+,\s*\w+\.accountTypeCategoryId\b`,
+    ].join("|"),
     "gi"
   ),
 };
@@ -130,6 +139,7 @@ describe("the rules", () => {
     ["table", "db.query.accountBalanceHistory.findMany()"],
     ["table", "// Free of `next/*`.\nFROM account_balance_history\n/** Next. */"],
     ["tableRead", "FROM account_balance_history abh"],
+    ["tableRead", "JOIN account_balance_history abh ON abh.account_id = a.account_id"],
     ["tableRead", "db.select().from(accountBalanceHistory)"],
     ["tableRead", ".leftJoin(accountBalanceHistory, eq(a, b))"],
     ["accountDates", "WHERE a.closed_date IS NULL"],
@@ -138,6 +148,10 @@ describe("the rules", () => {
     ["accountDates", "a.closed_date::date > CURRENT_DATE"],
     ["accountDates", "COALESCE(a.closed_date, 'infinity') > CURRENT_DATE"],
     ["accountDates", "AND a.opened_date <= b.balance_date"],
+    ["accountDates", "GREATEST(a.opened_date, b.balance_date)"],
+    ["accountDates", "CURRENT_DATE = a.closed_date AS closes_today"],
+    ["accountDates", "CURRENT_DATE < a.closed_date AS is_open"],
+    ["accountDates", "CURRENT_DATE > a.closed_date AS is_closed"],
     ["category", "atc.account_type_category_id IN (${LIABILITY_IDS})"],
     ["category", "atc.account_type_category_id NOT IN (5, 6)"],
     ["category", "atc.account_type_category_id != 2"],
@@ -145,8 +159,42 @@ describe("the rules", () => {
     ["category", "at.account_type_category_id = 2"],
     ["category", "at.account_type_category_id = ${id}"],
     ["category", "at.account_type_category_id = ANY(${ids})"],
+    ["category", "at.account_type_category_id::int = 2"],
+    ["category", "at.account_type_category_id = '2'"],
+    ["category", "at.account_type_category_id = (${id})"],
     ["category", "at.account_type_category_id < 5"],
+    ["category", "at.account_type_category_id > 4"],
+    ["category", "b.account_type_category_id BETWEEN 1 AND 4"],
+    ["category", "atc.account_type_category_id IS DISTINCT FROM 2"],
     ["category", "2 = at.account_type_category_id"],
+    ["category", "2 != at.account_type_category_id"],
+    ["category", "4 < at.account_type_category_id"],
+    ["category", "5 > at.account_type_category_id"],
+    ["category", "5 <= at.account_type_category_id"],
+    ["category", "4 >= at.account_type_category_id"],
+    ["category", "2 <> at.account_type_category_id"],
+    ["category", "${id} = at.account_type_category_id"],
+    ["category", "${id}::int = at.account_type_category_id"],
+    ["category", "'2' = at.account_type_category_id"],
+    ["category", "(${id}) = at.account_type_category_id"],
+    ["category", "sql`${accountTypes.accountTypeCategoryId} IN (5, 6)`"],
+    ["category", "sql`${accountTypes.accountTypeCategoryId} = ${id}`"],
+    ["category", "sql`2 = ${accountTypes.accountTypeCategoryId}`"],
+    ["category", "sql`${id} = ${accountTypes.accountTypeCategoryId}`"],
+    ["category", "inArray(vAccountBalancesDaily.accountTypeCategoryId, [5, 6])"],
+    ["category", "notInArray(vAccountBalancesDaily.accountTypeCategoryId, LIABILITY_IDS)"],
+    ["category", "eq(\n  accountTypes.accountTypeCategoryId,\n  id\n)"],
+    ["category", "eq(accountTypes.accountTypeCategoryId, filters.accountTypeCategoryId)"],
+    ["category", "eq(filters.accountTypeCategoryId, accountTypes.accountTypeCategoryId)"],
+    ["category", "eq(2, accountTypes.accountTypeCategoryId)"],
+    ["category", "eq(Number(id), accountTypes.accountTypeCategoryId)"],
+    ["category", "ne(accountTypes.accountTypeCategoryId, 2)"],
+    ["category", "gt(accountTypes.accountTypeCategoryId, 4)"],
+    ["category", "gte(accountTypes.accountTypeCategoryId, 5)"],
+    ["category", "lt(accountTypes.accountTypeCategoryId, 5)"],
+    ["category", "lte(accountTypes.accountTypeCategoryId, 4)"],
+    ["category", "between(accountTypes.accountTypeCategoryId, 1, 4)"],
+    ["category", "notBetween(accountTypes.accountTypeCategoryId, 5, 6)"],
   ] as const)("%s catches %s", (rule, source) => {
     expect(matches(RULES[rule], source)).toHaveLength(1);
   });
@@ -164,6 +212,11 @@ describe("the rules", () => {
     ["accountDates", ".where(isNull(accounts.closedDate))"],
     ["category", "ON atc.account_type_category_id = at.account_type_category_id"],
     ["category", "GROUP BY b.account_type_category_id, b.account_type_category"],
+    ["category", "eq(accountTypes.accountTypeCategoryId, accountTypeCategories.accountTypeCategoryId)"],
+    ["category", "eq(\n  accountTypes.accountTypeCategoryId,\n  accountTypeCategories.accountTypeCategoryId\n)"],
+    ["category", "sql`${accountTypes.accountTypeCategoryId} = ${accountTypeCategories.accountTypeCategoryId}`"],
+    ["category", "sql`${accountTypes.accountTypeCategoryId} = atc.account_type_category_id`"],
+    ["category", "sql`at.account_type_category_id = ${accountTypeCategories.accountTypeCategoryId}`"],
   ] as const)("%s leaves %s alone", (rule, source) => {
     expect(matches(RULES[rule], source)).toEqual([]);
   });
