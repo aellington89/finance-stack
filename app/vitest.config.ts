@@ -150,6 +150,9 @@ export default defineConfig({
         // the way would be coverage with no assertion behind it. It also asserts
         // what budget-history-chart.tsx draws (#560), but that chart's logic is
         // in budget-chart-view.ts and budget-cap-line.ts, which are measured.
+        // expenses-category-chart.test.tsx asserts the donut's legend, which is
+        // markup outside the chart, and its percents come from
+        // lib/metrics/category-share.ts, also measured (#712).
         // The exclusion stands.
         //
         // What makes this honest rather than convenient is that Issue #296
