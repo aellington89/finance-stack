@@ -104,6 +104,16 @@ export function balanceOn(date: string | SQL, alias: string): SQL {
 }
 
 /**
+ * A range's end as a day that can have balances: `date`, or today when it's
+ * later than that or there's none (Issue #711). The balance views stop at today,
+ * so a single-day read of a later date finds no rows, and shows $0.00.
+ */
+export function cappedAtToday(date?: string): SQL {
+  // LEAST skips a NULL.
+  return sql`LEAST((${date ?? null})::date, CURRENT_DATE)`;
+}
+
+/**
  * Pattern C — join exactly one balance row per account, as `abh`:
  *
  *   FROM accounts a

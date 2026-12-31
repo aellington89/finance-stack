@@ -19,8 +19,8 @@ import { deleteTestAccountsNamed } from "../account-cleanup";
  * Summary's and Net Worth's totals agree on which accounts count (Issue #711).
  * Most cases add a checking account holding $70 and a card owing $60, and every
  * figure must move by the same amount. One adds a restricted asset instead, and
- * the last two check which day Summary's headline is for. The rule itself is
- * tested in daily-balance-views.test.ts.
+ * the last four check which days Summary's headline and Net Worth's changes are
+ * for. The rule itself is tested in daily-balance-views.test.ts.
  */
 
 const TYPE_CHECKING = 2; // Current Asset
@@ -301,5 +301,39 @@ describe("Summary's headline", CROSSES_MIDNIGHT, () => {
     expect(endsTomorrow).toEqual(noEnd);
     expect(endsYesterday.date).toBe(yesterday);
     expect(endsYesterday.netWorth).not.toBe(noEnd.netWorth);
+  });
+});
+
+describe("Net Worth's changes, for a range past today", CROSSES_MIDNIGHT, () => {
+  const changes = async (dateFrom: string, dateTo?: string) => {
+    const [waterfall, drivers] = await Promise.all([
+      getNetWorthWaterfall(dateFrom, dateTo),
+      getNetWorthDrivers(dateFrom, dateTo),
+    ]);
+    return { waterfall, drivers };
+  };
+
+  it("are through today when it ends after today", async () => {
+    const [today, tomorrow, start] = await Promise.all([0, -1, RANGE_START].map(daysAgo));
+    // The range starts before these accounts, so there's a change to show.
+    await addAccounts();
+
+    const endsToday = await changes(start, today);
+    expect(endsToday.waterfall.endNetWorth).toBeCloseTo((await getCurrentNetWorth()).netWorth, 2);
+    expect(endsToday.waterfall.endNetWorth).not.toBeCloseTo(0, 2);
+    expect(await changes(start, tomorrow)).toEqual(endsToday);
+  });
+
+  it("are none when it starts after today", async () => {
+    const [tomorrow, dayAfter] = await Promise.all([-1, -2].map(daysAgo));
+    await addAccounts();
+    const { netWorth } = await getCurrentNetWorth();
+
+    for (const dateTo of [undefined, dayAfter]) {
+      const { waterfall, drivers } = await changes(tomorrow, dateTo);
+      expect(waterfall.startNetWorth).toBeCloseTo(netWorth, 2);
+      expect(waterfall.endNetWorth).toBeCloseTo(netWorth, 2);
+      expect(drivers.totalChange).toBeCloseTo(0, 2);
+    }
   });
 });

@@ -5,6 +5,7 @@ import {
   sumAmountByType,
   balanceAtDate,
   balanceOn,
+  cappedAtToday,
   valueList,
   promoActiveOn,
 } from "@/lib/queries/_aggregates";
@@ -84,6 +85,18 @@ describe("balanceOn", () => {
       'COALESCE(SUM(b.balance) FILTER (WHERE b.balance_date = (CURRENT_DATE - 1)::date), 0) AS "end_balance"'
     );
     expect(params).toEqual([]);
+  });
+});
+
+describe("cappedAtToday", () => {
+  it("takes the earlier of the date and today", () => {
+    const { sql: text, params } = render(cappedAtToday("2024-01-01"));
+    expect(text).toBe("LEAST(($1)::date, CURRENT_DATE)");
+    expect(params).toEqual(["2024-01-01"]);
+  });
+
+  it("passes NULL, which LEAST skips, without a date", () => {
+    expect(render(cappedAtToday()).params).toEqual([null]);
   });
 });
 

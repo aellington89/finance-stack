@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { sql, type SQL } from "drizzle-orm";
+import { cappedAtToday } from "@/lib/queries/_aggregates";
 
 export interface TimeSeriesPoint {
   date: string;
@@ -22,9 +23,8 @@ export interface NetWorthSummary {
  * so the last point of getNetWorthTimeSeries() can be an earlier day's.
  */
 export async function getNetWorthAsOf(dateTo?: string): Promise<TimeSeriesPoint> {
-  // LEAST skips a NULL. The view decides which accounts count, and toward which
-  // total (ADR 0012).
-  const lastDay = sql`LEAST(${dateTo ?? null}::date, CURRENT_DATE)`;
+  // The view decides which accounts count, and toward which total (ADR 0012).
+  const lastDay = cappedAtToday(dateTo);
   const result = await db.execute(sql`
     SELECT ${lastDay}::text AS date, n.total_assets, n.total_liabilities, n.net_worth
     FROM (VALUES (1)) one_row

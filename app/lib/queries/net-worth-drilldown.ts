@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
-import { balanceOn } from "@/lib/queries/_aggregates";
+import { balanceOn, cappedAtToday } from "@/lib/queries/_aggregates";
 import {
   buildNetWorthDrivers,
   type NetWorthDriverRow,
@@ -74,17 +74,19 @@ export async function getNetWorthWaterfall(
   dateFrom: string,
   dateTo?: string
 ): Promise<WaterfallData> {
-  const endDate = dateTo ?? sql`CURRENT_DATE`;
+  // Both, or a range that starts after today would show all of net worth as change.
+  const startDate = cappedAtToday(dateFrom);
+  const endDate = cappedAtToday(dateTo);
 
   const result = await db.execute(sql`
     SELECT
       b.account_type_category_id AS category_id,
       b.account_type_category AS category_name,
-      ${balanceOn(dateFrom, "start_balance")},
+      ${balanceOn(startDate, "start_balance")},
       ${balanceOn(endDate, "end_balance")}
     FROM v_account_balances_daily b
     WHERE b.in_net_worth
-      AND b.balance_date IN (${dateFrom}::date, ${endDate}::date)
+      AND b.balance_date IN (${startDate}, ${endDate})
     GROUP BY b.account_type_category_id, b.account_type_category
     ORDER BY b.account_type_category_id
   `);
@@ -126,7 +128,9 @@ export async function getNetWorthDrivers(
   dateFrom: string,
   dateTo?: string
 ): Promise<DriversData> {
-  const endDate = dateTo ?? sql`CURRENT_DATE`;
+  // Both, or a range that starts after today would show all of net worth as change.
+  const startDate = cappedAtToday(dateFrom);
+  const endDate = cappedAtToday(dateTo);
 
   const result = await db.execute(sql`
     SELECT
@@ -136,11 +140,11 @@ export async function getNetWorthDrivers(
       b.account_type AS account_type_name,
       b.account_id,
       b.account_name,
-      ${balanceOn(dateFrom, "start_balance")},
+      ${balanceOn(startDate, "start_balance")},
       ${balanceOn(endDate, "end_balance")}
     FROM v_account_balances_daily b
     WHERE b.in_net_worth
-      AND b.balance_date IN (${dateFrom}::date, ${endDate}::date)
+      AND b.balance_date IN (${startDate}, ${endDate})
     GROUP BY
       b.account_type_category_id, b.account_type_category,
       b.account_type_id, b.account_type,
