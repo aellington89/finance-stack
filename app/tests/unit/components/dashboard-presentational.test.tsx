@@ -75,7 +75,20 @@ describe("AccountingKpiCard", () => {
       />
     );
     expect(container.innerHTML).toContain("text-green-500");
-    expect(screen.getByText(/12\.50%/)).toBeInTheDocument();
+    // The whole figure: the arrow gives the sign, so the percent has none.
+    expect(screen.getByText("↓ 12.50%")).toBeInTheDocument();
+  });
+
+  it("colours a rise green when up is the good direction", () => {
+    render(
+      <AccountingKpiCard
+        title="Income"
+        value="$1,000.00"
+        positiveDirection="up"
+        change={{ percent: 5, direction: "up", label: "vs. Feb" }}
+      />
+    );
+    expect(screen.getByText("↑ 5.00%")).toHaveClass("text-green-500");
   });
 
   it("colours the same fall red when up is the good direction", () => {
