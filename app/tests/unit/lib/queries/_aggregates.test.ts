@@ -3,7 +3,6 @@ import { sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import {
   sumAmountByType,
-  balanceAtDate,
   balanceOn,
   cappedAtToday,
   valueList,
@@ -45,28 +44,6 @@ describe("sumAmountByType", () => {
     // constants, so this asserts the mechanism, not a reachable input.
     const { sql: text } = render(sumAmountByType(4, 'we"ird'));
     expect(text).toContain('AS "we""ird"');
-  });
-});
-
-describe("balanceAtDate", () => {
-  it("builds a COALESCE'd balance snapshot for a string date", () => {
-    const { sql: text, params } = render(
-      balanceAtDate("2024-01-01", "start_balance")
-    );
-    expect(text).toBe(
-      'COALESCE(SUM(CASE WHEN abh.balance_date = $1::date THEN abh.cumulative_balance ELSE 0 END), 0) AS "start_balance"'
-    );
-    expect(params).toEqual(["2024-01-01"]);
-  });
-
-  it("inlines a SQL date expression like CURRENT_DATE", () => {
-    const { sql: text, params } = render(
-      balanceAtDate(sql`CURRENT_DATE`, "end_balance")
-    );
-    expect(text).toBe(
-      'COALESCE(SUM(CASE WHEN abh.balance_date = CURRENT_DATE::date THEN abh.cumulative_balance ELSE 0 END), 0) AS "end_balance"'
-    );
-    expect(params).toEqual([]);
   });
 });
 
@@ -126,15 +103,15 @@ describe("promoActiveOn", () => {
   it("binds the date and keeps the interval half-open", () => {
     const { sql: text, params } = render(promoActiveOn("2026-03-01"));
     expect(text).toBe(
-      "(p.amount < 0 AND p.transaction_date <= $1::date AND $2::date < bt.promo_end_date)"
+      "(p.amount < 0 AND p.transaction_date <= ($1)::date AND ($2)::date < bt.promo_end_date)"
     );
     expect(params).toEqual(["2026-03-01", "2026-03-01"]);
   });
 
-  it("inlines a SQL date expression like CURRENT_DATE", () => {
-    const { sql: text, params } = render(promoActiveOn(sql`CURRENT_DATE`));
+  it("casts the whole of a SQL date expression, not its last term", () => {
+    const { sql: text, params } = render(promoActiveOn(sql`CURRENT_DATE - 1`));
     expect(text).toBe(
-      "(p.amount < 0 AND p.transaction_date <= CURRENT_DATE::date AND CURRENT_DATE::date < bt.promo_end_date)"
+      "(p.amount < 0 AND p.transaction_date <= (CURRENT_DATE - 1)::date AND (CURRENT_DATE - 1)::date < bt.promo_end_date)"
     );
     expect(params).toEqual([]);
   });

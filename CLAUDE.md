@@ -46,11 +46,11 @@ with the shared dev process (Dev process, below).
 - Every balance rebuild runs the definer function `rebuild_account_balance()` (ADR 0010: a
   change to it changes the importer's privileges). Several accounts go through
   `rebuildAccountBalances`, in ascending id order, or a hand-rolled loop can deadlock (#463).
-- A balance total reads `v_account_balances_daily` (ADR 0012), not `account_balance_history` with its
-  own `closed_date` filter: saving a date rebuilds nothing, so stored rows can run past it (#711).
-- Interest and weighted rates are summed in whole cents and thousandths of a percent, rounded once,
-  and shown through `Intl.NumberFormat`: a float or `toFixed(2)` can round an exact half down
-  (`summarizeDebtCost()`, `formatAprRate()`, PR #640).
+- A balance total reads `v_account_balances_daily` (ADR 0012; `daily-balance-reads.test.ts` refuses the
+  table). It has no rows after today, or for a day no account counts, so one day is read through
+  `cappedAtToday()`, at both ends of a range, never as the last row (`getNetWorthAsOf()`, PR #719).
+- Interest and rates are summed in whole cents and thousandths of a percent, rounded once, and shown by
+  `Intl.NumberFormat`: a float or `toFixed(2)` can round an exact half down (`formatAprRate()`, #640).
 - A guard against deleting a parent with `ON DELETE CASCADE` children runs in the delete's
   transaction, after `FOR UPDATE` on the parent. Saving or deleting a child locks the parent `FOR
   NO KEY UPDATE` (`FOR UPDATE` blocks every other child's FK write), or an edit that waits on a

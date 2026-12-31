@@ -73,27 +73,13 @@ export function sumAmountByType(
 }
 
 /**
- * Pattern B — cumulative account balance snapshot on a specific date:
- *
- *   COALESCE(SUM(CASE WHEN abh.balance_date = <date>::date
- *            THEN abh.cumulative_balance ELSE 0 END), 0) AS <alias>
- *
- * `date` is `string | SQL`: a `YYYY-MM-DD` string, or a SQL expression such as
- * sql`CURRENT_DATE` (used when the caller's `dateTo` is omitted).
- *
- * Assumes the `account_balance_history` table is aliased `abh` in the
- * surrounding query.
- */
-export function balanceAtDate(date: string | SQL, alias: string): SQL {
-  return sql`COALESCE(SUM(CASE WHEN abh.balance_date = ${date}::date THEN abh.cumulative_balance ELSE 0 END), 0) AS ${sql.identifier(alias)}`;
-}
-
-/**
- * The balance on one date, of the accounts that count that day (Issue #711):
+ * Pattern B — the balance on one date, of the accounts that count that day
+ * (Issue #711):
  *
  *   COALESCE(SUM(b.balance) FILTER (WHERE b.balance_date = (<date>)::date), 0) AS <alias>
  *
- * `date` is `string | SQL`, as for balanceAtDate(), which this replaces.
+ * `date` is `string | SQL`: a `YYYY-MM-DD` string, or a SQL expression such as
+ * cappedAtToday().
  *
  * Assumes `v_account_balances_daily` is aliased `b` in the surrounding query.
  * The view decides which accounts count (ADR 0012), so the caller adds no rule
@@ -114,57 +100,7 @@ export function cappedAtToday(date?: string): SQL {
 }
 
 /**
- * Pattern C — join exactly one balance row per account, as `abh`:
- *
- *   FROM accounts a
- *   JOIN account_types at …
- *   ${balanceRowPerAccount(dateTo)}
- *
- * With `dateTo`, the account's row on that date. An account with no row that
- * day contributes nothing. This is the same rows as the
- * `abh.balance_date = dateTo` filter it replaced. A closed account can still
- * have one, since closing it doesn't rebuild its balances, so a caller that
- * wants open accounts filters on `closed_date` itself.
- *
- * Without it, the account's latest row, found with one probe of
- * `idx_abh_account_date (account_id, balance_date DESC)` per account. The form
- * it replaced (Issue #126) was
- *
- *   WHERE abh.balance_date = (SELECT MAX(balance_date) FROM account_balance_history
- *                             WHERE account_id = abh.account_id)
- *
- * It returned the same rows, but Postgres evaluates that subquery once per
- * history row rather than once per account. Its cost therefore grew with
- * history, by about one row per open account per day, and on a production-sized
- * dataset it was ~25–72 ms per query, against ~0.1 ms for this. Pick a "latest
- * row" with this rather than reintroducing the correlated MAX.
- * `v_account_balances_current` has the same shape, in SQL
- * (migration 0009).
- *
- * Exposes `abh.balance_date` and `abh.cumulative_balance`. Assumes the
- * `accounts` table is aliased `a` in the surrounding query.
- */
-export function balanceRowPerAccount(dateTo?: string): SQL {
-  if (dateTo) {
-    return sql`
-      JOIN account_balance_history abh
-        ON abh.account_id = a.account_id
-       AND abh.balance_date = ${dateTo}::date
-    `;
-  }
-  return sql`
-    JOIN LATERAL (
-      SELECT h.balance_date, h.cumulative_balance
-      FROM account_balance_history h
-      WHERE h.account_id = a.account_id
-      ORDER BY h.balance_date DESC
-      LIMIT 1
-    ) abh ON true
-  `;
-}
-
-/**
- * Pattern D — is a balance-transfer promo active on `date`? (Issue #417)
+ * Pattern C — is a balance-transfer promo active on `date`? (Issue #417)
  *
  *   (p.amount < 0 AND p.transaction_date <= D AND D < bt.promo_end_date)
  *
@@ -183,12 +119,12 @@ export function balanceRowPerAccount(dateTo?: string): SQL {
  * liability-filtered queries around it, rather than being reported as a
  * transfer.
  *
- * `date` is `string | SQL`, as for balanceAtDate(): a `YYYY-MM-DD` string or an
+ * `date` is `string | SQL`, as for balanceOn(): a `YYYY-MM-DD` string or an
  * expression such as sql`CURRENT_DATE`.
  *
  * Assumes `balance_transfers` aliased `bt`, joined to its posting in
  * `transactions` aliased `p`.
  */
 export function promoActiveOn(date: string | SQL): SQL {
-  return sql`(p.amount < 0 AND p.transaction_date <= ${date}::date AND ${date}::date < bt.promo_end_date)`;
+  return sql`(p.amount < 0 AND p.transaction_date <= (${date})::date AND (${date})::date < bt.promo_end_date)`;
 }

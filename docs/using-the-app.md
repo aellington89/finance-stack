@@ -86,6 +86,9 @@ Change an account's details, close one you no longer use, or remove one you adde
 - An account with transactions can't be deleted, and nor can one a recurring transaction
   uses. An account opened with a non-zero **Initial Balance** has its opening transaction, so
   close it instead.
+- An account counts in the dashboard's balance totals, such as net worth, through the day before
+  its **Closed Date**. From that date on it doesn't, and earlier dates still include it. With a
+  date in the future, it counts until then.
 - A deleted account can't be restored.
 - An account with rates and limits can't change to a type outside the liability categories
   until they're deleted. Its opened date can't be after its first change, and its closed date

@@ -46,8 +46,10 @@ budgets in force; rates and limits in force.
 
 ## Consequences
 
-The views land first, and #711's later pull requests move the reads to them, a few pages at a time.
-The first two points hold once the last of those has merged.
+The views landed first, and #711's later pull requests moved the reads to them, a few pages at a
+time. A unit test,
+[`daily-balance-reads.test.ts`](../../app/tests/unit/lib/queries/daily-balance-reads.test.ts),
+fails on a query that goes around them.
 
 - Every page shows the same total for the same day, and so does hand-written SQL.
 - Every read of daily balances goes through the view, one account's own history included. Only the
