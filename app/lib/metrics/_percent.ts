@@ -21,7 +21,7 @@ export const pct = (num: number, den: number): number =>
   den !== 0 ? round2((num / den) * 100) : 0;
 
 /** As `pct`, but a zero denominator yields `null`: a rate with no base. */
-export const pctOrNull = (num: number, den: number): number | null =>
+const pctOrNull = (num: number, den: number): number | null =>
   den !== 0 ? round2((num / den) * 100) : null;
 
 /**

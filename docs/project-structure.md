@@ -251,7 +251,7 @@ finance-stack/
 │   │   ├── actions/recurring-transaction.ts # Server actions for recurring transaction create, update, delete; a save adds what is already due (#135)
 │   │   ├── actions/budget.ts             # Server actions for budget and monthly-total create, update, stop; each change starts this month, and budgets must fit the total (#542, #554)
 │   │   ├── actions/liability-terms.ts    # Server actions that add, edit and delete a liability's dated APR and credit limit changes, under the account's lock (#597)
-│   │   ├── metrics/_percent.ts           # Shared percent math (round2, pct, pctOrNull, percentChange) for the formulas and the drilldown queries
+│   │   ├── metrics/_percent.ts           # Shared percent math (round2, pct, percentChange) for the formulas and the drilldown queries
 │   │   ├── metrics/net-worth-drivers.ts  # Pure builder for the drivers tree (category → type → account), unit-tested
 │   │   ├── metrics/asset-performance.ts  # Pure builder for the asset performance tree, unit-tested
 │   │   ├── metrics/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status, and a projection that charges each of a card's balances its own rate; unit-tested (#417, #427, #599)

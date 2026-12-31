@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { round2, pct, pctOrNull, percentChange } from "@/lib/metrics/_percent";
+import { round2, pct, percentChange } from "@/lib/metrics/_percent";
 
 describe("round2", () => {
   it("rounds to two decimal places", () => {
@@ -34,23 +34,6 @@ describe("pct", () => {
   });
 });
 
-describe("pctOrNull", () => {
-  it("matches pct for a non-zero denominator", () => {
-    expect(pctOrNull(1, 3)).toBe(33.33);
-    expect(pctOrNull(-50, 200)).toBe(-25);
-    expect(pctOrNull(50, -200)).toBe(-25);
-  });
-
-  it("returns null for a zero denominator — an undefined rate of change", () => {
-    expect(pctOrNull(100, 0)).toBeNull();
-    expect(pctOrNull(0, 0)).toBeNull();
-  });
-
-  it("returns 0, not null, when nothing changed against a real start", () => {
-    expect(pctOrNull(0, 500)).toBe(0);
-  });
-});
-
 describe("percentChange", () => {
   it("expresses the change as a percent of the start, rounded to 2 dp", () => {
     expect(percentChange(400, 500)).toBe(25);
@@ -63,6 +46,11 @@ describe("percentChange", () => {
     expect(percentChange(-1000, -800)).toBe(20);
     expect(percentChange(-100, 50)).toBe(150);
     expect(percentChange(-100, -250)).toBe(-150);
+  });
+
+  it("returns 0, not null, when nothing changed against a real start", () => {
+    expect(percentChange(500, 500)).toBe(0);
+    expect(percentChange(-500, -500)).toBe(0);
   });
 
   it("returns null from a start of zero, whatever the end", () => {
