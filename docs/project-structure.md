@@ -402,6 +402,6 @@ What stays out:
   ([ADR 0012](decisions/0012-a-database-view-decides-which-balances-count.md)).
 - **Sums of the rows a screen shows,** such as a donut's center total. They're part of what's drawn.
 - **How a figure looks:** its format, color band, and chart shape. Formatting is in
-  `app/lib/format/`, and the rest is beside the component that draws it. So is an order only one
-  component needs, such as `sortByUrgency()`, though a function that builds a table's rows can
+  `app/lib/format/`, and the rest is beside the component that draws it. So is the order a component
+  shows its rows in, such as `sortByUrgency()`, though a function that builds a table's rows can
   return them in order.
