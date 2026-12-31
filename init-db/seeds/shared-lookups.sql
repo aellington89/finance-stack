@@ -118,7 +118,7 @@ SELECT setval(
 --
 -- Each statement is additionally scoped to the four ASSET categories
 -- (1 Current Asset, 2 Restricted Asset, 3 Fixed Asset, 4 Investment) — the
--- same set as ASSET_CATEGORY_IDS in app/lib/queries/assets-drilldown.ts.
+-- same set as is_asset in v_account_balances_daily (app/drizzle/schema.ts).
 -- Matching on account_type alone would classify a liability that happens to
 -- share one of these names, e.g. a user-created 'Earmarked' filed under
 -- Current Liability. That is inert today (getLiquidityBreakdown and
