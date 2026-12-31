@@ -164,7 +164,7 @@ finance-stack/
 │   │   │   ├── budget-chart-card.tsx     # Month by month: the category and date range, a line that sums the chart up (announced when it changes), and the chart and its table, or why there's no chart (#560)
 │   │   │   ├── budget-category-picker.tsx # The month-by-month chart's category, kept in the address beside the other controls' parameters (#560)
 │   │   │   ├── budget-chart-table.tsx    # The month-by-month chart's figures as a table for screen readers: budget, spent, cap, and over by (#560)
-│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), budgetStatus(), sortByUrgency(), budgetHref(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555, #560)
+│   │   │   └── budget-view.ts            # Period labels, monthHasTurned(), sortByUrgency(), budgetHref(), readBudgetFigures(), budgetHistoryBounds() and the gauge's scale; unit-tested (#542, #543, #544, #555, #560)
 │   │   ├── accounts/                     # Accounts page components
 │   │   │   ├── accounts-table.tsx        # Two-column balance sheet with expand/collapse
 │   │   │   ├── accounts-by-category.tsx  # Grouped card view: Assets and Liabilities cards, arranged by the room the page has, with per-type + icon
@@ -199,7 +199,7 @@ finance-stack/
 │   │   │   ├── credit-lines-card.tsx     # "Cards and lines": a credit utilization gauge per account with a limit, colored by its band, long-term ones in their own list (#598, #657)
 │   │   │   ├── credit-left.tsx           # The credit still available, or how far over the limit; under each gauge and the utilization figure (#598)
 │   │   │   ├── debt-mix-breakdown.tsx    # Debt mix tiles per account type; a type with balance left on an active transfer splits into balance transfer / revolving (#417, #427). Also draws the debt by APR band (#598)
-│   │   │   ├── debt-mix-tiles.ts         # Builds the debt mix tiles, splitting a type's balance transfers from its revolving debt, unit-tested
+│   │   │   ├── debt-mix-tiles.ts         # Builds the debt mix tiles: labels, colors, and order, with a type that has balance left on a transfer as two tiles; unit-tested
 │   │   │   ├── apr-bands.ts              # Each APR band's label and color (#598)
 │   │   │   ├── utilization-bands.ts      # The credit utilization bands and their colors, for the gauges and the figure (#657)
 │   │   │   ├── balance-transfer-tracker.tsx # Liabilities "Balance Transfers" card: payoff tracker, one row per active transfer, with the APR its card's non-promo debt is projected at and the interest added to the pace (#417, #427, #599)
@@ -256,6 +256,8 @@ finance-stack/
 │   │   ├── metrics/asset-performance.ts  # Pure builder for the asset performance tree, unit-tested
 │   │   ├── metrics/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status, and a projection that charges each of a card's balances its own rate; unit-tested (#417, #427, #599)
 │   │   ├── metrics/debt-metrics.ts       # Pure debt cost and utilization math: debt by APR under the promo rule, weighted APR, monthly interest, APR bands, effective APR, credit in use and available; unit-tested (#598)
+│   │   ├── metrics/debt-mix.ts           # A type's debt split into balance transfer and revolving, each with its share of all debt; unit-tested (#417, #712)
+│   │   ├── metrics/budget-status.ts      # Percent used, left, over, and near the cap, for budgets and credit limits; unit-tested (#543, #712)
 │   │   ├── queries/_aggregates.ts        # Shared SQL fragments (sum-by-type, the balance on a day from the daily view, a day capped at today, bound IN-list, promo-active interval)
 │   │   ├── queries/accounts.ts           # Account balance queries (ROLLUP aggregation)
 │   │   ├── queries/accounting.ts         # Accounting queries (time series, period totals, category breakdown, averages)
@@ -307,7 +309,7 @@ finance-stack/
 │   │   │       ├── recurring/            #     Recurring-date math (anchor clamping, due walks, labels, time-zone independence) and the scheduler's timer (#135)
 │   │   │       ├── log.test.ts           #     Structured logger (single-line output, LOG_LEVEL gate, hostile payloads)
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
-│   │   │       ├── metrics/              #     The financial formulas (percent math, net worth drivers, asset performance, balance transfer payoff, debt cost) (#712)
+│   │   │       ├── metrics/              #     The financial formulas (percent math, net worth drivers, asset performance, balance transfer payoff, debt cost, debt mix split, budget status) (#712)
 │   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing), and a check that balances are read only through the views (#711)
 │   │   ├── jsdom/                        # The jsdom project's setup file, and helpers that type before hydration (#296, #614, #625)
 │   │   ├── support/                      # Helpers shared across test files

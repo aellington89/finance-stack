@@ -1,6 +1,7 @@
-import { PERIOD_LABELS, budgetStatus, sortByUrgency } from "@/components/accounting/budget-view";
+import { PERIOD_LABELS, sortByUrgency } from "@/components/accounting/budget-view";
 import { formatMonthName, formatMonthYear } from "@/lib/format/dates";
 import { formatCurrency } from "@/lib/format/financial";
+import { budgetStatus } from "@/lib/metrics/budget-status";
 import type { BudgetMonthFigures } from "@/lib/queries/budgets";
 import { BUDGET_PERIODS, type BudgetPeriod } from "@/lib/validations/budget";
 import { budgetChartSpan } from "@/lib/validations/budget-chart";

@@ -5,9 +5,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { budgetStatus } from "@/components/accounting/budget-view";
 import { CreditLeft } from "@/components/dashboard/credit-left";
 import { utilizationColor } from "@/components/dashboard/utilization-bands";
+import { budgetStatus } from "@/lib/metrics/budget-status";
 import type { CreditUtilization, DebtCostSummary } from "@/lib/metrics/debt-metrics";
 import { formatAprRate, formatCurrency } from "@/lib/format/financial";
 

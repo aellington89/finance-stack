@@ -1,5 +1,5 @@
 import type { LiabilityAllocationData } from "@/lib/queries/liabilities-drilldown";
-import { pct, round2 } from "@/lib/metrics/_percent";
+import { splitDebtByPromo, type DebtShare } from "@/lib/metrics/debt-mix";
 
 // Deterministic palette for type tiles. Indexed by `account_type_id` so the
 // same type always renders in the same color across loads, without
@@ -63,13 +63,16 @@ export function buildDebtMixTiles(data: LiabilityAllocationData): DebtMixTile[] 
   for (const cat of data.byCategory) {
     for (const child of cat.children) {
       if (child.hasActivePromo) {
-        const promo = child.promoValue ?? 0;
-        const halves: [DebtMixSegment, number][] = [
-          ["balance_transfer", promo],
-          // Cents, so float noise in the subtraction cannot leave a $0.00 tile.
-          ["revolving", round2(child.value - promo)],
+        const { balanceTransfer, revolving } = splitDebtByPromo(
+          child.value,
+          child.promoValue ?? 0,
+          data.totalLiabilities
+        );
+        const halves: [DebtMixSegment, DebtShare][] = [
+          ["balance_transfer", balanceTransfer],
+          ["revolving", revolving],
         ];
-        for (const [segment, value] of halves) {
+        for (const [segment, { value, percent }] of halves) {
           if (value === 0) continue;
           tiles.push({
             accountTypeId: child.accountTypeId,
@@ -77,7 +80,7 @@ export function buildDebtMixTiles(data: LiabilityAllocationData): DebtMixTile[] 
             categoryId: cat.categoryId,
             color: colorForType(child.accountTypeId),
             value,
-            percent: pct(value, data.totalLiabilities),
+            percent,
             segment,
           });
         }

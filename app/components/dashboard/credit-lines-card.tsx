@@ -4,7 +4,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { budgetStatus } from "@/components/accounting/budget-view";
 import { GaugeBadge } from "@/components/charts/gauge-badge";
 import { CreditLeft } from "@/components/dashboard/credit-left";
 import {
@@ -12,6 +11,7 @@ import {
   UTILIZATION_GAUGE_MAX,
   utilizationColor,
 } from "@/components/dashboard/utilization-bands";
+import { budgetStatus } from "@/lib/metrics/budget-status";
 import type { CreditLine } from "@/lib/metrics/debt-metrics";
 import { formatCurrency } from "@/lib/format/financial";
 
