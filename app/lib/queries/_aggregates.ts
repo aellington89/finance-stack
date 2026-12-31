@@ -126,5 +126,5 @@ export function cappedAtToday(date?: string): SQL {
  * `transactions` aliased `p`.
  */
 export function promoActiveOn(date: string | SQL): SQL {
-  return sql`(p.amount < 0 AND p.transaction_date <= ${date}::date AND ${date}::date < bt.promo_end_date)`;
+  return sql`(p.amount < 0 AND p.transaction_date <= (${date})::date AND (${date})::date < bt.promo_end_date)`;
 }

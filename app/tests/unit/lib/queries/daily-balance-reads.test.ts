@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
  * which decide which accounts count (ADR 0012). A query that reads the table, or
  * adds a rule of its own, can disagree with the other pages (Issue #711), so this
  * reads the source and fails on one. It matches text, so it can't see a rule
- * built from pieces, or a closed date filtered with Drizzle's operators, which is
- * how the account pickers list open accounts.
+ * built from pieces, or an account's dates filtered with Drizzle's operators,
+ * which is how the account pickers list open accounts.
  */
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -19,19 +19,47 @@ const WRITER = "lib/queries/rebuild-balance.ts";
 /** Two of its reads add up transactions, not balances, on liability accounts. */
 const LIABILITIES = "lib/queries/liabilities-drilldown.ts";
 
+/** Deletes an account's rows with the account: its import, the delete and its filter. */
+const ACCOUNT_ACTIONS = "lib/actions/account.ts";
+
 const RULES = {
-  table:
-    /\b(?:FROM|JOIN)\s+(?:LATERAL\s+)?(?:public\.)?"?account_balance_history\b|\b(?:from|\w*join)\(\s*accountBalanceHistory\b/gi,
-  closedDate:
-    /\bclosed_date\b"?\s*(?:[=<>]|!=|IS\b|(?:NOT\s+)?(?:IN|BETWEEN)\b)|[=<>]\s*(?:\w+\.)?"?closed_date\b/gi,
-  category: /\baccount_type_category_id\b"?\s*(?:(?:NOT\s+)?IN\s*\(|!=|<>|=\s*(?:\d|\$\{))/gi,
+  /** Any use of the table, so that no way of writing a read gets past. */
+  table: /\baccount_balance_history\b|\baccountBalanceHistory\b/g,
+  /** A read of it, for the one file that may name it to delete from it. */
+  tableRead: /\b(?:FROM|JOIN)\s+"?account_balance_history\b|\b(?:from|\w*join)\(\s*accountBalanceHistory\b/gi,
+  /** An account's dates in SQL, but for a column that's selected or read from a row. */
+  accountDates: new RegExp(
+    [
+      /(?<!\brow\.)\b(?:opened|closed)_date\b(?!"?(?:\s*,|:\s|::text\s+AS\b|\s+(?:AS|FROM)\b))/,
+      // Selected columns can be followed by a comma, and so can these.
+      /[(=<>]\s*(?:\w+\.)?"?(?:opened|closed)_date\b/,
+    ]
+      .map((part) => part.source)
+      .join("|"),
+    "gi"
+  ),
+  /** The category id beside a value. The joins compare it with a column. */
+  category: new RegExp(
+    [
+      /\baccount_type_category_id\b"?\s*(?:[<>]|!=|(?:NOT\s+)?(?:IN|BETWEEN)\b|IS\b|=\s*(?:\d|\$\{|ANY\b))/,
+      /[\d}]\s*(?:[=<>]|!=)\s*(?:\w+\.)?"?account_type_category_id\b/,
+    ]
+      .map((part) => part.source)
+      .join("|"),
+    "gi"
+  ),
 };
 
-/** The source without its comments, which may name the table. Lines keep their numbers. */
+/**
+ * The source without its comments, which may name the table. Lines keep their
+ * numbers. One pass, or a line comment with a glob in it (`next/*`) opens a block
+ * that hides the code after it.
+ */
 function withoutComments(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
-    .replace(/(^|\s)(?:\/\/|--\s).*$/gm, "$1");
+  return source.replace(
+    /(?<=^|[\s{(,;[])\/\*[\s\S]*?\*\/|(?<=^|\s)(?:\/\/|--\s).*$/gm,
+    (comment) => comment.replace(/[^\n]/g, " ")
+  );
 }
 
 /** Where `rule` matches, as line numbers. */
@@ -66,18 +94,20 @@ describe("daily balances are read through the views", () => {
       expect.arrayContaining([
         "app/(app)/dashboard/page.tsx",
         "components/accounts/accounts-table.tsx",
-        "lib/actions/account.ts",
+        ACCOUNT_ACTIONS,
       ])
     );
     expect(queries).toEqual(expect.arrayContaining([WRITER, LIABILITIES, "lib/queries/dashboard.ts"]));
   });
 
-  it("nothing but the rebuild reads account_balance_history", () => {
-    expect(found(RULES.table, except(everywhere, WRITER))).toEqual([]);
+  it("nothing reads account_balance_history but the rebuild", () => {
+    expect(found(RULES.table, except(everywhere, WRITER, ACCOUNT_ACTIONS))).toEqual([]);
+    expect(found(RULES.table, [ACCOUNT_ACTIONS])).toHaveLength(3);
+    expect(found(RULES.tableRead, [ACCOUNT_ACTIONS])).toEqual([]);
   });
 
-  it("no query decides by closed date which accounts count", () => {
-    expect(found(RULES.closedDate, except(queries, WRITER))).toEqual([]);
+  it("no query decides by an account's dates whether it counts", () => {
+    expect(found(RULES.accountDates, except(queries, WRITER))).toEqual([]);
   });
 
   it("no query picks accounts by category id, but for two that add up transactions", () => {
@@ -95,28 +125,43 @@ describe("the rules", () => {
     ["table", "FROM\n      account_balance_history"],
     ["table", "db.select().from(accountBalanceHistory)"],
     ["table", ".leftJoin(accountBalanceHistory, eq(a, b))"],
-    ["closedDate", "WHERE a.closed_date IS NULL"],
-    ["closedDate", "a.closed_date > ${asOf}::date"],
-    ["closedDate", "AND CURRENT_DATE < a.closed_date"],
+    ["table", "FROM accounts a, account_balance_history h"],
+    ["table", "sql`SELECT 1 FROM ${accountBalanceHistory}`"],
+    ["table", "db.query.accountBalanceHistory.findMany()"],
+    ["table", "// Free of `next/*`.\nFROM account_balance_history\n/** Next. */"],
+    ["tableRead", "FROM account_balance_history abh"],
+    ["tableRead", "db.select().from(accountBalanceHistory)"],
+    ["tableRead", ".leftJoin(accountBalanceHistory, eq(a, b))"],
+    ["accountDates", "WHERE a.closed_date IS NULL"],
+    ["accountDates", "a.closed_date > ${asOf}::date"],
+    ["accountDates", "AND CURRENT_DATE < a.closed_date"],
+    ["accountDates", "a.closed_date::date > CURRENT_DATE"],
+    ["accountDates", "COALESCE(a.closed_date, 'infinity') > CURRENT_DATE"],
+    ["accountDates", "AND a.opened_date <= b.balance_date"],
     ["category", "atc.account_type_category_id IN (${LIABILITY_IDS})"],
     ["category", "atc.account_type_category_id NOT IN (5, 6)"],
     ["category", "atc.account_type_category_id != 2"],
     ["category", "atc.account_type_category_id <> 2"],
     ["category", "at.account_type_category_id = 2"],
     ["category", "at.account_type_category_id = ${id}"],
+    ["category", "at.account_type_category_id = ANY(${ids})"],
+    ["category", "at.account_type_category_id < 5"],
+    ["category", "2 = at.account_type_category_id"],
   ] as const)("%s catches %s", (rule, source) => {
     expect(matches(RULES[rule], source)).toHaveLength(1);
   });
 
   it.each([
     ["table", "FROM v_account_balances_daily b"],
-    ["table", "tx.delete(accountBalanceHistory)"],
     ["table", "// read FROM account_balance_history"],
     ["table", "/**\n * JOIN account_balance_history\n */"],
     ["table", "SELECT 1 -- FROM account_balance_history"],
-    ["closedDate", "a.closed_date,"],
-    ["closedDate", "a.closed_date::text AS account_closed_date"],
-    ["closedDate", ".where(isNull(accounts.closedDate))"],
+    ["tableRead", "tx.delete(accountBalanceHistory)"],
+    ["accountDates", "a.closed_date,"],
+    ["accountDates", "closed_date: string | null;"],
+    ["accountDates", "closedDate: row.closed_date,"],
+    ["accountDates", "a.closed_date::text AS account_closed_date"],
+    ["accountDates", ".where(isNull(accounts.closedDate))"],
     ["category", "ON atc.account_type_category_id = at.account_type_category_id"],
     ["category", "GROUP BY b.account_type_category_id, b.account_type_category"],
   ] as const)("%s leaves %s alone", (rule, source) => {
