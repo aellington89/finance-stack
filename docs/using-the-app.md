@@ -533,7 +533,8 @@ credit limits is in use.
   credit limit. A balance transfer's promo APR alone isn't enough.
 - Only debt with an APR is counted, and **Weighted APR** says how much that is. What's left on a
   balance transfer counts at its promo APR until the promo ends.
-- Figures use the rates and limits in force on the last day of the date range.
+- Figures use the rates and limits in force on the last day of the date range, or today's when
+  the range ends later.
 - **Monthly interest** is an estimate. A statement compounds daily, so it can differ a little.
 - An effective APR needs at least 28 days in the range with something owed, and interest
   recorded in a category whose **Reporting role** is **Debt — interest accrued**

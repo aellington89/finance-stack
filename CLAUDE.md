@@ -46,8 +46,8 @@ with the shared dev process (Dev process, below).
 - Every balance rebuild runs the definer function `rebuild_account_balance()` (ADR 0010: a
   change to it changes the importer's privileges). Several accounts go through
   `rebuildAccountBalances`, in ascending id order, or a hand-rolled loop can deadlock (#463).
-- A read of `account_balance_history` for open accounts filters on `closed_date`, end date or not:
-  saving one rebuilds no balances, so rows can run past it (`getDebtPositions()`; not all do, #643).
+- A balance total reads `v_account_balances_daily` (ADR 0012), not `account_balance_history` with its
+  own `closed_date` filter: saving a date rebuilds nothing, so stored rows can run past it (#711).
 - Interest and weighted rates are summed in whole cents and thousandths of a percent, rounded once,
   and shown through `Intl.NumberFormat`: a float or `toFixed(2)` can round an exact half down
   (`summarizeDebtCost()`, `formatAprRate()`, PR #640).
