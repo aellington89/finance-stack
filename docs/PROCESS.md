@@ -78,6 +78,15 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       picker and table planned 210 and shipped 333, while its other nine parts landed within about
       60 lines of their estimates. Its first draft, before design review counted by case, had 1,950
       lines in six parts, and it shipped about 3,740 in twelve.
+      A prototype's line count runs low: add about two thirds before the fifth for review. #711's
+      six parts were counted from prototypes at 1,600 lines and opened at 2,662, each over its count.
+      Review then added 15%.
+- [ ] A change to what a date range shows says what it gives when the range ends after today, starts
+      after today, and ends on a day with no data, and compares the pages there. A criterion that
+      results stay as they were checks those ranges for a result that's already wrong. #711's
+      asked for unchanged results on a range that ended after today, where three tabs showed $0.00
+      and Summary didn't. Review found that, and a headline taken from an earlier day (PR #719), so
+      the spec changed in three of its parts.
 - [ ] The definition of a rate, ratio, or average says what it gives when there's little to divide
       by, and takes both sides from the same rows. #598's effective APR read 36,500% for a card
       paid off on the range's first day and then charged $15 of leftover interest, and double when
@@ -118,7 +127,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
       (PR #590). A rule stated in code comments is found by searching the repository for the
       function that holds it, and for the issue's number: #608's list of statements going false
       missed the comment in `app/drizzle/schema.ts`, three lines of docs/project-structure.md, and
-      the guide's line in both docs indexes. A false comment is found by its own words, since it
+      the guide's line in both docs indexes. A name the change removes is searched for in every file,
+      SQL included: #711's list missed a seed's comment that named a deleted constant (PR #724).
+      A false comment is found by its own words, since it
       may have been copied: #657's spec named the one in `range-colors.ts`, and the dashboard page
       had the same sentence (PR #659). The app's own hints state rules too: #598's list
       missed the **Reporting role** hint in `entity-dialog.tsx` and the guide's step about it, which
@@ -225,6 +236,18 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   written here (PR #676). A minimum is also tested at the minimum itself, and well past it. The
   hook's tests refused gitleaks 8.18.4 and 8.19.3 and accepted 8.30.1, so all 33 passed with 8.20.0,
   the minimum, refused, and with every 9.x refused (`pre-commit.test.ts`, PR #701).
+- A test that matches source text with patterns has a case for every alternative in them, checked by a
+  script that cuts each one in turn, not from a list written by hand. PR #727's reply said that every
+  alternative had a case, from such a list. The next review found several without one, and the
+  script then made 140 cuts and found more (`daily-balance-reads.test.ts`).
+- A test that something is left out, or a before-and-after comparison, has a row to leave out. The
+  test seed has no Restricted Asset account, so the two "excludes Restricted Asset" cases in
+  `net-worth-drilldown.test.ts` can't fail. Nor could identical JSON from `master` and the branch
+  have shown a dropped `in_net_worth` filter ("a restricted asset" in `closed-account-totals.test.ts`,
+  PR #719).
+- Rows added up in a subquery before a join are tested with two rows for one key. Without the
+  `GROUP BY`, a day with two interest charges counted twice in the effective APR, and all 89 tests
+  passed (`debt-cost.test.ts`, PR #726).
 - A fixture's rows differ in whatever the code chooses by. Both categories in #560's had the same
   months, so a version that looked for the chosen one only in the latest month, and one that dropped
   the gap before its first month, passed all 52 tests (`budget-chart-view.test.ts`, PR #675).
@@ -263,7 +286,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
 - A read that takes an optional end date is tested without one too, the page's default, with a value
   that changes today, an account closed today, and one with no balance row for today. Fixtures dated
   in the past never reach that branch, and without the last, a read that took its as-of date from
-  the balance row passed all five tests (`debt-cost.test.ts`, PR #642).
+  the balance row passed all five tests (`debt-cost.test.ts`, PR #642). When a criterion covers
+  several figures, each one's read is in the case cited for it: #711's only case for a later opened
+  date read a past range, so the **Accounts** tab, which has no range, was untested (PR #724).
 - A test cleanup that switches from a fixed name or id to a new one for each run still removes what
   a killed run left, audit rows included. The fixed one did that unasked: #656's first version
   removed a killed run's account but left its audit rows (`deleteTestAccountAuditRows()`).
