@@ -95,7 +95,7 @@ describe("AccountingKpiCard", () => {
   it.each([
     ["up", "text-green-500"],
     ["down", "text-red-500"],
-  ] as const)("colours a rise by whether %s is the good direction", (positiveDirection, colour) => {
+  ] as const)("colors a rise by whether %s is the good direction", (positiveDirection, color) => {
     render(
       <AccountingKpiCard
         title="Income"
@@ -104,7 +104,7 @@ describe("AccountingKpiCard", () => {
         change={{ percent: 5, direction: "up", label: "vs. Feb" }}
       />
     );
-    expect(screen.getByText("↑ 5.00%")).toHaveClass(colour);
+    expect(screen.getByText("↑ 5.00%")).toHaveClass(color);
   });
 
   it("says 'No change' rather than showing an arrow and 0.00%", () => {
