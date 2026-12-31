@@ -13,9 +13,11 @@ import { getLiabilityAllocation } from "@/lib/queries/liabilities-drilldown";
  *
  * Those queries used to pick that row with a correlated
  * `balance_date = (SELECT MAX(balance_date) … WHERE account_id = abh.account_id)`,
- * which Postgres evaluates once per history row. They now join one row per
+ * which Postgres evaluates once per history row. They then joined one row per
  * account through balanceRowPerAccount() (a LATERAL probe), and
- * v_account_balances_current has the same shape (migration 0009). The rewrite
+ * v_account_balances_current has the same shape (migration 0009). Those that
+ * read v_account_balances_daily instead (Issue #711) carry that latest row
+ * forward to today, and leave out a closed account. The rewrite
  * was meant to move no numbers, so two kinds of test:
  *
  *   - Oracles. The old correlated SQL is kept here, and only here, and the new
@@ -236,10 +238,10 @@ describe("default path (latest row per account)", () => {
     await insertFixtures();
     const after = typeValue(await getAssetAllocation(), TYPE_REAL_ESTATE);
 
-    // multiRow's latest (250), not its older 100. closedAsset's last row (70)
-    // still counts: the asset allocation has never filtered closed accounts,
-    // and this rewrite was not meant to change that. noHistory adds nothing.
-    expect(after - before).toBeCloseTo(250 + 70, 2);
+    // multiRow's latest (250), not its older 100. closedAsset closed before
+    // today, so its last row (70) no longer counts (Issue #711). noHistory adds
+    // nothing.
+    expect(after - before).toBeCloseTo(250, 2);
   });
 
   it("getLiquidityBreakdown: the type's default bucket moves by the latest rows", async () => {
@@ -248,7 +250,7 @@ describe("default path (latest row per account)", () => {
         ?.value ?? 0;
     const before = await illiquid();
     await insertFixtures();
-    expect((await illiquid()) - before).toBeCloseTo(250 + 70, 2);
+    expect((await illiquid()) - before).toBeCloseTo(250, 2);
   });
 
   it("getLiabilityAllocation: latest row of open liabilities; closed ones excluded", async () => {
