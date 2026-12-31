@@ -295,7 +295,7 @@ finance-stack/
 │   │   ├── unit/                         # Unit tests (no DB required)
 │   │   │   ├── validations/              #   Zod schema tests (account, transaction, categories, date-range, id, search-params, recurring-transaction, balance-transfer, budget, budget-month, budget-chart, liability-terms)
 │   │   │   ├── actions/                  #   Action utility tests (buildFieldErrors)
-│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields)
+│   │   │   ├── components/               #   Component function tests (waterfall transform, liquidity, asset perf, debt-mix, debt cost, credit lines, debt-waterfall, liability perf, date-range macros, recurring schedule view, amount fields, Summary's headline)
 │   │   │   ├── scripts/                  #   Build-tooling tests (seed-reference gate parse + diff, the pre-commit hook run by real commits, the Makefile and its owner check, what `make db-reset` refuses, the shell scripts' line endings)
 │   │   │   ├── next-config-headers.test.ts  #   Security-header + CSP contract — the CI gate for #182
 │   │   │   └── lib/                      #   Library utility tests

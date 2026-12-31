@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accountBalanceHistory, accounts, transactions } from "@/drizzle/schema";
-import { getCurrentNetWorth, getNetWorthTimeSeries } from "@/lib/queries/dashboard";
+import {
+  getCurrentNetWorth,
+  getNetWorthAsOf,
+  getNetWorthTimeSeries,
+} from "@/lib/queries/dashboard";
 import {
   getNetWorthDrivers,
   getNetWorthTrendDecomposition,
@@ -13,13 +17,15 @@ import { deleteTestAccountsNamed } from "../account-cleanup";
 
 /**
  * Summary's and Net Worth's totals agree on which accounts count (Issue #711).
- * Each case adds a checking account holding $70 and a card owing $60, and every
- * figure must move by the same amount. The rule itself is tested in
- * daily-balance-views.test.ts.
+ * Most cases add a checking account holding $70 and a card owing $60, and every
+ * figure must move by the same amount. One adds a restricted asset instead, and
+ * the last two check which day Summary's headline is for. The rule itself is
+ * tested in daily-balance-views.test.ts.
  */
 
 const TYPE_CHECKING = 2; // Current Asset
 const TYPE_CREDIT_CARD = 15; // Current Liability
+const TYPE_ESCROW = 6; // Restricted Asset
 
 const PREFIX = "Closed Account Totals";
 
@@ -46,21 +52,18 @@ async function daysAgo(days: number): Promise<string> {
   return result.rows[0].d;
 }
 
-const rebuild = (ids: number[]) => db.transaction((tx) => rebuildAccountBalances(tx, ids));
-
-/** Both accounts, open, with a balance for each day through today. */
-async function addAccounts(): Promise<number[]> {
+/** An account of each type, open, with one transaction and a balance for each day since. */
+async function addAccountsOf(
+  rows: { name: string; accountTypeId: number; amount: string }[],
+  transactionDate: string
+): Promise<number[]> {
   const added = await db
     .insert(accounts)
-    .values([
-      { accountName: `${PREFIX}: checking`, accountTypeId: TYPE_CHECKING },
-      { accountName: `${PREFIX}: card`, accountTypeId: TYPE_CREDIT_CARD },
-    ])
+    .values(rows.map((row) => ({ accountName: `${PREFIX}: ${row.name}`, accountTypeId: row.accountTypeId })))
     .returning({ accountId: accounts.accountId });
   const ids = added.map((row) => row.accountId);
-  const transactionDate = await daysAgo(FIRST_BALANCE);
   await db.insert(transactions).values(
-    ["70.00", "-60.00"].map((amount, i) => ({
+    rows.map(({ amount }, i) => ({
       transactionDescription: PREFIX,
       transactionDate,
       accountId: ids[i],
@@ -72,6 +75,18 @@ async function addAccounts(): Promise<number[]> {
   await rebuild(ids);
   return ids;
 }
+
+const rebuild = (ids: number[]) => db.transaction((tx) => rebuildAccountBalances(tx, ids));
+
+/** Both accounts, open, with a balance for each day through today. */
+const addAccounts = async (transactionDate?: string) =>
+  addAccountsOf(
+    [
+      { name: "checking", accountTypeId: TYPE_CHECKING, amount: "70.00" },
+      { name: "card", accountTypeId: TYPE_CREDIT_CARD, amount: "-60.00" },
+    ],
+    transactionDate ?? (await daysAgo(FIRST_BALANCE))
+  );
 
 /** Saves the accounts' dates without rebuilding their balances, as the app does. */
 async function setDates(
@@ -100,7 +115,8 @@ type Figures = Record<keyof typeof BOTH, Record<string, number>>;
 async function rangeFigures(dateTo?: string): Promise<Figures> {
   const dateFrom = await daysAgo(RANGE_START);
   const lastDay = dateTo ?? (await daysAgo(0));
-  const [trend, waterfall, drivers, decomposition] = await Promise.all([
+  const [summary, trend, waterfall, drivers, decomposition] = await Promise.all([
+    getNetWorthAsOf(dateTo),
     getNetWorthTimeSeries(dateFrom, dateTo),
     getNetWorthWaterfall(dateFrom, dateTo),
     getNetWorthDrivers(dateFrom, dateTo),
@@ -108,9 +124,10 @@ async function rangeFigures(dateTo?: string): Promise<Figures> {
   ]);
   const point = trend.find((p) => p.date === lastDay)!;
   return {
-    assets: { trend: point.totalAssets },
-    liabilities: { trend: point.totalLiabilities },
+    assets: { summary: summary.totalAssets, trend: point.totalAssets },
+    liabilities: { summary: summary.totalLiabilities, trend: point.totalLiabilities },
     netWorth: {
+      summary: summary.netWorth,
       trend: point.netWorth,
       waterfall: waterfall.endNetWorth,
       // The accounts had no balance when the range starts, so all of theirs is change.
@@ -129,8 +146,8 @@ async function todayFigures(): Promise<Figures> {
     rangeFigures(),
     daysAgo(0).then(rangeFigures),
   ]);
-  const figures = (total: keyof typeof BOTH, summary: number) => ({
-    summary,
+  const figures = (total: keyof typeof BOTH, headline: number) => ({
+    "Net Worth's headline": headline,
     ...noEnd[total],
     ...Object.fromEntries(
       Object.entries(endsToday[total]).map(([name, value]) => [`${name}, ends today`, value])
@@ -214,6 +231,17 @@ describe("every total counts the same accounts", CROSSES_MIDNIGHT, () => {
       await dropLatestBalances(await addAccounts());
     });
   });
+
+  // The seed has no Restricted Asset account, so nothing else here would notice
+  // a net worth figure that counted one.
+  it("a restricted asset: in total assets, and in no net worth figure", async () => {
+    await expectMoved(todayFigures, { assets: 5000, liabilities: 0, netWorth: 0 }, async () => {
+      await addAccountsOf(
+        [{ name: "escrow", accountTypeId: TYPE_ESCROW, amount: "50.00" }],
+        await daysAgo(FIRST_BALANCE)
+      );
+    });
+  });
 });
 
 describe("a range that starts while an account is open and ends after it closes", CROSSES_MIDNIGHT, () => {
@@ -233,5 +261,45 @@ describe("a range that starts while an account is open and ends after it closes"
 
     const [start, end, change] = after.map((n, i) => Math.round((n - before[i]) * 100) + 0);
     expect({ start, end, change }).toEqual({ start: 1000, end: 0, change: -1000 });
+  });
+});
+
+describe("Summary's headline", CROSSES_MIDNIGHT, () => {
+  it("is zero, as of the range's last day, when no account counts then", async () => {
+    // Long before any other account has a balance.
+    const [opened, lastOpenDay, closed, end] = ["1990-01-01", "1990-01-09", "1990-01-10", "1990-01-20"];
+    await setDates(await addAccounts(opened), { closedDate: closed });
+
+    const [atEnd, whileOpen, trend, waterfall] = await Promise.all([
+      getNetWorthAsOf(end),
+      getNetWorthAsOf(lastOpenDay),
+      getNetWorthTimeSeries(opened, end),
+      getNetWorthWaterfall(opened, end),
+    ]);
+
+    // The trend stops with the accounts, so its last point isn't the range's last day.
+    const open = { date: lastOpenDay, totalAssets: 70, totalLiabilities: -60, netWorth: 10 };
+    expect(trend.at(-1)).toEqual(open);
+    expect(whileOpen).toEqual(open);
+    expect(atEnd).toEqual({ date: end, totalAssets: 0, totalLiabilities: 0, netWorth: 0 });
+    expect(waterfall.endNetWorth).toBe(0);
+  });
+
+  it("is today's with no end date, and with one after today", async () => {
+    const [today, tomorrow, yesterday] = await Promise.all([0, -1, 1].map(daysAgo));
+    // Something changes today, so yesterday's figures differ.
+    await addAccounts(today);
+
+    const [noEnd, endsTomorrow, endsYesterday, current] = await Promise.all([
+      getNetWorthAsOf(),
+      getNetWorthAsOf(tomorrow),
+      getNetWorthAsOf(yesterday),
+      getCurrentNetWorth(),
+    ]);
+
+    expect(noEnd).toEqual({ date: today, ...current });
+    expect(endsTomorrow).toEqual(noEnd);
+    expect(endsYesterday.date).toBe(yesterday);
+    expect(endsYesterday.netWorth).not.toBe(noEnd.netWorth);
   });
 });

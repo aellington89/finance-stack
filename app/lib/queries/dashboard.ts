@@ -14,21 +14,44 @@ export interface NetWorthSummary {
   netWorth: number;
 }
 
-export async function getCurrentNetWorth(): Promise<NetWorthSummary> {
-  // The view decides which accounts count, and toward which total (ADR 0012).
+/**
+ * The totals on a range's last day, and that day: `dateTo`, or today when it's
+ * later than that or there's none.
+ *
+ * All zero on a day when no account counts. v_net_worth_daily has no row then,
+ * so the last point of getNetWorthTimeSeries() can be an earlier day's.
+ */
+export async function getNetWorthAsOf(dateTo?: string): Promise<TimeSeriesPoint> {
+  // LEAST skips a NULL. The view decides which accounts count, and toward which
+  // total (ADR 0012).
+  const lastDay = sql`LEAST(${dateTo ?? null}::date, CURRENT_DATE)`;
   const result = await db.execute(sql`
-    SELECT total_assets, total_liabilities, net_worth
-    FROM v_net_worth_daily
-    WHERE balance_date = CURRENT_DATE
+    SELECT ${lastDay}::text AS date, n.total_assets, n.total_liabilities, n.net_worth
+    FROM (VALUES (1)) one_row
+    LEFT JOIN v_net_worth_daily n ON n.balance_date = ${lastDay}
   `);
 
-  const row = (result.rows as { total_assets: string; total_liabilities: string; net_worth: string }[])[0];
+  const row = (
+    result.rows as {
+      date: string;
+      total_assets: string | null;
+      total_liabilities: string | null;
+      net_worth: string | null;
+    }[]
+  )[0];
 
   return {
-    totalAssets: parseFloat(row?.total_assets) || 0,
-    totalLiabilities: parseFloat(row?.total_liabilities) || 0,
-    netWorth: parseFloat(row?.net_worth) || 0,
+    date: row.date,
+    totalAssets: parseFloat(row.total_assets ?? "0"),
+    totalLiabilities: parseFloat(row.total_liabilities ?? "0"),
+    netWorth: parseFloat(row.net_worth ?? "0"),
   };
+}
+
+/** Today's totals. */
+export async function getCurrentNetWorth(): Promise<NetWorthSummary> {
+  const { totalAssets, totalLiabilities, netWorth } = await getNetWorthAsOf();
+  return { totalAssets, totalLiabilities, netWorth };
 }
 
 export async function getNetWorthTimeSeries(

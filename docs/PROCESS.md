@@ -229,8 +229,9 @@ default branch, are in the Dev process table in `CLAUDE.md`; the workflow and ev
   months, so a version that looked for the chosen one only in the latest month, and one that dropped
   the gap before its first month, passed all 52 tests (`budget-chart-view.test.ts`, PR #675).
 - A page's choice among reads (by a search parameter, say) sits in a pure helper with unit
-  tests, not inline in `page.tsx`: no test renders a page, so swapping its branches passes
-  (`readBudgetFigures()` and `budgetHistoryBounds()` in `budget-view.ts`, PR #566, Issue #555).
+  tests, not inline in `page.tsx`: few tests render a page (`dashboard-summary-page.test.tsx`
+  does), so swapping its branches passes (`readBudgetFigures()` and `budgetHistoryBounds()` in
+  `budget-view.ts`, PR #566, Issue #555).
 - A line a change adds beside an existing state, on a condition, gets an assertion that it's
   absent in that state's existing tests: they find the old line with `getByText`, which still
   passes with both printed (`queryByText(/^No category budgets/)` in
