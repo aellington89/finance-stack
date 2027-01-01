@@ -70,6 +70,8 @@ export async function getAccountBalances(): Promise<AccountBalanceRow[]> {
 export interface AccountTypeOption {
   id: number;
   name: string;
+  /** The category's id, which says whether the type is a liability (isLiabilityCategory()). */
+  categoryId: number;
   liquidityClass: string | null;
 }
 
@@ -79,6 +81,7 @@ export async function getAccountTypes(): Promise<AccountTypeOption[]> {
       id: accountTypes.accountTypeId,
       type: accountTypes.accountType,
       category: accountTypeCategories.accountTypeCategory,
+      categoryId: accountTypes.accountTypeCategoryId,
       liquidityClass: accountTypes.liquidityClass,
     })
     .from(accountTypes)
@@ -97,6 +100,7 @@ export async function getAccountTypes(): Promise<AccountTypeOption[]> {
   return rows.map((r) => ({
     id: r.id,
     name: `${r.type} (${r.category})`,
+    categoryId: r.categoryId,
     liquidityClass: r.liquidityClass,
   }));
 }
@@ -113,6 +117,9 @@ export interface AccountRow {
   openedDate: string | null;
   closedDate: string | null;
   liquidityClass: string | null;
+  /** A loan's fixed terms (Issue #600), which only a liability has. */
+  originalPrincipal: string | null;
+  maturityDate: string | null;
 }
 
 export async function getAccountById(
@@ -130,6 +137,8 @@ export async function getAccountById(
       openedDate: accounts.openedDate,
       closedDate: accounts.closedDate,
       liquidityClass: accounts.liquidityClass,
+      originalPrincipal: accounts.originalPrincipal,
+      maturityDate: accounts.maturityDate,
     })
     .from(accounts)
     .innerJoin(accountTypes, eq(accounts.accountTypeId, accountTypes.accountTypeId))
