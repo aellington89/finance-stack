@@ -120,6 +120,13 @@
       "when": 1798592350102,
       "tag": "0016_add_daily_balance_views",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798830524213,
+      "tag": "0017_add_loan_terms",
+      "breakpoints": true
     }
   ]
 }

@@ -101,6 +101,7 @@ finance-stack/
 │   │       ├── 0014_add_rebuild_account_balance.sql # rebuild_account_balance(), the definer function every balance rebuild runs, and rebuild_all_account_balances(), the full rebuild only POSTGRES_USER can run; hand-written, no table changes (#394)
 │   │       ├── 0015_add_account_terms.sql    # account_terms, dated changes to a liability's APR and credit limit; audit trigger hand-appended (#597)
 │   │       ├── 0016_add_daily_balance_views.sql # v_account_balances_daily and v_net_worth_daily, which accounts count on which day and their totals (#711)
+│   │       ├── 0017_add_loan_terms.sql       # accounts.original_principal and maturity_date, a loan's fixed terms (#600)
 │   │       └── meta/                     # Drizzle migration journal and snapshots
 │   │           ├── _journal.json         # Ordered list of applied migrations (idx, tag, breakpoints)
 │   │           └── 0000_snapshot.json    # Full schema snapshot at the 0000_baseline migration
