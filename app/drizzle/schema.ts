@@ -83,6 +83,10 @@ export const accounts = pgTable("accounts", {
 	closedDate: date("closed_date"),
 	openedDate: date("opened_date"),
 	liquidityClass: text("liquidity_class"),
+	// A loan's fixed terms (Issue #600, ADR 0011), on liability accounts only. The
+	// actions see to that: a CHECK can't read the account's type.
+	originalPrincipal: numeric("original_principal", { precision: 15, scale: 2 }),
+	maturityDate: date("maturity_date"),
 }, (table) => [
 	foreignKey({
 			columns: [table.accountTypeId],
@@ -91,6 +95,9 @@ export const accounts = pgTable("accounts", {
 		}),
 	check("accounts_liquidity_class_check", sql`liquidity_class = ANY (ARRAY['liquid'::text, 'semi_liquid'::text, 'illiquid'::text, 'restricted'::text])`),
 	check("accounts_account_name_not_blank", sql`account_name <> ''`),
+	// A NULL on either side passes both. The form refuses these first, with messages.
+	check("accounts_original_principal_positive", sql`original_principal > 0`),
+	check("accounts_maturity_after_opened", sql`maturity_date > opened_date`),
 ]);
 
 export const accountTypeCategories = pgTable("account_type_categories", {
