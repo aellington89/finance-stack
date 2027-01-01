@@ -17,6 +17,7 @@ import {
   LIABILITY_NON_CURRENT_CATEGORY_ID,
 } from "@/lib/queries/liability-categories";
 import { rebuildAccountBalance } from "@/lib/queries/rebuild-balance";
+import { deleteTestAccountsNamed } from "../account-cleanup";
 
 // Issue #598: what the debt cost and utilization figures read, and both
 // figures. Dated in 2020 or 2015, before the mock data's liabilities have
@@ -59,9 +60,7 @@ async function clear() {
   await db
     .delete(balanceTransfers)
     .where(inArray(balanceTransfers.transferTransactionId, ownPostings));
-  await db.delete(transactions).where(inArray(transactions.accountId, own));
-  await db.delete(accountBalanceHistory).where(inArray(accountBalanceHistory.accountId, own));
-  await db.delete(accounts).where(like(accounts.accountName, `${PREFIX}%`));
+  await deleteTestAccountsNamed(PREFIX);
 }
 
 beforeEach(clear);
@@ -74,6 +73,8 @@ async function createAccount(
     typeId?: number;
     openedDate?: string;
     closedDate?: string;
+    originalPrincipal?: string;
+    maturityDate?: string;
     ledger: [date: string, amount: string, categoryId?: number][];
     terms?: [effectiveOn: string, apr: string | null, creditLimit: string | null][];
   }
@@ -85,6 +86,8 @@ async function createAccount(
       accountTypeId: fields.typeId ?? TYPE_CREDIT_CARD,
       openedDate: fields.openedDate,
       closedDate: fields.closedDate,
+      originalPrincipal: fields.originalPrincipal,
+      maturityDate: fields.maturityDate,
     })
     .returning({ accountId: accounts.accountId });
   await db.insert(transactions).values(
@@ -153,6 +156,8 @@ describe("getDebtPositions()", () => {
     });
     const mortgage = await createAccount("Mortgage", {
       typeId: TYPE_MORTGAGE,
+      originalPrincipal: "210000.50",
+      maturityDate: "2049-12-31",
       ledger: [["2020-01-15", "-200000.00"], ["2020-06-30", "900.00"]],
       terms: [["2020-01-15", "6.125", null]],
     });
@@ -167,6 +172,8 @@ describe("getDebtPositions()", () => {
         balance: -1250.4,
         statedApr: 21.99,
         creditLimit: 5000,
+        originalPrincipal: null,
+        maturityDate: null,
         asOf: AS_OF,
       },
       {
@@ -176,6 +183,8 @@ describe("getDebtPositions()", () => {
         balance: -199100,
         statedApr: 6.125,
         creditLimit: null,
+        originalPrincipal: 210000.5,
+        maturityDate: "2049-12-31",
         asOf: AS_OF,
       },
       expect.objectContaining({
@@ -184,6 +193,16 @@ describe("getDebtPositions()", () => {
         statedApr: null,
         creditLimit: null,
       }),
+    ]);
+  });
+
+  it("gives either loan term alone, with no rates or limits", async () => {
+    const ledger: [string, string][] = [["2020-01-15", "-4000.00"]];
+    await createAccount("Principal", { originalPrincipal: "5000.00", ledger });
+    await createAccount("Maturity", { maturityDate: "2025-01-15", ledger });
+    expect(await positions(AS_OF)).toMatchObject([
+      { statedApr: null, originalPrincipal: 5000, maturityDate: null },
+      { statedApr: null, originalPrincipal: null, maturityDate: "2025-01-15" },
     ]);
   });
 
