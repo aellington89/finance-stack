@@ -222,7 +222,7 @@ balances and terms as of one date it's given:
 | `getLiabilityTerms(accountId, today)`          | The terms in force today, through `termsInForceOn`, and the account's changes, newest first | A3    |
 | `getDebtCost(dateFrom, dateTo)`                | Weighted APR, coverage, monthly interest run-rate, effective APR, debt by APR band      | B     |
 | `getCreditUtilization(dateTo)`                 | Overall utilization, available credit, and a row per account with a limit               | B     |
-| `getLoanProgress(asOf)`                        | Per loan: paid-down share, projected payoff date at pace, maturity                      | D     |
+| `getLoanProgress(dateTo)`                      | Per loan: paid-down share, projected payoff month at pace, maturity, status             | D     |
 | `getUpcomingObligations(today)`                | Each minimum due in the next 30 days, whether it's paid, and the unpaid total           | E     |
 | `getPayoffPlan(today, extra, includeLongTerm)` | Both strategies' order, payoff month per account, debt-free date, and total interest    | F     |
 
@@ -257,10 +257,20 @@ balances and terms as of one date it's given:
   a limit, such as a HELOC classed as long-term, still gets its own row and gauge, but stays out
   of the overall figures, so its large limit doesn't hide the cards' use. An account counts as a
   credit line exactly when it has a limit (no new account kind).
-- **Paid down:** 1 − owed ÷ original principal, clamped to 0–100%, for accounts with an original
-  principal. **Projected payoff** is the month the amount owed reaches zero at `monthlyPace` with
-  interest at the APR in force, compared with the maturity date (ahead, on track, behind); "Not
-  at this pace" when the pace doesn't cover the interest.
+- **Paid down:** 1 − owed ÷ original principal, clamped to 0–100%, as a whole percent rounded down,
+  for accounts with an original principal.
+- **Projected payoff:** the month the amount owed reaches zero at `monthlyPace` over the last 3
+  months, with interest at the APR in force (`loanPayoff()`, `app/lib/metrics/loan-progress.ts`).
+  None is projected without an APR, or until the loan has owed something for those 3 months and its
+  debt first fell at least 2 months ago, since a new loan paid on schedule would read as years
+  behind. A debt that has never fallen doesn't wait for a first fall. "Not at this pace" when the
+  pace doesn't cover the interest, or the payoff is over 600 months away.
+- **Loan status** (`loanStatus()`, in the same file): the payoff month against the maturity month.
+  Within 4 months either side is on track, since a loan at 3% to 12% APR paid exactly on schedule
+  projects up to 4 months early or late; otherwise it's ahead or behind by the months between
+  them, and behind when the payoff is "Not at this pace". From the maturity date on, a loan that
+  still owes is past maturity. A debt that has never fallen has no status until then, since it may
+  not be due yet.
 - **Upcoming obligations:** for each open liability with a balance owed, a minimum payment in
   force today, and a due day, the next due date on or after today, listed when it's within 30
   days. A minimum is **Paid** when the payments posted on the account after its previous due date,
@@ -318,10 +328,11 @@ guards in Interfaces mean it never has terms to hide.
 
 **The account form (issues D and E)** shows a **Loan terms** group (Original principal, Maturity
 date) and **Payment due day** only when the selected type is a liability. Switching an account
-that has any of them to another type hides the group and shows a note under **Type**: "Saving
-clears this account's loan terms and payment due day." The save then clears them. It's refused
-instead while the account has rates and limits, with the message in Interfaces, since those live
-on the **Rates and limits** card the new type won't show.
+that has any of them to another type hides the group and shows a note under **Account Type**:
+"Saving clears this account's loan terms." E adds the due day to it: "Saving clears this account's
+loan terms and payment due day." The save then clears them. It's refused instead while the account
+has rates and limits, with the message in Interfaces, since those live on the **Rates and limits**
+card the new type won't show.
 
 **The Liabilities tab (issues B, D, E, F),** each section shown only when some account has the
 terms it needs, so the tab is unchanged for anyone who enters none:
@@ -340,7 +351,8 @@ terms it needs, so the tab is unchanged for anyone who enters none:
   performance table's account rows. Since #657, the gauges and the Credit utilization figure are
   colored in five bands (from 0, 1, 10, 30, and 50%), and the gauges end at 100%.
 - **Loan progress** (D): a card listing each loan with a progress bar (paid down), the projected
-  payoff month, and the maturity, with its status in words as well as color.
+  payoff month with the pace and APR it's worked out from, and the maturity, with its status in
+  words beside an icon, not in color.
 - **Upcoming minimums** (E): "Next 30 days, from today", a list of due date, account, amount, and
   **Paid** where it applies, and the unpaid total. It reads today, not the range; its heading says
   so, and a note says what counts as paid: "Paid counts payments in a category with a Debt
@@ -441,7 +453,7 @@ fewer.
 | A3  | Liabilities: enter rates and limits on an account's edit page (#608) | M | P2 | 3: the read-only card (~350); the change dialog (~400); delete, mounting the card, the guide, and the CHANGELOG (~350) | A1, A2 |
 | B   | Liabilities: show debt cost and credit utilization (#598) | M | P2 | 3: the queries, with the promo rule's function (~400); the KPI row (~300); the APR tiles and gauges (~400) | A1 |
 | C   | Balance transfers: project non-promo debt at the card's APR (#599) | S | P2 | 1 (~250) | A1 |
-| D   | Liabilities: record loan terms and show payoff progress (#600) | M | P2 | 3: the columns, the maturity refine, the type-change clear, and `updateAccountType`'s guard extended to loan columns (~400); the form's Loan terms group and its clearing note (~300); the Loan progress card (~400) | A1, A2 |
+| D   | Liabilities: record loan terms and show payoff progress (#600) | M | P2 | 9: the columns, the maturity refine, and the type-change clear (~330); `updateAccountType`'s guard extended to loan columns, with its races (~230); the payoff math (~315); the status math (~310); loan terms and balance history reads (~350); `getLoanProgress` (~310); the Loan progress card (~385); the form's Loan terms fields (~220); those fields on the form, with the clearing note, the guide, and the CHANGELOG (~355) | A1, A2 |
 | E   | Liabilities: show minimum payments due in the next 30 days (#601) | M | P2 | 3: the columns, with the form and dialog fields (~400); the query with its payment-role Paid check (~350); the card (~350) | A1, A3 |
 | F   | Liabilities: plan a payoff and project a debt-free date (#602) | M | P2 | 4: the simulation's strategies and roll-over (~400); promo balances through B's promo rule, and negative amortization (~350); the query and card (~400); the form, with its range inputs, pending state, and focus tests (~350) | A1, B, E |
 | G   | Liabilities: show the debt-to-income ratio (#603) | S | P3 | 1 (~300), after `/research` | E |

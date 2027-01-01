@@ -1,9 +1,9 @@
-import { addMonths, format, parseISO, subMonths } from "date-fns";
+import { addMonths, differenceInCalendarMonths, format, parseISO, subMonths } from "date-fns";
 import { debtCents, monthlyPace, monthlyRate, toCents } from "@/lib/metrics/balance-transfer-payoff";
 
 /**
- * When a loan will be paid off: the math behind the Liabilities drilldown's
- * Loan progress card (Issue #600).
+ * When a loan will be paid off, and how that compares with its maturity date:
+ * the math behind the Liabilities drilldown's Loan progress card (Issue #600).
  *
  * Free of any database import, as balance-transfer-payoff.ts is, so the unit
  * project can reach every boundary directly. Dates are `YYYY-MM-DD`, and `asOf`
@@ -45,6 +45,14 @@ export type LoanPayoff =
   /** `month` is `YYYY-MM`. */
   | { kind: "month"; month: string; pace: number; apr: number };
 
+/** How a loan's projected payoff compares with its maturity date. */
+export type LoanStatus =
+  | { kind: "past_maturity" }
+  | { kind: "on_track" }
+  | { kind: "ahead"; months: number }
+  /** `months` is `null` when the payoff is "not at this pace". */
+  | { kind: "behind"; months: number | null };
+
 /** The months of history a pace is measured over. */
 const PACE_MONTHS = 3;
 
@@ -63,6 +71,14 @@ const MAX_PAYOFF_MONTHS = 600;
  * months can come out of the logarithms as 2.00000000000008.
  */
 const MONTH_EPSILON = 1e-9;
+
+/**
+ * A payoff this many months from maturity, either side, is on track. The pace is
+ * scaled from days to a month, so month lengths move it: a loan at 3% to 12% APR,
+ * due on the 1st to the 28th and paid exactly on schedule, projects up to 4
+ * months early or late.
+ */
+const ON_TRACK_MONTHS = 4;
 
 /** `months` before `date`, or the last day of a shorter month, as Postgres counts. */
 const monthsBefore = (date: string, months: number): string =>
@@ -120,4 +136,34 @@ export function loanPayoff(loan: LoanFacts): LoanPayoff {
   const months = monthsToPayOff(balance, apr, pace);
   if (months > MAX_PAYOFF_MONTHS) return { kind: "not_at_pace", pace, apr };
   return { kind: "month", month: format(addMonths(parseISO(asOf), months), "yyyy-MM"), pace, apr };
+}
+
+/**
+ * A loan's status against its maturity date, first match wins:
+ *
+ * 1. Nothing is owed, or there is no maturity date: none.
+ * 2. The maturity date is on or before `asOf`: past maturity.
+ * 3. The debt has never fallen in this run of owing: none. It can't be told from
+ *    a loan whose first payment isn't due yet, or one just added, whose history
+ *    is flat until its next payment is recorded.
+ * 4. The payoff is not at this pace: behind.
+ * 5. No payoff is projected: none.
+ * 6. The payoff month is within 4 months of the maturity month: on track.
+ * 7. Otherwise ahead or behind, by the months between them.
+ *
+ * `payoff` is what loanPayoff() gives for the same loan.
+ */
+export function loanStatus(
+  loan: LoanFacts,
+  payoff: LoanPayoff,
+  maturityDate: string | null
+): LoanStatus | null {
+  if (payoff.kind === "paid_off" || maturityDate === null) return null;
+  if (maturityDate <= loan.asOf) return { kind: "past_maturity" };
+  if (loan.firstFellOn === null) return null;
+  if (payoff.kind === "not_at_pace") return { kind: "behind", months: null };
+  if (payoff.kind !== "month") return null;
+  const late = differenceInCalendarMonths(parseISO(payoff.month), parseISO(maturityDate));
+  if (Math.abs(late) <= ON_TRACK_MONTHS) return { kind: "on_track" };
+  return late < 0 ? { kind: "ahead", months: -late } : { kind: "behind", months: late };
 }

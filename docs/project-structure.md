@@ -258,7 +258,7 @@ finance-stack/
 │   │   ├── metrics/asset-performance.ts  # Pure builder for the asset performance tree, unit-tested
 │   │   ├── metrics/balance-transfer-payoff.ts # Pure payoff math: the balance split between transfers, months left, pace, required, projection, status, and a projection that charges each of a card's balances its own rate; unit-tested (#417, #427, #599)
 │   │   ├── metrics/debt-metrics.ts       # Pure debt cost and utilization math: debt by APR under the promo rule, weighted APR, monthly interest, APR bands, effective APR, credit in use and available; unit-tested (#598)
-│   │   ├── metrics/loan-progress.ts      # Pure loan payoff math: the 3-month pace, whether it can be measured yet, and the month a loan pays off; unit-tested (#600)
+│   │   ├── metrics/loan-progress.ts      # Pure loan payoff math: the 3-month pace, whether it can be measured yet, the month a loan pays off, and its status against its maturity date; unit-tested (#600)
 │   │   ├── metrics/debt-mix.ts           # A type's debt split into balance transfer and revolving, each with its share of all debt; unit-tested (#417, #712)
 │   │   ├── metrics/budget-status.ts      # Percent used, left, over, and near the cap, for budgets and credit limits; unit-tested (#543, #712)
 │   │   ├── metrics/net-worth-ratios.ts   # Summary's gauges: assets and equity per dollar of debt, and the percent of assets owned; unit-tested (#712)
@@ -316,7 +316,7 @@ finance-stack/
 │   │   │       ├── recurring/            #     Recurring-date math (anchor clamping, due walks, labels, time-zone independence) and the scheduler's timer (#135)
 │   │   │       ├── log.test.ts           #     Structured logger (single-line output, LOG_LEVEL gate, hostile payloads)
 │   │   │       ├── report.test.ts        #     reportError() serialization + drizzle/pg redaction
-│   │   │       ├── metrics/              #     The financial formulas (percent math, net worth drivers, asset performance, balance transfer payoff, debt cost, loan payoff, debt mix split, budget status, net worth ratios, debt service shares, reimbursement, category share) (#712)
+│   │   │       ├── metrics/              #     The financial formulas (percent math, net worth drivers, asset performance, balance transfer payoff, debt cost, loan payoff and status, debt mix split, budget status, net worth ratios, debt service shares, reimbursement, category share) (#712)
 │   │   │       └── queries/              #     Query helpers (liability-categories pinned IDs, date-range param parsing), and a check that balances are read only through the views (#711)
 │   │   ├── jsdom/                        # The jsdom project's setup file, and helpers that type before hydration (#296, #614, #625)
 │   │   ├── support/                      # Helpers shared across test files
