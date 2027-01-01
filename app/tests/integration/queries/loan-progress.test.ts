@@ -140,6 +140,13 @@ describe("getLoanHistory()", () => {
     });
   });
 
+  it("counts a fall of a cent, and a loan that only ever owed a cent", async () => {
+    const fell = await createLoan("Fell", ["2020-01-10", "-5000.00"], ["2020-03-01", "0.01"]);
+    const owed = await createLoan("Owed", ["2020-01-10", "-0.01"], ["2020-02-10", "0.01"]);
+    expect(await historyOf(fell)).toMatchObject({ firstFellOn: "2020-03-01" });
+    expect(await historyOf(owed)).toMatchObject({ everOwed: true, owingSince: null });
+  });
+
   it("tells a loan that's paid off from one that never owed anything", async () => {
     const paidOff = await createLoan(
       "Paid off",
@@ -222,9 +229,11 @@ describe("getLoanHistory()", () => {
       ["2020-04-01", "-9000.00"],
       ["2020-05-01", "100.00"]
     );
-    await createLoan("Not asked for", ["2020-01-10", "-70.00"]);
+    // It owes less than "Second", so next to that loan's last day, its first would look like a fall.
+    const third = await createLoan("Third", ["2020-01-10", "-70.00"]);
+    await createLoan("Not asked for", ["2020-01-10", "-80.00"]);
 
-    expect(await getLoanHistory([second, first], AS_OF)).toEqual(
+    expect(await getLoanHistory([second, third, first], AS_OF)).toEqual(
       new Map([
         [
           first,
@@ -238,6 +247,10 @@ describe("getLoanHistory()", () => {
             firstFellOn: "2020-05-01",
             startBalance: -9000,
           },
+        ],
+        [
+          third,
+          { everOwed: true, owingSince: "2020-01-10", firstFellOn: null, startBalance: -70 },
         ],
       ])
     );
