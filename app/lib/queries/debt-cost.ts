@@ -22,7 +22,10 @@ import { termsInForceOn } from "@/lib/queries/liability-terms";
 
 const num = (v: string | null): number | null => (v === null ? null : parseFloat(v));
 
-/** A liability account that counts on the as-of date: its balance and its terms in force. */
+/**
+ * A liability account that counts on the as-of date: its balance, its terms in
+ * force, and its loan terms.
+ */
 export interface DebtPosition {
   accountId: number;
   accountName: string;
@@ -34,6 +37,10 @@ export interface DebtPosition {
   statedApr: number | null;
   /** In dollars; `null` is not set. */
   creditLimit: number | null;
+  /** What a loan borrowed, in dollars; `null` is not set. */
+  originalPrincipal: number | null;
+  /** `YYYY-MM-DD`; `null` is not set. */
+  maturityDate: string | null;
   /** `YYYY-MM-DD`, the same on every row. From Postgres, so "today" is its own. */
   asOf: string;
 }
@@ -50,10 +57,12 @@ export interface DebtPosition {
  * first.
  *
  * One statement reads the balances and the terms, so the two are always as of
- * the same day. React's `cache` shares one run between the figures that need
- * it within a request. As with getActiveTransferBalances(), callers pass
- * `dateTo` even when it is undefined, since `f()` and `f(undefined)` would be
- * two entries.
+ * the same day. The loan terms are fixed (Issue #600), so they don't depend on
+ * it.
+ *
+ * React's `cache` shares one run between the figures that need it within a
+ * request. As with getActiveTransferBalances(), callers pass `dateTo` even when
+ * it is undefined, since `f()` and `f(undefined)` would be two entries.
  */
 export const getDebtPositions = cache(
   async (dateTo: string | undefined): Promise<DebtPosition[]> => {
@@ -65,6 +74,8 @@ export const getDebtPositions = cache(
       balance: string;
       apr: string | null;
       credit_limit: string | null;
+      original_principal: string | null;
+      maturity_date: string | null;
       as_of: string;
     }>(sql`
       SELECT
@@ -74,8 +85,11 @@ export const getDebtPositions = cache(
         b.balance,
         t.apr,
         t.credit_limit,
+        a.original_principal,
+        a.maturity_date::text AS maturity_date,
         b.balance_date::text AS as_of
       FROM v_account_balances_daily b
+      JOIN accounts a ON a.account_id = b.account_id
       LEFT JOIN ${termsInForceOn(asOf)} t ON t.account_id = b.account_id
       WHERE b.is_liability AND b.balance_date = ${asOf}
       ORDER BY b.account_id
@@ -88,6 +102,8 @@ export const getDebtPositions = cache(
       balance: parseFloat(r.balance),
       statedApr: num(r.apr),
       creditLimit: num(r.credit_limit),
+      originalPrincipal: num(r.original_principal),
+      maturityDate: r.maturity_date,
       asOf: r.as_of,
     }));
   }

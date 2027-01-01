@@ -274,12 +274,13 @@ finance-stack/
 │   │   ├── queries/assets-drilldown.ts   # Assets drill-down queries (allocation, performance, liquidity, decomposition)
 │   │   ├── queries/liabilities-drilldown.ts # Liabilities drill-down queries (allocation, performance, decomposition, debt service, waterfall)
 │   │   ├── queries/balance-transfers.ts  # Active balance transfers and what's left on each (request-cached); the tracker's rows, with each card's APR and recorded interest; the edit page's list and picker candidates (#417, #427, #599)
-│   │   ├── queries/debt-cost.ts          # getDebtPositions(): each liability's balance, APR and credit limit on the as-of date, for those that count that day (request-cached); getDebtCost(): what the debt costs, with each account's stated and effective APR; getCreditUtilization(): how much credit is in use (#598)
+│   │   ├── queries/debt-cost.ts          # getDebtPositions(): each liability's balance, APR, credit limit and loan terms on the as-of date, for those that count that day (request-cached); getDebtCost(): what the debt costs, with each account's stated and effective APR; getCreditUtilization(): how much credit is in use (#598, #600)
 │   │   ├── queries/liability-categories.ts # The two liability account_type_category ids, current and long-term, and isLiabilityCategory()
 │   │   ├── queries/rebuild-balance.ts    # Per-account balance history rebuild
 │   │   ├── queries/recurring-transactions.ts # The Recurring tab's template list, and the database's today with when it ends (#135)
 │   │   ├── queries/budgets.ts            # capsInForceOn(), the one in-force rule; the Budget tab's list, spending for the current or an earlier month, against each cap and the monthly total, each cap's spending month by month over a span, the earliest changes, and the database's month with when it ends (#542, #543, #544, #555, #560)
 │   │   ├── queries/liability-terms.ts    # termsInForceOn(), the in-force rule for a liability's APR and credit limit; getLiabilityTerms(), an account's terms in force and its history (#597, #608)
+│   │   ├── queries/loan-progress.ts      # getLoanHistory(): when each loan started owing, when its debt first fell, and its balance 3 months back, from its daily balances (#600)
 │   │   ├── queries/transactions.ts       # Transaction queries (filtered, sorted, form options)
 │   │   ├── queries/date-range.ts         # Shared dateFrom/dateTo URL-param parsing + 30-day default
 │   │   ├── queries/categories.ts         # Queries for all four reference-data tables
