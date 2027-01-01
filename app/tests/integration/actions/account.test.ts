@@ -529,6 +529,14 @@ describe("loan terms", () => {
     expect(await readAccount(loan.accountId)).toEqual({ ...loan, accountTypeId: cardType });
   });
 
+  it("keeps both on an accepted save of a loan with rates and limits (AC3)", async () => {
+    const loan = await createLoan();
+    await db.insert(accountTerms).values({ accountId: loan.accountId, effectiveOn: "2020-03-17", apr: "6.500" });
+
+    expect(await update(loan.accountId, cardType, POSTED)).toMatchObject({ success: true });
+    expect(await readAccount(loan.accountId)).toEqual({ ...loan, accountTypeId: cardType });
+  });
+
   it("is still refused first while the account has rates and limits, and clears nothing (AC3)", async () => {
     const loan = await createLoan();
     await db.insert(accountTerms).values({ accountId: loan.accountId, effectiveOn: "2020-03-17", apr: "6.500" });
