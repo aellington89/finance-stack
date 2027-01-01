@@ -25,7 +25,11 @@ export interface LoanFacts {
   owingSince: string | null;
   /** The first day the debt fell in that run; `null` when it never has. */
   firstFellOn: string | null;
-  /** The balance 3 months before `asOf`; `null` with none. */
+  /**
+   * The balance at the end of the day 3 calendar months before `asOf`, or of the
+   * last day of a shorter month, as Postgres's `asOf - interval '3 months'`
+   * gives. The pace divides by the days since that day. `null` with none.
+   */
   startBalance: number | null;
 }
 

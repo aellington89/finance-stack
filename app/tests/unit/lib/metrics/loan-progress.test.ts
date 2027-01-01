@@ -95,6 +95,14 @@ describe("loanPayoff", () => {
     expect(loanPayoff(at100(200.26, { statedApr: 3 }))).toMatchObject({ month: "2020-10" });
   });
 
+  it("adds a month for a cent more than a whole number of them, even at a large pace", () => {
+    // $14,947.44 over 91 days is $5,000.00 a month, of which a cent is 2 millionths.
+    const at5000 = (owed: number) =>
+      loanPayoff(loan({ statedApr: 0, balance: -owed, startBalance: -owed - 14947.44 }));
+    expect(at5000(50000)).toMatchObject({ month: "2021-05", pace: 5000 });
+    expect(at5000(50000.01)).toMatchObject({ month: "2021-06", pace: 5000 });
+  });
+
   it("works from the pace as it's shown, in whole cents", () => {
     // $298.94 over 91 days is 99.997 a month, which shows as $100.00. Unrounded,
     // it would take $1,000 a hair over 10 months.
