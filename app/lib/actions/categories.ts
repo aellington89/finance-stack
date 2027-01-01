@@ -540,19 +540,22 @@ export async function updateAccountType(
 
   try {
     // A type stays a liability while an account of it has rates and limits
-    // (account_terms, Issue #607, ADR 0011). A rate change and an account's move
-    // to this type both hold the type FOR SHARE, so locking it first makes this
-    // wait for them, and the check, in a statement of its own, sees what they
-    // wrote. No account is locked: both lock the account and then its type, so
-    // the reverse here could deadlock.
+    // (account_terms, Issue #607, ADR 0011) or loan terms (Issue #600). The saves
+    // that could add either hold the type FOR SHARE: saveLiabilityTerms,
+    // updateAccount, and createAccount when loan terms are posted. So locking it
+    // first makes this wait for them, and the check, in a statement of its own,
+    // sees what they wrote. No account is locked: a save of an existing one locks
+    // it and then its type, so the reverse here could deadlock.
     let hasTerms = false;
     await auditedTransaction(async (tx) => {
       await tx.execute(sql`SELECT 1 FROM account_types WHERE account_type_id = ${id} FOR NO KEY UPDATE`);
       if (!isLiabilityCategory(accountTypeCategoryId)) {
         const terms = await tx.execute(sql`
-          SELECT 1 FROM account_terms t
-          JOIN accounts a ON a.account_id = t.account_id
+          SELECT 1 FROM accounts a
           WHERE a.account_type_id = ${id}
+            AND (a.original_principal IS NOT NULL
+              OR a.maturity_date IS NOT NULL
+              OR EXISTS (SELECT 1 FROM account_terms t WHERE t.account_id = a.account_id))
           LIMIT 1
         `);
         hasTerms = terms.rows.length > 0;

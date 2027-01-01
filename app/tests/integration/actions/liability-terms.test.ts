@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accounts, accountTerms, accountTypes } from "@/drizzle/schema";
-import { updateAccount } from "@/lib/actions/account";
+import { createAccount as createAccountAction, updateAccount } from "@/lib/actions/account";
 import { updateAccountType } from "@/lib/actions/categories";
 import { deleteLiabilityTerms, saveLiabilityTerms } from "@/lib/actions/liability-terms";
 import { CURRENT_LIABILITY_CATEGORY } from "@/lib/constants/reference-ids";
@@ -100,6 +100,12 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // The createAccount action returns no id, so its accounts are found by their type.
+  const typed = await db
+    .select({ id: accounts.accountId })
+    .from(accounts)
+    .where(inArray(accounts.accountTypeId, createdTypeIds));
+  createdAccountIds.push(...typed.map((row) => row.id));
   // Deleting an account deletes its changes (ON DELETE CASCADE).
   await deleteTestAccounts(createdAccountIds);
   // After the accounts that use them.
@@ -461,6 +467,8 @@ describe("two actions at once", () => {
   }
 
   const TYPE_NAME = "Terms Action Test - Type";
+  const LOAN = "Terms Action Test - Loan";
+  const LOAN_TERMS = { originalPrincipal: "245000.00", maturityDate: "2050-01-10" };
 
   /** A liability type of the test's own, since it's about to change category. */
   async function createType(): Promise<number> {
@@ -649,6 +657,62 @@ describe("two actions at once", () => {
     expect(await db.select().from(accountTypes).where(eq(accountTypes.accountTypeId, typeId))).toEqual([
       expect.objectContaining({ accountTypeCategoryId: CURRENT_LIABILITY_CATEGORY.id }),
     ]);
+  });
+
+  // Issue #600, AC5: loan terms never end up on an asset's account. Each save
+  // adds them to an account of the type, which a test reads back by the type.
+  describe.each([
+    [
+      "a new account",
+      async (typeId: number) => () =>
+        createAccountAction(emptyState, makeFormData({ accountName: LOAN, accountTypeId: String(typeId), ...LOAN_TERMS })),
+    ],
+    [
+      "an existing account",
+      async (typeId: number) => {
+        const id = await createAccount(LOAN, typeId);
+        const fields = { accountId: String(id), accountName: LOAN, accountTypeId: String(typeId), ...LOAN_TERMS };
+        return () => updateAccount(emptyState, makeFormData(fields));
+      },
+    ],
+  ])("loan terms saved on %s, and its type made an asset's", (_name, setUp) => {
+    const loansOf = (typeId: number) =>
+      db
+        .select({ originalPrincipal: accounts.originalPrincipal, maturityDate: accounts.maturityDate })
+        .from(accounts)
+        .where(eq(accounts.accountTypeId, typeId));
+
+    const categoryOf = async (typeId: number) =>
+      (await db.select().from(accountTypes).where(eq(accountTypes.accountTypeId, typeId)))[0].accountTypeCategoryId;
+
+    // The test for the save's FOR SHARE on the type, and for updateAccountType
+    // looking for loan terms after its own lock. Without either, the type's
+    // update reads that no account of it has any.
+    it("refuses the type's change while the terms are saved", async () => {
+      const typeId = await createType();
+      const save = await setUp(typeId);
+
+      const [saved, moved] = await whileHeld(save, () => makeTypeAnAsset(typeId));
+
+      expect(saved).toMatchObject({ success: true });
+      expect(moved).toEqual({ success: false, errors: {}, message: TYPE_IN_USE });
+      expect(await loansOf(typeId)).toEqual([LOAN_TERMS]);
+      expect(await categoryOf(typeId)).toBe(CURRENT_LIABILITY_CATEGORY.id);
+    });
+
+    // The test for the save reading the category from the type it locks. Read
+    // before the lock, it's the one the type had before, and the terms are kept.
+    it("saves without the terms while the type is changing", async () => {
+      const typeId = await createType();
+      const save = await setUp(typeId);
+
+      const [moved, saved] = await whileHeld(() => makeTypeAnAsset(typeId), save);
+
+      expect(moved).toMatchObject({ success: true });
+      expect(saved).toMatchObject({ success: true });
+      expect(await loansOf(typeId)).toEqual([{ originalPrincipal: null, maturityDate: null }]);
+      expect(await categoryOf(typeId)).toBe(CATEGORY_CURRENT_ASSET);
+    });
   });
 });
 

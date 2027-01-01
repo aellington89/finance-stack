@@ -504,10 +504,10 @@ describe("deleteTransactionCategory — budgets (Issue #542, AC7)", () => {
   });
 });
 
-// Issue #607: a type stays a liability while an account of it has rates and
-// limits. Every figure and date is made up. The races against a rate change and
-// an account's own move are in liability-terms.test.ts.
-describe("updateAccountType: accounts with rates and limits", () => {
+// A type stays a liability while an account of it has rates and limits (Issue
+// #607) or loan terms (Issue #600). Every figure and date is made up. The races
+// against the saves that add either are in liability-terms.test.ts.
+describe("updateAccountType: accounts with rates, limits, or loan terms", () => {
   const CURRENT_ASSET = 1; // No constant names this category.
   const NAME = "Type Guard Test";
 
@@ -522,20 +522,31 @@ describe("updateAccountType: accounts with rates and limits", () => {
     await db.delete(accountTypes).where(inArray(accountTypes.accountTypeId, typeIds));
   });
 
-  /** A current-liability type with one account per entry: `true` gives that account a change. */
-  async function createType(accountsWithChange: boolean[]): Promise<number> {
+  /** What an account holds, as stored. An APR is a rate change; the others are loan terms. */
+  interface Terms {
+    apr: string | null;
+    originalPrincipal: string | null;
+    maturityDate: string | null;
+  }
+  const NONE: Terms = { apr: null, originalPrincipal: null, maturityDate: null };
+  const RATE = { ...NONE, apr: "19.990" };
+  const PRINCIPAL = { ...NONE, originalPrincipal: "245000.00" };
+  const MATURITY = { ...NONE, maturityDate: "2050-01-10" };
+
+  /** A current-liability type with one account per entry, holding those terms. */
+  async function createType(accountsHold: Terms[]): Promise<number> {
     const [type] = await db
       .insert(accountTypes)
       .values({ accountType: NAME, accountTypeCategoryId: CURRENT_LIABILITY_CATEGORY.id })
       .returning({ id: accountTypes.accountTypeId });
     createdAccountTypeIds.push(type.id);
-    for (const withChange of accountsWithChange) {
+    for (const { apr, ...loanTerms } of accountsHold) {
       const [account] = await db
         .insert(accounts)
-        .values({ accountName: NAME, accountTypeId: type.id })
+        .values({ accountName: NAME, accountTypeId: type.id, ...loanTerms })
         .returning({ id: accounts.accountId });
       createdAccountIds.push(account.id);
-      if (withChange) await db.insert(accountTerms).values({ accountId: account.id, effectiveOn: "2020-03-17", apr: "19.990" });
+      if (apr) await db.insert(accountTerms).values({ accountId: account.id, effectiveOn: "2020-03-17", apr });
     }
     return type.id;
   }
@@ -549,18 +560,26 @@ describe("updateAccountType: accounts with rates and limits", () => {
   const readType = async (id: number) =>
     (await db.select().from(accountTypes).where(eq(accountTypes.accountTypeId, id)))[0];
 
-  const changesOfType = (id: number) =>
+  /** What each of the type's accounts holds, in the order they were created. */
+  const termsOfType = (id: number): Promise<Terms[]> =>
     db
-      .select({ effectiveOn: accountTerms.effectiveOn, apr: accountTerms.apr })
-      .from(accountTerms)
-      .innerJoin(accounts, eq(accounts.accountId, accountTerms.accountId))
-      .where(eq(accounts.accountTypeId, id));
+      .select({
+        apr: accountTerms.apr,
+        originalPrincipal: accounts.originalPrincipal,
+        maturityDate: accounts.maturityDate,
+      })
+      .from(accounts)
+      .leftJoin(accountTerms, eq(accountTerms.accountId, accounts.accountId))
+      .where(eq(accounts.accountTypeId, id))
+      .orderBy(accounts.accountId);
 
-  const CHANGE = { effectiveOn: "2020-03-17", apr: "19.990" };
-
-  it("refuses an asset category when only one of the type's accounts has a change (AC4)", async () => {
-    const id = await createType([false, true]);
-    expect(await changesOfType(id)).toEqual([CHANGE]);
+  it.each([
+    ["a rate change (#607, AC4)", RATE],
+    ["an original principal (#600, AC4)", PRINCIPAL],
+    ["a maturity date (#600, AC4)", MATURITY],
+  ])("refuses an asset category when only one of the type's accounts has %s", async (_name, terms) => {
+    const id = await createType([NONE, terms]);
+    expect(await termsOfType(id)).toEqual([NONE, terms]);
     const before = await readType(id);
     vi.mocked(revalidatePath).mockClear();
 
@@ -570,29 +589,34 @@ describe("updateAccountType: accounts with rates and limits", () => {
       message: "Accounts of this type have rates, limits, or loan terms. Remove them first.",
     });
     expect(await readType(id)).toEqual(before);
-    expect(await changesOfType(id)).toEqual([CHANGE]);
+    expect(await termsOfType(id)).toEqual([NONE, terms]);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
   // Each alone, so none is let through by another.
   it.each([
-    ["a rename", "Renamed", CURRENT_LIABILITY_CATEGORY.id],
-    ["the other liability category", NAME, NON_CURRENT_LIABILITY_CATEGORY.id],
-  ])("still saves %s (AC6)", async (_name, name, categoryId) => {
-    const id = await createType([true]);
+    ["a rename", "a rate change", RATE, "Renamed", CURRENT_LIABILITY_CATEGORY.id],
+    ["a rename", "an original principal", PRINCIPAL, "Renamed", CURRENT_LIABILITY_CATEGORY.id],
+    ["a rename", "a maturity date", MATURITY, "Renamed", CURRENT_LIABILITY_CATEGORY.id],
+    ["the other liability category", "a rate change", RATE, NAME, NON_CURRENT_LIABILITY_CATEGORY.id],
+    ["the other liability category", "an original principal", PRINCIPAL, NAME, NON_CURRENT_LIABILITY_CATEGORY.id],
+    ["the other liability category", "a maturity date", MATURITY, NAME, NON_CURRENT_LIABILITY_CATEGORY.id],
+  ])("still saves %s on a type whose account has %s", async (_change, _has, terms, name, categoryId) => {
+    const id = await createType([terms]);
 
     expect(await update(id, name, categoryId)).toMatchObject({ success: true });
     expect(await readType(id)).toMatchObject({ accountType: name, accountTypeCategoryId: categoryId });
-    expect(await changesOfType(id)).toEqual([CHANGE]);
+    expect(await termsOfType(id)).toEqual([terms]);
   });
 
   it.each([
-    ["with an account that has none", [false]],
+    ["with an account that has none", [NONE]],
     ["with no accounts", []],
-  ])("saves an asset category on a type %s (AC6)", async (_name, accountsWithChange) => {
-    // Another type's change, which mustn't count.
-    expect(await changesOfType(await createType([true]))).toEqual([CHANGE]);
-    const id = await createType(accountsWithChange);
+  ])("saves an asset category on a type %s (#607, AC6)", async (_name, accountsHold) => {
+    // Another type's terms, which mustn't count.
+    const others = [RATE, PRINCIPAL, MATURITY];
+    expect(await termsOfType(await createType(others))).toEqual(others);
+    const id = await createType(accountsHold);
 
     expect(await update(id, NAME, CURRENT_ASSET)).toMatchObject({ success: true });
     expect(await readType(id)).toMatchObject({ accountTypeCategoryId: CURRENT_ASSET });
